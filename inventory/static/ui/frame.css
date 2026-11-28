@@ -1,0 +1,262 @@
+/* The design core, part three: the frame every page stands in.
+
+   .topbar     across the top, the same everywhere: this copy's name, the sections, the search, Edit with Undo and
+            Save, and who is logged in.
+   .frame   under it, two columns:
+     .side > .panel   on the left, what is open and where it is: the trail of layers that leads back up, the
+                      heading, and what is known of it or what narrows it. The map's panel, on every page.
+     .sizer           the panel's edge, astride the line between the two: dragged, it makes the panel wider or
+                      narrower, one width for every page (ui.js)
+     .stage           on the right, the thing itself: the map, a list, a form.
+   On a phone the panel comes first and the stage under it; the part of a panel that is long (.sheet: the
+   choices that narrow a list, the sections of Settings) waits out of sight and is drawn up from the bottom
+   when asked for. The map page lays the same frame out its own way (map.css). */
+
+@layer frame {
+  /* ---------- the bar ---------- */
+  .topbar { position: sticky; inset-block-start: 0; z-index: var(--z-bar); display: flex; align-items: center; gap: var(--s-3); block-size: var(--bar); padding: 0 var(--s-4); border-block-end: var(--rule) solid var(--main);
+    background: var(--surface); white-space: nowrap; overflow-x: clip; transition: border-color var(--t-3); }       /* (clipped across only, should the page be drawn before ui.js has fitted it: what drops from it still shows) */
+  .topbar.out { border-block-end-color: var(--highlight); }
+  .brand { display: flex; flex: none; align-items: center; gap: var(--s-2); min-inline-size: 0; color: var(--main-ink); text-decoration: none; }          /* (its name is given its room by ui.js: the search is what gives way) */
+  .wordmark { min-inline-size: var(--field-sm); max-inline-size: var(--name); overflow: hidden; font-family: var(--font-display); font-size: var(--text-lg); font-weight: var(--weight-bold); font-variant-caps: small-caps;
+    letter-spacing: var(--tracking-caps); line-height: 1; }
+  .wordmark.wraps { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; text-wrap: balance; }       /* (two lines at the most) */
+  .topbar nav { display: flex; gap: var(--s-1); }
+  .topbar nav a { display: inline-flex; align-items: center; gap: var(--s-2); min-block-size: var(--control); padding: 0 var(--s-3); border-radius: var(--r-2); color: var(--ink-2); font-weight: var(--weight-mid); text-decoration: none;
+    transition: background-color var(--t-1), color var(--t-1); }
+  .topbar nav a:hover { background: var(--main-wash); color: var(--ink); }
+  .topbar nav a[aria-current] { background: var(--main-soft); color: var(--main-ink); }       /* (where you are: chosen, as in the panel, but in the weight of its neighbors: nothing in the bar shifts from page to page. Solid color is kept for the one thing to do.) */
+  /* A count of what waits for an admin there (.due) stands at the corner of what leads there, over it: Settings, and on a
+     phone the account button, whose menu holds Settings. Nothing in the bar moves for it. */
+  .topbar nav a:has(> .due), .who > summary:has(> .due) { position: relative; }
+  .topbar nav a > .due, .who > summary > .due { position: absolute; inset-block-start: calc(var(--s-1) * -1); inset-inline-end: calc(var(--s-1) * -1); }
+  /* Where the bar is crowded the search gives way first, down to the least it can be used at; then the name, which is set smaller and on two lines (fitName);
+     then, in steps measured by ui.js, the names of Undo, Save and the account (.snug), the sections' names (.tight), and this copy's name (.tighter).
+     The narrower screens further down take the same steps by width alone. */
+  .topbar.snug .who > summary .name { display: none; }
+  .topbar.snug .editctl button > span:not(.ico, .tick) { display: none; }
+  .topbar.snug .editctl button { inline-size: calc(var(--control) - 2 * var(--s-0)); padding: 0; }
+  .topbar.tight nav a { inline-size: var(--control); padding: 0; justify-content: center; }
+  .topbar.tight nav a > span:not(.ico) { display: none; }
+  .topbar.tighter .wordmark { display: none; }
+  .topbar > .find { flex: 1 100 var(--field); min-inline-size: var(--field-sm); max-inline-size: var(--search); margin-inline: auto; }
+  .topbar > .find input { border-color: var(--line-strong); background: var(--sunken); }
+  .topbar > .find input:focus-visible { background: var(--surface); }
+  /* what the search finds, under its box */
+  #findresults { position: absolute; z-index: var(--z-over); inset-block-start: calc(100% + var(--s-1)); inset-inline: auto 0; inline-size: 100%; min-inline-size: min(var(--form), calc(100vw - 2 * var(--s-3))); max-block-size: min(var(--most-pop), var(--pop-tall)); overflow-y: auto; padding: var(--s-1); border: var(--hair) solid var(--line);
+    border-radius: var(--r-3); background: var(--raised); box-shadow: var(--shadow-2); white-space: normal; animation: arrive var(--t-2) var(--ease-enter); }
+  #findresults a { display: flex; align-items: center; gap: var(--s-2); min-block-size: var(--touch); padding: var(--s-1) var(--s-2); border-radius: var(--r-2); color: var(--ink); text-decoration: none; }
+  #findresults a:hover, #findresults a[aria-selected=true] { background: var(--main-soft); }
+  #findresults a > img { flex: none; inline-size: var(--control-sm); block-size: var(--control-sm); object-fit: contain; }
+  #findresults .what { display: grid; gap: 0; flex: 1; min-inline-size: 0; }          /* (a name and the line under it: one thing) */
+  #findresults .what > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }          /* (where it is, under its name, is read in full) */
+  #findresults em { flex: 0 1 auto; max-inline-size: 45%; font-size: var(--text-xs); text-align: end; overflow-wrap: anywhere; }          /* what stands at the end of its line: who is in a room, what a cart holds (the name keeps the larger share) */
+  #findresults em.mono { flex: none; max-inline-size: none; font-family: var(--font-mono); }          /* (an address, whole) */
+  #findresults .none { padding: var(--s-3); color: var(--ink-2); }
+  #findresults .more { margin-block-start: var(--s-1); border-block-start: var(--hair) solid var(--line-2); padding-block-start: var(--s-1); }
+  #findresults .more a { color: var(--main-ink); font-weight: var(--weight-mid); }
+
+  /* Edit, with Undo and Save beside it: one set of controls, here, for every page. While editing they stand in
+     the highlight color; with something not yet saved, Save is the one solid thing in the bar. The switch is
+     last, and says Edit on and off (its color says which), so it stays under the hand that pressed it; Undo and
+     Save are out while editing (the bar: .out), and slide out from under it as editing begins and back in as it ends.
+     The slide is the compositor's (UI.slide, stack.js): the bar is laid out once, as Edit off leaves it, and what
+     moves is moved and uncovered, never laid out again on the way, so that it keeps its pace on the map, where
+     every frame laid out draws its hundreds of marks again. Their holder has no room while they are in, and
+     while they slide; out of sight, they are out of the keyboard's way too. */
+  .editctl { position: relative; display: flex; flex: none; align-items: center; gap: var(--s-0); padding: var(--s-0); border: var(--hair) solid transparent; border-radius: var(--r-full); }       /* (never squeezed: the bar makes room for it, above) */
+  .topbar.out > .editctl { border-color: var(--highlight-line); background: var(--highlight-soft); }
+  .editctl.idle { visibility: hidden; }          /* (its place, kept where nothing can be changed: see the bar) */
+  .editctl button, .editswitch { min-block-size: calc(var(--control) - 2 * var(--s-0)); border-radius: var(--r-full); }
+  .editctl button { flex: none; border-color: transparent; background: none; }
+  .editctl button:enabled:hover { border-color: transparent; background: color-mix(in oklab, var(--highlight) 30%, transparent); }
+  .editacts { display: grid; grid-template-columns: 0; }
+  .topbar.out:not([data-slide]) .editacts { grid-template-columns: max-content; }
+  /* Undo and Save stand on their own part of the group's color, reaching from its left end to under the switch: the
+     part they carry out with them (the inner div), the switch staying over its other end. Where they have no room
+     they stand over what is beside them, out of sight or on the way, within a window (the outer div) that is where
+     they will stand: they come into it from under the switch, and leave it there. */
+  .editacts > div { justify-self: unsafe end; inline-size: max-content; margin-block: calc((var(--s-0) + var(--hair)) * -1); margin-inline: calc((var(--s-0) + var(--hair)) * -1) calc(var(--control) / -2); visibility: hidden; }
+  .topbar[data-slide] .editacts > div { overflow: clip; }
+  .editacts > div > div { display: flex; align-items: center; gap: var(--s-0); padding: var(--s-0) calc(var(--control) / 2) var(--s-0) var(--s-0);
+    border: var(--hair) solid var(--highlight-line); border-inline-end: 0; border-radius: var(--r-full) 0 0 var(--r-full); background: var(--highlight-soft); }
+  .topbar.out .editacts > div, .topbar[data-slide] .editacts > div { visibility: visible; }
+  /* While they slide, the search's right end is drawn again where it stands and moved with them (its edge and fill,
+     ::after, and the bar's ground beyond it, ::before), over the box as Edit off lays it out. */
+  .topbar[data-slide] > .find::before, .topbar[data-slide] > .find::after { content: ''; position: absolute; inset-block: 0; }
+  .topbar[data-slide] > .find::before { inset-inline-start: calc(100% - var(--control) / 2 + var(--s-0)); inline-size: 100%; background: var(--surface); }          /* (under the end's corners, not its straight edge: nothing of the ground shows along that) */
+  .topbar[data-slide] > .find::after { inset-inline-end: 0; inline-size: calc(var(--control) / 2); border: var(--hair) solid var(--line-strong); border-inline-start: 0; border-radius: 0 var(--r-full) var(--r-full) 0; background: var(--sunken); }
+  .editswitch { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); padding: 0 var(--s-3); border: var(--hair) solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: var(--text); cursor: pointer;
+    transition: background-color var(--t-1), border-color var(--t-1), color var(--t-1); }
+  .editswitch:hover { border-color: var(--highlight); background: var(--highlight-wash); }
+  .editswitch:has(input:checked) { border-color: var(--highlight); background: var(--highlight); color: var(--on-highlight); }
+  #savebtn:not(:disabled) { background: var(--main); color: var(--on-main); }
+  #savebtn:not(:disabled):hover { background: var(--main-deep); }
+  #savebtn .tick { display: none; }
+  #savebtn.done { opacity: 1; color: var(--good); }
+  #savebtn.done > .ico:first-child { display: none; } #savebtn.done .tick { display: inline-flex; animation: arrive var(--t-2) var(--ease-spring); }
+  #editnote { position: absolute; z-index: var(--z-over); inset-block-start: calc(100% + var(--s-2)); inset-inline-end: 0; inline-size: max-content; max-inline-size: min(var(--form), calc(100vw - 2 * var(--s-3)));
+    padding: var(--s-2) var(--s-3); border: var(--hair) solid var(--line); border-radius: var(--r-2); background: var(--raised); box-shadow: var(--shadow-2); font-size: var(--text-sm); white-space: normal; animation: arrive var(--t-2) var(--ease-enter); }
+  #editnote.bad { border-color: var(--danger-line); border-inline-start: var(--accent-rule) solid var(--danger); background: var(--danger-soft); color: var(--danger-deep); }
+  /* who is logged in: a menu */
+  .who { flex: none; }          /* (its own width: the bar makes room for it, above) */
+  .who > summary { gap: var(--s-2); padding: 0 var(--s-2) 0 var(--s-1); border-color: transparent; border-radius: var(--r-full); background: none; }
+  .who > summary:hover { border-color: var(--main-line); background: var(--main-wash); }          /* (it answers the pointer as every button of the bar does: the line above would keep it plain) */
+  .who > summary .avatar { --size: calc(var(--control) - 2 * var(--s-1)); }
+  .who > summary .name { display: grid; max-inline-size: var(--field-sm); text-align: start; line-height: 1.1; }
+  .who > summary .name b, .who > summary .name small { overflow: hidden; text-overflow: ellipsis; }          /* (a long username or role: in full in the button's title and its menu) */
+  .who > summary .name small { font-size: var(--text-xs); font-weight: var(--weight); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+  /* The page keeps what it brings into sight clear of the bar (html's scroll-padding, core.css), and the bar's own controls
+     stand in that strip: without this, focusing one from a page scrolled down (the Edit switch's box as it is pressed, a
+     section by Tab) scrolled the page up toward its top, and Edit's redraw then kept the jumped place. */
+  .topbar a, .topbar summary, .topbar input { scroll-margin-block-start: calc(-1 * (var(--bar) + var(--s-5))); }
+
+  /* ---------- the frame ---------- */
+  .frame { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-block-size: calc(100dvh - var(--bar)); }
+  .side { grid-area: 1 / 1; position: sticky; z-index: var(--z-panel); inset-block-start: var(--bar); block-size: calc(100dvh - var(--bar)); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border-inline-end: var(--hair) solid var(--line); background: var(--surface); }
+  /* The panel is as wide as it was left (--side: the same on every page), between the least everything in it is drawn
+     to fit and the most that leaves the stage its share of the window: the stylesheet holds it there, whatever is asked. */
+  @media screen and (min-width: 48rem) { .side { inline-size: var(--side); min-inline-size: var(--side-least); max-inline-size: var(--side-most); } }
+  /* Its edge is what makes it wider or narrower (ui.js): a narrow strip astride the line between the panel and the stage,
+     taken only by a press on it, and drawn in the main color while the pointer rests on it, while it is held, and while
+     the keyboard is on it. The panel and its edge stand over the stage, which runs on under the panel while the edge
+     moves (what is beside it keeps its place until it is let go: ui.js), over what in it stays in sight as the page
+     scrolls (a list's headings), and over the map's own layers, which are not kept in a layer of their own (see
+     --z-float): there the edge stands over the map's first pixels, where a room or a marker would otherwise take the
+     press. */
+  .sizer { grid-area: 1 / 1; justify-self: end; align-self: stretch; z-index: var(--z-panel); display: grid; justify-items: center; inline-size: var(--s-2); margin-inline-end: calc(var(--s-1) * -1); cursor: col-resize; touch-action: none; }
+  .sizer::before { content: ''; inline-size: var(--rule); background: transparent; transition: background-color var(--t-2); }
+  .sizer:hover::before, .sizer.holding::before, .sizer:focus-visible::before { background: var(--main); }
+  .sizer:focus-visible { outline: 0; }
+  .sizer:focus-visible::before { inline-size: var(--accent-rule); }
+  .sizer.outside { justify-items: start; margin-inline-end: calc(var(--s-2) * -1); }          /* (beside a scrollbar that takes room at the panel's edge, not over it: ui.js) */
+  /* By finger (a tablet), the strip is a finger's share of the line, and shows that it is held by a grip, upright, as a
+     phone's sheet shows its own: halfway down what is in sight. */
+  @media (pointer: coarse) {
+    .sizer { inline-size: var(--s-5); margin-inline-end: calc(var(--s-5) / -2); }
+    .sizer.outside { margin-inline-end: calc(var(--s-5) * -1); }
+    .sizer::before { grid-area: 1 / 1; }
+    .sizer::after { content: ''; grid-area: 1 / 1; position: sticky; inset-block-start: calc(100dvh / 2 - var(--touch)); align-self: start; inline-size: var(--s-1); block-size: var(--touch); border-radius: var(--r-full); background: var(--line-strong); }
+  }
+  .panel { padding: var(--s-3); container-type: inline-size; }          /* (its width is the frame's to give, never its contents': a long name is fitted to it and cannot push it wider) */
+  /* The panel's scrollbar stands in the panel's own margin, not beside it: what the panel holds is the same distance
+     from both edges, with or without one. (--panel-end: what is left of that margin inside the scrollbar, never less than
+     the ring round a box the keyboard is in. What reaches to the panel's edges, a form's foot, reaches that far.) */
+  @media screen and (min-width: 48rem) { .side > .panel { --panel-end: max(var(--s-1), calc(var(--s-3) - var(--gutter))); padding-inline-end: var(--panel-end); } }
+  .panel:focus { outline: 0; }          /* (the keyboard is sent there when something is opened with it; nothing to draw round) */
+  .restacking .side > .panel { visibility: hidden; }          /* (a page reached from the stack, until its stack is set moving from what it was: stack.js) */
+  .panel h3:not(:first-child) { margin-block-start: var(--s-4); }
+  .stage { grid-area: 1 / 2; min-inline-size: 0; padding: var(--s-5) var(--s-6) var(--s-7); container: stage / inline-size; --gap: var(--s-4); }
+  .stage > * { max-inline-size: var(--page); }
+  .stage > .narrow { max-inline-size: var(--measure); }          /* (a card that is one short question does not stretch across the stage) */
+  /* what a page has to say of the last thing done sits at the top of its stage */
+  .stage > .notice { margin-block-end: var(--s-4); }
+  :root:not(.https) [data-if-browser-https] { display: none; }          /* (said only to a browser on https, which the server may not know of: stack.js tells the page, before it is painted) */
+
+  /* The part of a panel that waits in a sheet on a phone (popover: the browser draws it over the page, and lets
+     go of it at Esc or a press outside). On a wide screen it is simply part of the panel. */
+  .sheet { display: block; position: static; inline-size: auto; block-size: auto; margin-inline: 0; margin-block-end: 0; padding: 0; overflow: visible; border: 0; background: none; color: inherit; }
+  .sheethead, .sheetbtn { display: none; }
+
+  /* ---------- pages without the frame: the door (log in, welcome) and what went wrong ---------- */
+  .center { display: grid; grid-template-columns: minmax(0, var(--dialog)); place-content: center; min-block-size: 100dvh; padding: var(--s-5) var(--s-4); }
+  .center.wide { grid-template-columns: minmax(0, var(--measure)); }          /* (a page that has more to say: why something was refused, and what to do) */
+  .topbar ~ .center { min-block-size: calc(100dvh - var(--bar)); }
+  .center > .card { padding: var(--s-5); box-shadow: var(--shadow-2); }
+  .loginbrand { display: grid; justify-items: center; gap: var(--s-2); margin-block-end: var(--s-5); text-align: center; }
+  .loginbrand .mark { inline-size: calc(var(--portrait) * 0.8); block-size: calc(var(--portrait) * 0.8); }
+  .loginbrand .wordmark { max-inline-size: none; font-size: var(--text-xl); white-space: normal; text-wrap: balance; }
+  .center .flow > .picked { display: grid; inline-size: fit-content; margin-inline: auto; }          /* (one's own photo, as one's account is created: over the boxes, as large as on one's page) */
+  .center .flow > .picked .avatar { --size: calc(var(--portrait) * 0.75); }
+
+  /* ---------- narrower screens ---------- */
+  @media (max-width: 74.99rem) {
+    .who > summary .name { display: none; }
+    .editctl button > span:not(.ico, .tick) { display: none; }          /* Undo and Save as their icons (their names are still their titles) */
+    .editctl button { inline-size: calc(var(--control) - 2 * var(--s-0)); padding: 0; }
+  }
+  @media (max-width: 59.99rem) {
+    .topbar { gap: var(--s-2); padding: 0 var(--s-2); }
+    .topbar nav a { inline-size: var(--control); padding: 0; justify-content: center; }
+    .topbar nav a > span:not(.ico) { display: none; }
+    .topbar .wordmark { display: none; }          /* (in the bar: where the name is the page's own heading, at the door, it stays) */
+    .editswitch > span:not(.ico) { display: none; }
+    .editswitch { inline-size: calc(var(--control) - 2 * var(--s-0)); padding: 0; }
+  }
+  @media (max-width: 47.99rem) {
+    /* the panel first, the stage under it; the long part of the panel in a sheet */
+    .frame { display: block; }
+    .side { position: static; block-size: auto; overflow: visible; border: 0; background: none; }
+    .sizer { display: none; }          /* (the panel is the screen's width) */
+    .panel { padding: var(--s-3) var(--s-4) 0; }
+    .stage { padding: var(--s-4) var(--s-4) var(--s-7); }
+    .sheetbtn { display: flex; inline-size: 100%; justify-content: space-between; text-align: start; }
+    .sheet:not(:popover-open) { display: none; }
+    .sheet:popover-open { position: fixed; inset: auto 0 0 0; inline-size: 100%; margin: 0; max-block-size: var(--most-sheet); overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s-4) var(--s-5); border-radius: var(--r-4) var(--r-4) 0 0;
+      background: var(--raised); box-shadow: var(--shadow-up); animation: rise var(--t-3) var(--ease-enter); }
+    .sheet::backdrop { background: var(--scrim); animation: fade var(--t-3) linear; }
+    .sheet:popover-open::after { content: ''; display: block; block-size: var(--held, 0); }          /* (room after what it holds, drawn again shorter, to stand where it stood as it goes back to its top: stack.js, hold) */
+    .sheet[data-kept]:popover-open, .sheet[data-kept]::backdrop { animation: none; }          /* (the same sheet, drawn again with what it narrowed: it does not rise again) */
+    .sheethead { position: sticky; inset-block-start: 0; z-index: var(--z-raised); display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-inline: calc(var(--s-4) * -1); padding: var(--s-3) var(--s-4);
+      border-block-end: var(--hair) solid var(--line); background: var(--raised); }
+    .sheethead b { font-size: var(--text-md); }
+    /* the search is its magnifier until it is pressed; then it takes the bar */
+    .topbar > .find { flex: none; inline-size: var(--control); min-inline-size: 0; margin-inline: auto 0; }
+    .topbar > .find input { padding-inline: 0; color: transparent; cursor: pointer; }
+    .topbar > .find input::placeholder { color: transparent; }
+    .topbar > .find .ico { inset-inline: 0; justify-content: center; }
+    .topbar > .find:focus-within { position: absolute; z-index: var(--z-over); inset-inline: var(--s-2); inline-size: auto; max-inline-size: none; }       /* (over everything, with what it finds: on the map page the bar itself is not stacked over the map) */
+    .topbar > .find:focus-within input { padding-inline: calc(var(--s-2) * 2 + var(--icon)) var(--s-2); color: inherit; cursor: text; }
+    .topbar > .find:focus-within input::placeholder { color: var(--ink-3); }
+    .topbar > .find:focus-within .ico { inset-inline: var(--s-2) auto; }
+    .topbar:has(> .find:focus-within) > .brand { visibility: hidden; }          /* (nothing of the bar shows round the ends of the open box) */
+    .who > summary .chev { display: none; } .who > summary { padding: 0 var(--s-1); }
+    /* Everything in the bar is a finger wide, so there is room for only so much: its pieces stand closer, and
+       while editing, Undo and Save take a line of their own, with their names, hung under the bar (the outer div),
+       the bar's foot drawn under it instead. The bar keeps its height: what is under it is moved down to make room
+       (below; the map's stage alone, map.css), and the line comes down from under the bar as editing begins and goes
+       back up under it as editing ends, what is under it moving with it (UI.slide, stack.js). */
+    .topbar { flex-wrap: wrap; gap: var(--s-1); block-size: auto; min-block-size: var(--bar); padding-inline: var(--s-2); transition: none; }          /* (its foot comes back at once, where the line has just drawn it) */
+    .topbar nav { gap: 0; }
+    .editctl, .editacts { display: contents; }
+    .editacts > div { position: absolute; inset: 100% 0 auto; display: none; justify-self: stretch; inline-size: auto; block-size: var(--editline); margin: 0; overflow: clip; }
+    .topbar[data-slide] > .find::before, .topbar[data-slide] > .find::after { content: none; }          /* (the search here is its magnifier, which does not give way) */
+    .topbar.out .editacts > div, .topbar[data-slide] .editacts > div { display: block; }
+    .topbar.out, .topbar[data-slide] { border-block-end-color: transparent; }
+    .editacts > div > div { gap: var(--s-1); block-size: 100%; padding: var(--s-1) var(--s-2); border: 0; border-block-end: var(--rule) solid var(--main); border-radius: 0; background: var(--surface); }
+    .topbar.out .editacts > div > div { border-block-end-color: var(--highlight); }
+    .editctl button { flex: 1; inline-size: auto; border: var(--hair) solid var(--highlight-line); border-radius: var(--r-2); background: var(--highlight-soft); }
+    .editctl button > span:not(.ico, .tick) { display: inline; }
+    .topbar.out ~ .frame, .topbar.out ~ form > .frame { margin-block-start: calc(var(--editline) - var(--rule)); }
+    #editnote { inset-block-start: calc(100% + var(--s-1)); inset-inline: var(--s-2); inline-size: auto; max-inline-size: none; }
+    .topbar.out #editnote { inset-block-start: calc(100% + var(--editline) + var(--s-1)); }          /* (under the line, not over it) */
+    #findresults { position: fixed; inset-block-start: calc(var(--bar) + var(--s-1)); inset-inline: var(--s-2); inline-size: auto; min-inline-size: 0; }
+    /* A form that pops open takes the width of the screen, right under what opened it (where the finger is, and
+       clear of the keyboard that is about to come up from the foot). It hangs from the page, not from its button:
+       nothing here is fixed to the window, which older browsers do not allow inside a part that is measured. */
+    details.menu:has(> .pop.form), .listbar details.menu { position: static; }
+    .pop.form:not([popover]), .listbar .pop { inset: auto var(--s-2); inline-size: auto; min-inline-size: 0; max-inline-size: none; margin-block-start: var(--s-1); box-shadow: var(--shadow-3); }
+    .pop.form:not([popover]) { max-block-size: none; }          /* (a long form is as tall as it is: the page scrolls, not a box within it with its button out of sight) */
+    tr.under .pop.form:not([popover]) { inline-size: auto; box-shadow: none; }          /* (one that stands in an opened row stays in it, flat) */
+    tr.under details.menu[open]:has(> .pop.form) { text-align: start; }          /* (and its button stays where it was) */
+    .pop[popover] { inset-inline: var(--s-2); inline-size: auto; max-inline-size: none; }          /* (a box opened from a row of a list: under its button still, the width of the screen) */
+  }
+
+  /* The narrowest phones: the bar stands on one line all the same. Beside four sections, the search, Edit and the
+     account there is no room for the logo below about 388px (the Map button is the way home); without Edit, below
+     360px, where every piece is a little smaller too (tokens.css). */
+  @media (max-width: 24.24rem) { .topbar:has(.editswitch):has(nav > a:nth-child(4)) > .brand { display: none; } }
+  @media (max-width: 22.49rem) { .brand { display: none; } }
+
+  /* ---------- on paper ---------- */
+  @media print {
+    .topbar, a.skip, .listbar .tools, .sheetbtn, .trail, .side .sheet, .side .notice, .sizer { display: none !important; }       /* (what leads elsewhere or narrows the list stays off the page) */
+    .levels .pick, .levels .picks, .levels .chev, .levels .up, #help, input.addchip { display: none !important; }       /* (so do the other choices of a level, the arrows, the page's help and a place to add something) */
+    .frame { display: block; }
+    .topbar.out ~ .frame, .topbar.out ~ form > .frame { margin-block-start: 0; }          /* (an upright page is as narrow as a phone: no room is kept on it for a phone's Undo and Save) */
+    .side { position: static; inline-size: auto; block-size: auto; overflow: visible; border: 0; }       /* (what the page is about is printed above it: a person's name and how to reach them, a model's picture) */
+    .panel { padding: 0 0 var(--s-4); }
+    .stage { padding: 0; }
+    body { background: var(--map-paper); }
+  }
+}

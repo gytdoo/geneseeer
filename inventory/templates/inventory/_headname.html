@@ -1,0 +1,13 @@
+{% load assets %}{% comment %}The mark and the name at the heading of the panel's stack (_levels.html). While editing, a thing renamed where it stands
+has a box in its name's place (s.head.rename: the box's name; a folder's, a tag's); a tag's mark is what is pressed to
+choose its color (s.head.recolor), and a folder's is what is dragged onto a folder over it to move it there (s.head.carry: its
+In box; s.head.path: its own place, which it is not put in), as the Help says. Under its name, with what is said of it, the mark
+of who its files' links let in (s.head.reach: Downloads, where they are public by default); and what renaming it does to
+those links, said before Save (s.head.warns: ui.js). Those boxes stand in rows of their own (data-row, ui.js), so that a Save sends
+them only when they were changed, as it does a row of the list: a level left open does not put a name or a color back. s: the stack.{% endcomment %}
+{% if editing and s.head.recolor %}<button type="button" class="badge" popovertarget="tagcolor" title="Choose its color" aria-label="Color of {{ s.head.name }}"><span class="tile-icon tinted" data-tagmark style="--tint:{{ s.head.dot }}">{% icon 'tag' %}</span></button>
+  <span class="pop form" id="tagcolor" popover data-row><span class="dots" role="radiogroup" aria-label="Color">{% for key, label, tint in tag_colors %}<label title="{{ label }}"><input type="radio" name="{{ s.head.recolor }}" value="{{ key }}" data-tint="{{ tint }}" {% if key == s.head.color %}checked{% endif %}><span class="tagdot" style="--tint:{{ tint }}"></span><span class="sr">{{ label }}</span></label>{% endfor %}</span></span>
+{% elif editing and s.head.carry %}<span class="carry" data-carry="{{ s.head.carry }}" data-path="{{ s.head.path }}" data-room="{{ s.head.room }}" data-name="{{ s.head.name }}" title="Drag onto a folder to move it there">{% include 'inventory/_mark.html' with m=s.head heading=True %}</span>
+{% else %}{% include 'inventory/_mark.html' with m=s.head heading=True %}{% endif %}
+<div class="grow"{% if editing and s.head.rename %} data-row{% endif %}>{% if editing and s.head.rename %}<h2 class="sr">{{ s.head.name }}</h2><input type="text" class="title" name="{{ s.head.rename }}" value="{{ s.head.name }}" required maxlength="{% if s.head.recolor %}40{% else %}255{% endif %}" autocomplete="off" spellcheck="false" aria-label="Name of {{ s.head.name }}"{% if s.head.warns %} data-warns="{{ s.head.warns }}"{% endif %}>
+  {% else %}<h2>{{ s.head.name }}</h2>{% endif %}{% if s.head.sub or s.head.reach %}<p class="sub">{{ s.head.sub }}{% if s.head.reach %} {% include 'inventory/_reach.html' with r=s.head.reach %}{% endif %}</p>{% endif %}</div>

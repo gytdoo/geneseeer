@@ -1,0 +1,235 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}Design – Settings – {% endblock %}
+{% block panelname %}The panel's pieces{% endblock %}
+{% block panel %}
+{# The panel's pieces, in the panel: this column is itself the sample. #}
+<div class="levels">{% for l in up %}{% include 'inventory/_line.html' %}{% endfor %}
+<div class="head" data-layer="design"><div class="tile-icon">{% icon 'palette' %}</div><div class="grow"><h1>Design</h1><p class="sub">Every piece, as the core draws it</p></div></div>
+{% for c in picks %}{% include 'inventory/_pick.html' %}{% endfor %}</div>
+{% include 'inventory/_rows.html' with r=below %}
+<div class="tiles"><div><b>{{ colors|length }}</b><span>colors</span></div><div><b>{{ sizes|length }}</b><span>sizes of type</span></div><div><b>{{ spaces|length }}</b><span>spaces</span></div></div>
+<div class="progress"><div><span>Something under way</span> <b>3 of 4</b></div><div class="bar"><i style="--part:75%"></i></div></div>
+<div class="progress full"><div><span>Something finished</span> <b>4 of 4</b></div><div class="bar"><i style="--part:100%"></i></div></div>
+<div class="facts">
+  <div class="fact"><span>IP address</span><span class="ip">10.14.0.10</span> <span class="tag">DHCP</span></div>
+  <div class="fact"><span>Connected to</span> <b>SW-MDF-1 · port 11</b> <span class="tag good">Enabled</span><div class="via">via jack A → PP-MDF-1 port 11</div></div>
+  <div class="fact untraced"><span>Not yet known</span> <b>Untraced</b><div class="via">A fact that wants attention stands on the highlight.</div></div>
+</div>
+<div class="lines">
+  <div class="line"><span>Model</span><div class="v">OptiPlex 7010 Micro</div></div>
+  <div class="line"><span>Serial</span><div class="v mono">1KHLABXZ</div></div>
+  <label class="line"><span>Notes</span><input type="text" value="The same line, while editing" aria-label="Notes"></label>
+</div>
+<h3>A level down <em>3</em></h3>
+<div class="levels" role="group" aria-label="A level down">
+  <a class="layer pick" href="#core" style="--tint:#0f766e"><span class="tile-icon tinted">{% icon 'switch' %}</span><span class="grow"><b>CORE-14</b></span></a>
+  <a class="layer pick" href="#core" style="--tint:#3f4a5a"><span class="tile-icon tinted">{% icon 'rack' %}</span><span class="grow"><b>Rack A</b></span><span class="n">12</span></a>
+  <a class="layer pick" href="#core"><span class="minidev jackmini on">{% icon 'jack' %}</span><span class="grow"><b>Jack A</b></span></a>
+</div>
+<h3>Links that lead elsewhere</h3>
+<ul class="linklist">
+  <li><a href="#core"><span>A guide, on its maker's site</span>{% icon 'external' %}</a></li>
+  <li><a href="#core">{% icon 'box' %}<span>A model it is used in<small>Toner · Black</small></span> <b>12 recorded</b></a></li>
+</ul>
+{% help %}<p>The page's help: at the foot of every panel, closed until it is asked for, and then open on every page until it is closed again.</p> <dl><dt>A term</dt><dd>What it means, in a sentence.</dd><dt>Another</dt><dd>Beside its meaning where there is room, over it where there is not.</dd></dl>{% endhelp %}
+{% endblock %}
+{% block stage %}
+<section class="card" id="core"><header><h2>{% icon 'palette' %} The design core</h2></header>
+  <p>Everything in the interface is built from one set of values and one set of pieces. A value is changed in <code>static/ui/tokens.css</code>;
+    a piece in <code>static/ui/core.css</code>, <code>frame.css</code> or <code>ui.js</code>. Pages and the map's panel hold neither: they ask for a piece by name, so a
+    piece that is put right here is right everywhere. The tests refuse a color, a size or a timing written anywhere else.</p>
+  <p class="hint">This page is the reference: each piece below is the real one, in each of its states. The column on the left is the panel, made of the panel's pieces.</p>
+  <h3>How a page is put together</h3>
+  <p>Every page is the same two columns. The <b>panel</b> says what is open and where it is: the layers above it, each a line that leads back up, then its heading,
+    then what is known of it or what narrows it. The <b>stage</b> is the thing itself: the map, a list, a form. The bar across the top is the same everywhere.
+    On a phone the panel comes first and the stage under it, and the long part of a panel waits in a sheet.</p>
+  <p>How something stands is said the way a screen reader is told it, and drawn from that: chosen is <code>aria-current</code>, pressed <code>aria-pressed</code>,
+    sorted <code>aria-sort</code>, open <code>open</code>. There is no second way to say it, so what is seen and what is announced cannot come apart.</p>
+</section>
+
+<div class="cards">
+<section class="card" id="colors"><header><h2>Color</h2></header>
+  <p class="hint">An installation chooses two colors (Settings → Appearance): <code>--main</code> and <code>--highlight</code>. Every tint is mixed from them.</p>
+  <div class="swatches">{% for name, use in colors %}<div><span class="sw" style="--tint:var({{ name }})"></span><span><code>{{ name }}</code><br><small>{{ use }}</small></span></div>{% endfor %}</div>
+</section>
+
+<section class="card" id="type"><header><h2>Type</h2></header>
+  <div class="samples col">{% for name, px, use in sizes %}<div style="--size:var({{ name }})" class="typesample">{{ use }} <small><code>{{ name }}</code> {{ px }}</small></div>{% endfor %}</div>
+  <h3>A label over a group of things</h3>
+  <p>Text is <code>--ink</code>; <span class="quiet">what steps back is <code>--ink-2</code></span>. <a href="#type">A link</a> is in the main color. <em>An aside</em> is said more quietly.
+    A key is <kbd>Ctrl</kbd>+<kbd>S</kbd>; an address is <span class="mono">10.14.0.10</span>.</p>
+</section>
+
+<section class="card" id="space"><header><h2>Space, corners, depth</h2></header>
+  <h3>Space: one scale</h3>
+  <div class="samples col">{% for name, px in spaces %}<div class="row"><code class="narrow">{{ name }}</code><small class="narrow">{{ px }}</small><div class="sizebar" style="--part:var({{ name }})"></div></div>{% endfor %}</div>
+  <h3>Corners</h3>
+  <div class="samples"><div class="box r1">--r-1</div><div class="box r2">--r-2</div><div class="box r3">--r-3</div><div class="box r4">--r-4</div></div>
+  <h3>Depth: three steps off the page</h3>
+  <div class="samples"><div class="box r3 d1">--shadow-1</div><div class="box r3 d2">--shadow-2</div><div class="box r3 d3">--shadow-3</div></div>
+</section>
+
+<section class="card" id="buttons"><header><h2>Buttons</h2></header>
+  <div class="actions"><button type="button">Default</button><button type="button" class="primary">{% icon 'plus' %} Primary</button><button type="button" class="danger">{% icon 'trash' %} Danger</button>
+    <button type="button" class="quiet">Quiet</button><button type="button" disabled>Disabled</button></div>
+  <div class="actions"><button type="button" class="small">Small</button><button type="button" class="small primary">Small primary</button><button type="button" class="icon" aria-label="An icon alone" title="An icon alone">{% icon 'download' %}</button>
+    <button type="button" class="icon small quiet" aria-label="Small and quiet" title="Small and quiet">{% icon 'move' %}</button><button type="button" aria-pressed="true">{% icon 'measure' %} Pressed in</button>
+    <a class="btn" href="#buttons">A link as a button</a></div>
+  <p>Within a sentence, <button type="button" class="link">a button that reads as a link</button>. One primary button to a view: the one thing it is for.</p>
+  <h3>One of a few</h3>
+  <div class="actions"><div class="viewswitch" role="group" aria-label="View"><a href="#buttons" aria-current="true">{% icon 'shapes' %} Cards</a><a href="#buttons">{% icon 'list' %} List</a></div></div>
+</section>
+
+<section class="card" id="fields"><header><h2>Inputs</h2></header>
+  <div class="row"><label>Name <input type="text" value="Door Controller"></label><label>Role <select><option>Device</option><option>Camera</option></select></label></div>
+  <label>With a note under it <input type="text" placeholder="e.g. maps.example.org"><small>One short sentence saying what belongs here.</small></label>
+  <div class="row"><label>Switched off <input type="text" value="Cannot be changed here" disabled></label><label class="narrow">Color <input type="color" value="#1f6feb"></label>
+    <span class="minidev big" style="--tint:#1f6feb" title="How it will look on the map">{% icon 'wifi' %}</span></div>
+  <label>Longer text <textarea rows="2">A box that grows with what is typed in it.</textarea></label>
+  <label class="check"><input type="checkbox" checked> A box to check, and what checking it means</label>
+  <label>A file <input type="file"></label>
+  <label class="filepick dropzone">{% icon 'upload' %} <span>A file dropped here, or chosen</span><input type="file"></label>
+  <div class="find"><label>{% icon 'search' %}<input type="search" placeholder="A box to find things in" aria-label="Find"></label></div>
+  <div class="lines wide">
+    <label class="line"><span>A setting</span><div><input type="text" value="8010"><small>The lines of a page of settings: the label beside its box, a note under it.</small></div></label>
+    <label class="line"><span>Another</span><select><option>This server only</option></select></label>
+  </div>
+</section>
+
+<section class="card" id="marks"><header><h2>Marks, tags and mentions</h2></header>
+  <h3>Marks</h3>
+  <div class="samples"><span class="tile-icon">{% icon 'building' %}</span><span class="tile-icon tinted" style="--tint:#f6d98b">{% icon 'door' %}</span><span class="minidev" style="--tint:#1f6feb">{% icon 'wifi' %}</span>
+    <span class="minidev big" style="--tint:#a21caf">{% icon 'camera' %}</span><span class="minidev jackmini on">{% icon 'jack' %}</span><span class="minidev jackmini off">{% icon 'jack' %}</span><span class="minidev jackmini unknown">{% icon 'jack' %}</span>
+    <span class="avatar">JD</span><span class="sw" style="--tint:#f6d98b"></span></div>
+  <h3>Tags</h3>
+  <div class="samples"><span class="tag">Plain</span><span class="tag good">Enabled</span><span class="tag warn">Applies after restart</span><span class="tag bad">Failed</span><span class="tag info">New</span><span class="tag off">Off</span>
+    <span class="tag">Search: "lab" <a href="#marks" aria-label="Clear search">×</a></span>
+    <b class="due" title="3 waiting for approval">3</b></div>
+  <h3>References</h3>
+  <div class="samples"><a class="ref" href="#marks"><span class="sw" style="--tint:#f6d98b"></span><span>104 – Science Lab</span></a><a class="ref" href="#marks">{% icon 'building' %}<span>Main Building</span></a>
+    <a class="ref" href="#marks"><span class="minidev" style="--tint:#0f766e">{% icon 'switch' %}</span><span>SW-MDF-1</span></a><a class="ref" href="#marks"><span class="avatar">JD</span><span>Jamie Doe</span></a>
+    <span class="ref"><span class="avatar">JD</span><span>Not a link, for a login that may not open it</span></span></div>
+</section>
+
+<section class="card" id="menus"><header><h2>Menus and what opens</h2>
+  <div class="actions"><details class="menu"><summary>{% icon 'sort' %} Sort <span class="chev">{% icon 'chevron' %}</span></summary>
+    <div class="pop choices"><a href="#menus" aria-current="true">Name <span class="dir">↑</span></a><a href="#menus">Quantity</a><a href="#menus">Manufacturer</a></div></details>
+  <details class="menu"><summary class="primary">{% icon 'plus' %} Add</summary>
+    <div class="pop form"><h3>Add a device type</h3><label>Name <input type="text" placeholder="e.g. Door Controller"></label>
+      <div class="row"><label>Role <select><option>Device</option></select></label><label class="narrow">Color <input type="color" value="#1f6feb"></label></div>
+      <button type="button" class="primary">{% icon 'plus' %} Add device type</button></div></details></div></header>
+  <p class="hint">A menu is a button that opens a box under it: choices, a row each, or a few boxes to fill in. Add, Sort and Export on every list are these.</p>
+  <div class="actions"><button type="button" data-ask="This is how the app asks before something that cannot be taken back." data-ask-title="Delete the sample?" data-ask-ok="Delete" class="danger">{% icon 'trash' %} Ask first</button>
+    <button type="button" data-ask="With the admin's own password, for what is guarded by it." data-ask-title="Install the sample?" data-ask-ok="Install" data-ask-password>{% icon 'key' %} Ask, with a password</button></div>
+  <details class="fold" id="designmore"{% kept 'designmore' %}><summary>{% icon 'image' %} <span>More of the page, opened in place</span><span class="chev">{% icon 'chevron' %}</span></summary>
+    <div class="helpbody"><p>A fold: what it holds stays out of the way until wanted.</p></div></details>
+</section>
+
+<section class="card" id="says"><header><h2>Notices</h2></header>
+  <p class="notice good">Saved. It went through.</p>
+  <p class="notice bad"><strong>Not saved.</strong> What went wrong, and what to do about it.</p>
+  <p class="notice warn">Take care: something here wants attention.</p>
+  <p class="notice">For information.</p>
+  <div class="empty">{% icon 'box' %}<b>Nothing recorded yet</b><span>Where a list would be, when there is nothing to list: what belongs here, and how to add the first.</span></div>
+</section>
+
+<section class="card" id="rows"><header><h2>List rows</h2></header>
+  <p class="hint">Its mark and, beside it, its name over a line about it. The same in a list, on a card and in a menu.</p>
+  <div class="what"><span class="minidev big" style="--tint:#0f766e">{% icon 'switch' %}</span><div><a href="#rows">SW-MDF-1</a><small>Switch · Aruba 6300M</small></div></div>
+  <div class="what"><span class="avatar">JD</span><div><b>Jamie Doe</b><small>Science Teacher</small></div></div>
+  <h3>Mentions in a line that folds, and taking one off</h3>
+  <div class="chips"><a class="ref" href="#rows"><span class="sw" style="--tint:#f6d98b"></span><span>104 – Science Lab</span></a>
+    <span class="has"><a class="ref" href="#rows"><span class="minidev" style="--tint:#475569">{% icon 'computer' %}</span><span>104-PC</span></a><label class="drop" title="Remove on Save"><input type="checkbox" aria-label="Remove 104-PC">×</label></span>
+    <input type="text" class="addchip" data-pick="model" placeholder="Add" aria-label="Add" readonly></div>
+  <h3>Boxes one under another, or side by side</h3>
+  <div class="fields two"><input type="text" value="Jamie" aria-label="First name"><input type="text" value="Doe" aria-label="Last name"></div>
+  <h3>Small controls</h3>
+  <div class="actions"><label class="remove" title="Delete"><input type="checkbox" aria-label="Delete">{% icon 'trash' %} <span>Delete</span></label>
+    <label class="remove wordy"><input type="checkbox">{% icon 'trash' %} <span>Delete this model</span></label>
+    <label class="filepick">{% icon 'image' %} Add a photo<input type="file"></label>
+    <a class="goto" href="#rows">Open on the map {% icon 'arrow' %}</a></div>
+  <h3>Changed where it is shown</h3>
+  <p class="hint">While editing, the mark of a thing is what is pressed to change it, and nothing appears somewhere else to do it. A color is its swatch.
+    A picture is pressed to replace it, and shows the one chosen at once; the × at its corner takes it off. A type's badge opens its color and the icons to pick from.</p>
+  <div class="actions" id="pressed">
+    <input type="color" value="#f6d98b" title="A color: click to change" aria-label="A color">
+    <span class="picked"><label class="pic" title="Replace the photo"><span class="avatar">JD</span><span class="sign">{% icon 'image' %}</span><input type="file" accept="image/*" aria-label="Photo"></label>
+      <label class="drop" title="Remove the photo on Save"><input type="checkbox" aria-label="Remove the photo">×</label></span>
+    <button type="button" class="badge" popovertarget="samplemark" title="Icon and color: click to change" aria-label="Icon and color of a type"><span class="minidev big" style="--tint:#0f766e">{% icon 'switch' %}</span></button>
+    <div class="pop form" id="samplemark" popover>
+      <label>Color <input type="color" value="#0f766e"></label>
+      <div class="fields"><label for="sampleicon">Icon</label><div class="icons" role="radiogroup" aria-label="Icon"><input type="text" id="sampleicon" value="switch" hidden>
+        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-icon="wifi" title="Wi-Fi waves" aria-label="Wi-Fi waves">{% icon 'wifi' %}</button>
+        <button type="button" role="radio" aria-checked="true" data-icon="switch" title="Network ports" aria-label="Network ports">{% icon 'switch' %}</button>
+        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-icon="printer" title="Page" aria-label="Page">{% icon 'printer' %}</button>
+        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-icon="camera" title="Camera" aria-label="Camera">{% icon 'camera' %}</button>
+        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-icon="computer" title="Laptop" aria-label="Laptop">{% icon 'computer' %}</button>
+        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-icon="phone" title="Phone" aria-label="Phone">{% icon 'phone' %}</button></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="glance"><header><h2>Status</h2> <span class="tag good">Applies immediately</span></header>
+  <div class="tiles wide"><div class="good"><span>Server</span> <b>Running</b><small>Up 2 h 14 min</small></div><div><span>Version</span> <b>1.0.0</b><small>Standalone binary</small></div>
+    <div class="warn"><span>Newest backup</span> <b>None yet</b><small>Scheduled backups are off</small></div></div>
+  <div class="lines wide">
+    <div class="line"><span>A setting, read</span><div class="v">8010</div></div>
+    <label class="line"><span>The same, edited</span><div><input type="text" class="inline" value="8010"><small>A note under the box.</small><small class="waits">Currently: 8000, until the server is restarted.</small></div></label>
+  </div>
+  <h3>Models, as cards</h3>
+  <div class="models"><article class="model"><a class="shot" href="#glance" title="Open Dell OptiPlex 7010" tabindex="-1" aria-hidden="true"><span class="noshot">{% icon 'computer' %}</span><span class="tag">1,896</span></a>
+      <div class="about"><small>Dell</small><a class="name" href="#glance"><b>OptiPlex 7010</b> <span>Micro</span></a><small>1,896 on the map</small></div></article>
+    <article class="model unused"><a class="shot" href="#glance" title="Open HP LaserJet Pro 4001" tabindex="-1" aria-hidden="true"><span class="noshot">{% icon 'printer' %}</span></a>
+      <div class="about"><small>HP</small><a class="name" href="#glance"><b>LaserJet Pro 4001</b></a><small>None recorded</small></div></article></div>
+</section>
+
+<section class="card" id="movement"><header><h2>Movement</h2></header>
+  <p class="hint">Things arrive gently and leave quickly; the further something travels, the longer it takes. Nothing pressed many times a day takes longer than the second step.
+    Whoever has asked their system for less movement gets changes without travel.</p>
+  <div class="lines wide">
+    <div class="line"><span>A state</span><div class="v"><code>--t-1</code> Changing under the pointer: a color, an edge.</div></div>
+    <div class="line"><span>Something small</span><div class="v"><code>--t-2</code> Opening: a menu, a tag, a row.</div></div>
+    <div class="line"><span>A surface</span><div class="v"><code>--t-3</code> Moving: the panel's next level, a dialog, a sheet.</div></div>
+  </div>
+  <p>In the map's panel, a layer keeps its identity: going down a level the heading shrinks into its line above, and going back up it grows out of it.
+    Going from one page to another is not a movement: the new page is simply there, as soon as it can be, with the bar and the panel where they were.</p>
+</section>
+</div>
+
+<section class="listing" id="list">
+  <header class="listbar"><p class="count"><b>{{ rows|length }}</b> device types <span class="tag">a sample of the list</span></p>
+    <div class="tools"><details class="menu"><summary class="primary">{% icon 'plus' %} Add device type</summary><div class="pop form"><h3>Add a device type</h3><label>Name <input type="text"></label><button type="button" class="primary">{% icon 'plus' %} Add device type</button></div></details>
+      <details class="menu"><summary class="icon" title="Export" aria-label="Export">{% icon 'download' %}</summary><div class="pop choices"><p>The rows listed here.</p><a href="#list">{% icon 'download' %} Excel</a><a href="#list">{% icon 'download' %} CSV</a><hr><p>As contacts:</p><a href="#list">{% icon 'download' %} vCard</a><label class="check"><input type="checkbox"> Include photos</label></div></details></div></header>
+  <div class="tablewrap"><table class="list stack">
+    <thead><tr>{% sorter 'Name' %}{% sorter 'Role' %}{% sorter 'In use' 'n' %}<th class="end"><span class="sr">Actions</span></th></tr></thead>
+    <tbody>{% for r in rows %}<tr class="removable"><td><div class="what"><span class="minidev big" style="--tint:{{ r.color }}">{% icon r.icon %}</span><div><a href="#list">{{ r.name }}</a><small>Every list is this list</small></div></div></td>
+      <td data-label="Role">{{ r.role }}</td><td class="n" data-label="In use" data-value="{{ r.n }}">{{ r.n|num }}</td>
+      <td class="end"><label class="remove" title="Delete"><input type="checkbox" aria-label="Delete {{ r.name }}">{% icon 'trash' %} <span>Delete</span></label></td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="more"><span>Showing the first {{ rows|length }} of 24,828.</span><a class="btn small" href="#list">Show more</a></p>
+</section>
+
+<section class="listing" id="opens">
+  <header class="listbar"><h2>{% icon 'building' %} A row that opens what is under it</h2></header>
+  <p class="hint">Where a row holds a list of its own (a building, its floors), the arrow at its head opens it in place. What was open is open again when the page is drawn again.</p>
+  <div class="tablewrap"><table class="list stack">
+    <thead><tr>{% sorter 'Building' %}{% sorter 'Hidden' %}{% sorter 'Floors' 'n' %}<th>Notes</th></tr></thead>
+    <tbody class="group">
+      <tr><td><div class="what"><a href="#samplefloors" role="button" class="opens" aria-expanded="false" aria-controls="samplefloors" title="Floors of Main Building" aria-label="Floors of Main Building"><span class="chev">{% icon 'chevron' %}</span></a><b>Main Building</b></div></td>
+        <td class="one" data-label="Hidden"><span class="tag">Hidden</span></td><td class="n" data-label="Floors">2</td>
+        <td class="quiet" data-label="Notes"><span class="clamp" title="Running text in a row is held to two lines. All of it is in its title, and in its box while the list is edited.">Running text in a row is held to two lines. All of it is in its title, and in its box while the list is edited. A short answer beside it stays on one line.</span></td></tr>
+      <tr class="under" id="samplefloors" hidden><td colspan="4"><div class="listing"><header class="listbar"><h3>Floors of Main Building</h3></header>
+        <div class="tablewrap"><table class="list stack"><thead><tr>{% sorter 'Floor' %}{% sorter 'Order' 'n' %}</tr></thead>
+          <tbody><tr><td><b>1st floor</b></td><td class="n" data-label="Order">1</td></tr><tr><td><b>2nd floor</b></td><td class="n" data-label="Order">2</td></tr></tbody></table></div></div></td></tr>
+    </tbody>
+    <tbody class="group">
+      <tr><td><div class="what"><a href="#samplefloors2" role="button" class="opens" aria-expanded="false" aria-controls="samplefloors2" title="Floors of Annex" aria-label="Floors of Annex"><span class="chev">{% icon 'chevron' %}</span></a><b>Annex</b></div></td>
+        <td class="one"></td><td class="n" data-label="Floors">1</td><td class="quiet"></td></tr>
+      <tr class="under" id="samplefloors2" hidden><td colspan="4"><div class="listing"><header class="listbar"><h3>Floors of Annex</h3></header>
+        <div class="tablewrap"><table class="list stack"><thead><tr>{% sorter 'Floor' %}{% sorter 'Order' 'n' %}</tr></thead>
+          <tbody><tr><td><b>1st floor</b></td><td class="n" data-label="Order">1</td></tr></tbody></table></div></div></td></tr>
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

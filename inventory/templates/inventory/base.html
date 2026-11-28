@@ -1,0 +1,49 @@
+{% load assets static %}<!doctype html>
+{# data-cookies: what begins this copy's cookies' names, for its scripts (ui.js). #}
+<html lang="en" data-cookies="{% cookies %}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %}{% site_name %}</title>
+  {# The design core, in its order (tokens.css says why): the values, the pieces, the frame; then what the pages add. #}
+  {# (The typeface of this copy's name, asked for at once: tokens.css draws the name in it only if it is there in time.) #}
+  <link rel="preload" href="{% static 'inventory/vendor/fonts/ebgaramond.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% asset 'ui/tokens.css' %}">
+  <link rel="stylesheet" href="{% asset 'ui/core.css' %}">
+  <link rel="stylesheet" href="{% asset 'ui/frame.css' %}">
+  <link rel="stylesheet" href="{% asset 'inventory/pages.css' %}">
+  {% look %}
+  {% comment %}Nothing is painted until the page has been read to its end (#painted, after its scripts): what a script fits or
+     opens is drawn so from the first, never redrawn before the reader's eyes. (Paint is held, the page before stays up
+     meanwhile; a browser that does not hold it paints as the page comes in, and stack.js fits what it can as it does.){% endcomment %}
+  <link rel="expect" href="#painted" blocking="render">
+  {% block head %}{% endblock %}
+  {# The stack's movement first, and at once (it is small): a page reached from the stack moves it before anything is painted. #}
+  <script src="{% asset 'ui/stack.js' %}"></script>
+</head>
+<body class="{% if editing %}editing {% endif %}{% if switched %}switched {% endif %}{% block bodyclass %}{% endblock %}">
+  <a class="skip" href="#stage">Skip to content</a>
+  {% block bar %}{% include 'inventory/_bar.html' %}{% endblock %}
+  {% comment %}Every page is the same two columns: the panel (what is open, where it is, what narrows it) and the
+  stage (the thing itself). A page fills in "panel" and "stage"; one with no frame (the door, a refusal) fills in "content".{% endcomment %}
+  {% block content %}
+  {# A page that is one form while editing opens it in "before" and closes it in "after": the form then holds the panel and the stage alike. #}
+  {% block before %}{% endblock %}
+  <div class="frame">
+    <aside class="side" aria-label="{% block panelname %}About this page{% endblock %}">{% block side %}<div class="panel">{% block panel %}{% endblock %}</div>{% endblock %}</aside>
+    {# The panel's edge, which makes it wider or narrower (ui.js). #}
+    <div class="sizer" role="separator" aria-orientation="vertical" aria-label="Panel width" tabindex="0" title="Resize the panel: drag, or use the arrow keys. Double-click to reset."></div>
+    <main class="stage {% block stageclass %}{% endblock %}" id="stage" tabindex="-1">
+      {% block messages %}{% include 'inventory/_messages.html' %}{% endblock %}
+      {% block stage %}{% endblock %}
+    </main>
+  </div>
+  {% block after %}{% endblock %}
+  {% endblock %}
+  {# How the pieces behave, once they are all there, before anything is painted. #}
+  <script src="{% asset 'ui/ui.js' %}"></script>
+  {# A page's own scripts that draw what it shows (the map's), so that it is drawn before it is painted. #}
+  {% block scripts %}{% endblock %}
+  <i id="painted" hidden></i>
+</body>
+</html>

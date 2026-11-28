@@ -1,0 +1,525 @@
+/* The map page: the frame laid out for a map, what floats on the map, what stands and is written on it, the
+   pieces only its panel has, and how it prints. Everything else in the panel is the design core's (ui/core.css),
+   and every color, size and timing here is one of its tokens (ui/tokens.css): what it writes itself is proportion
+   (how far a thing fades or grows, the stroke of an icon, a share), the widths the layout changes at, and the
+   paper's margin. */
+@layer map {
+  /* ---------- the frame, for a map: nothing scrolls but the panel; the stage is all map ---------- */
+  .mapbody { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); block-size: 100dvh; overflow: hidden; }       /* (the window's width, whatever the bar holds) */
+  .mapbody .frame { min-block-size: 0; align-items: stretch; }
+  /* The bar is the page's top line here, not something stuck over what scrolls under it: nothing scrolls. Stacked
+     over the map, all it holds would be weighed against every marker's place each time anything moved. Its menus
+     still open over the map: they are stacked by themselves. */
+  .mapbody .topbar { position: relative; z-index: auto; }
+  .mapbody .side { position: relative; inset-block-start: auto; block-size: auto; scroll-padding-block-end: calc(var(--control) + 3 * var(--s-3)); }       /* (the foot of a form stays in sight: a box the keyboard goes to is not left under it) */
+  .mapstage { position: relative; display: flex; padding: 0; overflow: hidden; }
+  .mapstage > * { max-inline-size: none; margin-block-start: 0; }
+  /* While the panel's edge (or a phone's sheet) moves, the map holds still: its box keeps its place, reaching on under
+     the panel as far as the panel can go (map.js, hold), and shows past the stage's edge where the panel uncovers it. */
+  .mapstage.holding { overflow: visible; }
+  .mapstage.holding > #map { inset: 0; }          /* (and out of the stage's flow: map.js, as the map library sets its box's place itself) */
+  /* (Every touch on the map is the map's, whichever of the library's ways with a finger is switched off for the
+     moment, as dragging is while a room is dragged across it: the browser never scrolls or zooms the page instead.) */
+  #map { flex: 1; background: var(--map-ground); touch-action: none; }
+  #map:focus-visible { outline-offset: calc(var(--rule) * -2); }
+  #map.placing, #map.placing .leaflet-interactive, #map.measuring, #map.measuring .leaflet-interactive { cursor: crosshair; }
+  body.nofloors #map { background: var(--ground); }          /* a new copy: no floor to show yet */
+  html { scrollbar-gutter: auto; }          /* (the map fills the window and never scrolls: no strip kept for a scrollbar) */
+  @media (min-width: 48rem) { .mapbody .topbar { padding-inline-end: calc(var(--s-4) + var(--page-gutter)); } }          /* (but its bar ends where every other page's does: nothing in it moves from page to page) */
+  .leaflet-container { font: inherit; }
+  /* What the map library draws is as large as the library makes it. (Its own stylesheet says so for the layers it
+     comes with; the layer the cameras' views are drawn in is ours, and a picture that may be "no wider than what
+     holds it" is no width at all in a layer that has none.) */
+  .leaflet-pane svg, .leaflet-pane img, .leaflet-pane canvas { max-inline-size: none; max-block-size: none; }
+  .patterns { position: absolute; }                             /* (the fills rooms are patterned with, defined once, out of sight) */
+  .patterns .marks { fill: none; stroke: var(--of-pattern); stroke-opacity: var(--dim); stroke-width: 1; }
+  .patterns .dot { fill: var(--of-pattern); stroke: none; }
+  .grip { display: none; }
+
+  /* ---------- what floats on the map ---------- */
+  /* Along its top edge: its own tools at the right (nearer and farther, turn, Layers, Measure, Print) and, while
+     editing, the edit tools at the left; where the two do not fit on one line, the edit tools go under. */
+  .mapbars { position: absolute; z-index: var(--z-float); inset: var(--s-3) var(--s-3) auto; display: flex; flex-flow: row-reverse wrap; align-items: flex-start; gap: var(--s-2); pointer-events: none; container: bars / inline-size; }
+  .mapbars > .maptools, .mapbars > .editbar { pointer-events: auto; }
+  .maptools { display: flex; align-items: flex-start; gap: var(--s-2); }
+  .maptools > button, .maptools > details, .mapbars .group { border-radius: var(--r-2); box-shadow: var(--shadow-2); }
+  /* buttons that belong together stand joined: nearer and farther; what is placed and the choice of it; the room tools */
+  .mapbars .group { position: relative; display: inline-flex; }
+  .mapbars .group button, .mapbars .group summary { border-radius: 0; }
+  .mapbars .group > button:first-child { border-start-start-radius: var(--r-2); border-end-start-radius: var(--r-2); }
+  .mapbars .group > button:last-child, .mapbars .group > details:last-child > summary { border-start-end-radius: var(--r-2); border-end-end-radius: var(--r-2); }
+  .mapbars .group > button + button, .mapbars .group > button + details { margin-inline-start: calc(var(--hair) * -1); }
+  .maptools button:disabled { opacity: 1; color: var(--ink-3); background: var(--sunken); }
+  .compass svg, svg.compass { rotate: var(--turn, 0deg); transition: rotate var(--t-3) var(--ease); }       /* (in the tools the compass holds its drawing; in the legend it is the drawing) */
+  .compass svg { inline-size: var(--icon-lg); block-size: var(--icon-lg); }
+  .compass .rim { fill: var(--map-paper); stroke: var(--of-outline); stroke-width: 1.5; }
+  .compass .north { fill: var(--of-north); } .compass .south { fill: var(--of-south); }
+  /* the Layers box: what the map shows, a part at a time */
+  #layers { inline-size: calc(var(--menu) * 1.2); max-block-size: var(--room, min(var(--most-pop), var(--pop-tall))); padding: var(--s-3); }
+  #layers h3 { margin-block: var(--s-4) var(--s-2); } #layers h3:first-child { margin-block-start: 0; }
+  #layers h3 button.all { margin-inline-start: auto; min-block-size: var(--control-sm); padding: 0 var(--s-2); border: var(--hair) solid var(--line-strong); border-radius: var(--r-full); background: var(--surface); color: var(--main-ink);
+    font-size: var(--text-xs); letter-spacing: 0; text-decoration: none; text-transform: none; }
+  #layers h3 button.all:hover { border-color: var(--main-line); background: var(--main-wash); }
+  #layers label.check { align-items: center; min-block-size: var(--control-sm); font-size: var(--text-sm); }
+  #layers label.check > input { margin-block-start: 0; }          /* (one line each, in rows of a height: at the middle of its row) */
+  #layers .hint { margin-block: var(--s-1); }
+  /* The map's own parts, a button apiece: its picture over its name, pressed in while it shows. Two to a row, or
+     three where that fills the rows (three of them: one row; five: two and three). */
+  #layers .shows { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-2); }
+  #layers .shows > button { grid-column: span 3; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-1); font-size: var(--text-xs); line-height: var(--leading-tight); }
+  #layers .shows > button:first-child:nth-last-child(3), #layers .shows > button:first-child:nth-last-child(3) ~ button,
+  #layers .shows > button:first-child:nth-last-child(5) ~ button:nth-child(n+3) { grid-column: span 2; }
+  #layers .shows .ico { font-size: var(--text-md); }
+  .jackkey { margin-inline-start: calc(var(--tick) + var(--s-2)); }      /* under the words of the box above it, not under its tick */
+  .jackkey { display: flex; align-items: center; gap: var(--s-1); }
+  .jackkey .jack { inline-size: var(--marker-sm-icon); block-size: var(--marker-sm-icon); margin-inline-start: var(--s-1); border-width: var(--hair); border-radius: var(--r-1); }
+  .conemark { flex: none; }
+  button.aa { min-block-size: 0; padding: 0 var(--s-1); border-radius: var(--r-1); font-size: var(--text-xs); line-height: var(--leading); color: var(--ink-2); }
+  button.aa[aria-pressed=true] { border-color: var(--main); background: var(--main); color: var(--on-main); }
+  @media (pointer: coarse) { button.aa { min-inline-size: var(--control-sm); min-block-size: var(--control-sm); } }
+  .nojacks label:has(#jacktoggle) { display: none; }       /* a login that is not sent wall jacks gets no switch for them either */
+  /* The edit tools, at the top left: the map's own kind of button, in two groups. The one in hand is in the color
+     of work in hand. */
+  .editbar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-2); max-inline-size: 100%; margin-inline-end: auto; }
+  .editbar button[aria-pressed=true] { border-color: var(--highlight); background: var(--highlight); color: var(--on-highlight); }
+  /* What places a device shows the marker it will place, a plus at its corner; beside it, the markers there are to
+     choose from, each with its name. */
+  #addbtn, #roombtn { position: relative; }
+  .editbar .plus { position: absolute; inset-block-end: var(--s-1); inset-inline-end: var(--s-1); display: grid; place-items: center; inline-size: var(--marker-icon); block-size: var(--marker-icon);
+    border-radius: var(--r-full); background: var(--surface); color: var(--ink); box-shadow: 0 0 0 var(--hair) var(--line-strong); }
+  .editbar .plus svg { inline-size: var(--marker-wave); block-size: var(--marker-wave); stroke-width: 3; }
+  .editbar details.menu { position: static; }      /* (what it opens hangs from the pair of them, not from the arrow alone) */
+  .editbar details.menu > summary { inline-size: var(--control-sm); padding: 0; }
+  #addtypes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-1); max-inline-size: min(calc(var(--menu) * 2), calc(100vw - 2 * var(--s-3)));
+    max-block-size: var(--room, min(var(--most-pop), var(--pop-tall))); }          /* (two columns, each as wide as a menu may be: a type's whole name, where the window has room) */
+  #addtypes > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #measurebtn { min-inline-size: var(--tool); }          /* (Measure says Stop while measuring: one width either way, and the tools beside it stay where they are) */
+  /* Less room than the names need: the map's own tools go to their icons (everyone knows a printer). With their
+     names they take about 27rem, and with the edit tools beside them about 38rem: on a line of tools narrower than
+     46rem, icons alone. (Measured on the line itself, which follows the panel's edge as it is dragged: see .holding.) */
+  @container bars (max-width: 46rem) {
+    .maptools > button > span:not(.ico), .maptools > details > summary > span:not(.ico) { display: none; }
+    .maptools > button:not(.icon), .maptools > details > summary { inline-size: var(--control); padding: 0; }
+    #measurebtn { min-inline-size: 0; }
+  }
+  /* a line of help, the pointer's place in feet */
+  .maphints { position: absolute; z-index: var(--z-float); inset: auto var(--s-3) calc(var(--s-3) + var(--control-sm)) calc(var(--chip) + var(--s-5)); display: grid; justify-items: end; gap: var(--s-2); pointer-events: none; }       /* (clear of the legend on the left, and of the pointer's place at the foot) */
+  .maphint { max-inline-size: 100%; padding: var(--s-1) var(--s-3); border: var(--hair) solid var(--line); border-radius: var(--r-3); background: var(--raised); box-shadow: var(--shadow-2); font-size: var(--text-sm);
+    text-align: center; pointer-events: auto; animation: rise var(--t-2) var(--ease-enter); }
+  .maphint.toolhint { border-color: var(--highlight-line); background: var(--highlight-wash); }       /* how the tool in hand is used: in the color of work in hand */
+  /* (Where the stage is narrow, a tablet or a small window, there is no room beside the legend: the hints have the stage's width, over the legend's first line.) */
+  @media (min-width: 48rem) and (max-width: 61.99rem) { .maphints { inset-inline-start: var(--s-3); inset-block-end: calc(var(--s-3) + var(--control-sm) + var(--control) + var(--s-3)); } }
+  .coords { position: absolute; z-index: var(--z-float); inset-block-end: var(--s-2); inset-inline-end: var(--s-2); padding: var(--s-0) var(--s-2); border-radius: var(--r-1); background: var(--glass); font-size: var(--text-xs); color: var(--ink-2);
+    font-variant-numeric: tabular-nums; pointer-events: none; }
+  .coords:empty { display: none; }
+  /* the legend in the map's corner, with a compass (it is the map's own, so that it prints with it) */
+  .legend { padding: var(--s-2) var(--s-3); border: var(--hair) solid var(--line); border-radius: var(--r-3); background: var(--glass); font-size: var(--text-xs); line-height: var(--leading-tight); }
+  .legend div { display: flex; align-items: center; gap: var(--s-2); margin-block: var(--s-0); }
+  .legend .north { display: flex; align-items: center; justify-content: center; gap: var(--s-2); font-weight: var(--weight-bold); cursor: pointer; }       /* its first line: the compass, and what folds the rest away */
+  .legend .north:hover { color: var(--main-ink); }          /* (it is pressed, to fold the legend or open it: it says so under the pointer) */
+  .legend details[open] > .north { margin-block-end: var(--s-1); padding-block-end: var(--s-1); border-block-end: var(--hair) solid var(--line); }
+  .legend .key rect { stroke: var(--of-outline); }
+  .wire { flex: none; vertical-align: middle; }
+
+  /* ---------- what stands on the map: a device is a colored disc, a wall jack a small square ---------- */
+  .dev { position: relative; display: grid; place-items: center; inline-size: var(--marker); block-size: var(--marker); border: var(--rule) solid var(--map-paper); border-radius: var(--r-full); background: var(--tint, var(--of-device));
+    color: var(--on-main); box-shadow: var(--shadow-marker); }
+  .dev svg { inline-size: var(--marker-icon); block-size: var(--marker-icon); }
+  .head .dev { inline-size: var(--tile); block-size: var(--tile); border: 0; box-shadow: none; }       /* at the head of the panel: the size of every head's mark, and flat */
+  @supports (color: oklch(from red calc(0.5 - l) 0 0)) { .dev[style*="--tint"] { color: oklch(from var(--tint) calc((0.66 - l) * 1000) 0 0); } }          /* (on a color someone chose, the icon is whichever of light and dark reads on it; see .minidev in core.css) */
+  .dev .waves { position: absolute; inset-block-start: calc(var(--s-2) * -1); inset-inline-end: calc(var(--s-2) * -1); display: grid; place-items: center; inline-size: var(--marker-icon); block-size: var(--marker-icon);
+    border-radius: var(--r-full); background: var(--map-paper); color: var(--main); box-shadow: 0 0 0 var(--hair) var(--main-line); }
+  .dev .waves svg { inline-size: var(--marker-wave); block-size: var(--marker-wave); stroke-width: 3; }
+  .dev.mini { flex: none; inline-size: var(--marker-sm); block-size: var(--marker-sm); border: 0; box-shadow: none; }
+  .dev.mini svg { inline-size: var(--marker-sm-icon); block-size: var(--marker-sm-icon); }
+  .dev.mini .waves { display: none; }
+  .dev.chosen, .jack.chosen { box-shadow: var(--ring-highlight), var(--shadow-marker); }
+  /* A rack, a cart or a shelf, and a stack (in its top's icon and color): a square where a device is a disc (a little
+     narrower, so that the two weigh the same), with how many devices it counts on its corner; the same in a list of
+     types and at the head of its panel. Dragged over it, or right on any device that would take it, a marker that
+     would go in marks it. */
+  .dev.holder { inline-size: var(--marker-holder); block-size: var(--marker-holder); border-radius: var(--r-2); }
+  .dev.mini.holder { inline-size: var(--marker-sm); block-size: var(--marker-sm); border-radius: var(--r-1); }
+  .head .dev.holder { inline-size: var(--tile); block-size: var(--tile); }
+  .dev .count { position: absolute; inset-block-start: calc(var(--s-2) * -1); inset-inline-start: calc(var(--s-2) * -1); display: grid; place-items: center; min-inline-size: var(--marker-icon); block-size: var(--marker-icon);
+    padding-inline: var(--s-0); border-radius: var(--r-full); background: var(--ink); color: var(--surface); font: var(--weight-bold) var(--text-xs)/1 var(--font-mono); box-shadow: 0 0 0 var(--hair) var(--map-paper); }
+  .dev.target { box-shadow: var(--ring-highlight), var(--shadow-marker); scale: 1.2; transition: scale var(--t-1) var(--ease); }
+  .head .dev .count { display: none; }
+  /* What a holder holds, spread out of it while it is open (map.js, fanOut): a column of discs a little smaller than a
+     marker, on a thin spine in the holder's color that runs from its marker through them, each with its name beside
+     it as the map's own labels are written (its unit after it, in a rack). It stands over every marker and word on
+     the map (the map library's own layers, up to 650), under what floats over it. Each disc comes out of the holder's
+     middle as it opens (--fy: how far that is above it) and goes back into it as it closes, the spine growing and
+     shrinking with them; drawn again in place, it is simply there (map.js says so). */
+  .leaflet-fan-pane { z-index: var(--z-fan); }
+  .fanspine { block-size: 100%; border-radius: var(--r-full); background: var(--tint, var(--ink-2)); box-shadow: 0 0 0 var(--hair) var(--map-paper); transform-origin: top;
+    animation: var(--fan, spineout) var(--t-2) var(--ease-enter) both; }
+  .fanspine[data-side=above] { transform-origin: bottom; }
+  @keyframes spineout { from { scale: 1 0; } }
+  .fandev { position: relative; inline-size: var(--marker-fan); block-size: var(--marker-fan); cursor: pointer; animation: var(--fan, fanout) var(--t-2) var(--ease-enter) both; }
+  @keyframes fanout { from { translate: 0 var(--fy); scale: 0.4; opacity: 0; } }
+  .closing > .fandev { pointer-events: none; animation: fanin var(--t-2) var(--ease) both; }
+  .closing > .fanspine { animation: spinein var(--t-2) var(--ease) both; }
+  @keyframes fanin { to { translate: 0 var(--fy); scale: 0.4; opacity: 0; } }
+  @keyframes spinein { to { scale: 1 0; } }
+  .fandev > .disc { display: grid; place-items: center; inline-size: 100%; block-size: 100%; border: var(--rule) solid var(--map-paper); border-radius: var(--r-full); background: var(--tint, var(--of-device));
+    color: var(--on-main); box-shadow: var(--shadow-marker); }
+  @supports (color: oklch(from red calc(0.5 - l) 0 0)) { .fandev[style*="--tint"] > .disc { color: oklch(from var(--tint) calc((0.66 - l) * 1000) 0 0); } }
+  .fandev > .disc svg { inline-size: var(--marker-sm-icon); block-size: var(--marker-sm-icon); }
+  .fandev > .name { position: absolute; inset-block-start: 50%; inset-inline-start: calc(100% + var(--s-1)); max-inline-size: var(--fan-name); overflow: hidden; padding: var(--s-0) var(--s-1); border: var(--hair) solid var(--line);
+    border-radius: var(--r-1); background: var(--glass); color: var(--ink); font: var(--weight-mid) var(--map-text)/var(--leading-tight) var(--font); text-overflow: ellipsis; white-space: nowrap; translate: 0 -50%;
+    transition: background-color var(--t-1), border-color var(--t-1); }
+  .fandev[data-names=left] > .name { inset-inline: auto calc(100% + var(--s-1)); }          /* (no room on its right: its name on the left) */
+  .fandev > .name > small { margin-inline-start: var(--s-1); color: var(--ink-2); font: var(--map-text-sm) var(--font-mono); }
+  .fandev:hover > .name { border-color: var(--line-strong); background: var(--surface); }
+  .fandev.chosen > .disc { box-shadow: var(--ring-highlight), var(--shadow-marker); }          /* (the one open: ringed, as a marker is) */
+  .fandev.chosen > .name { border-color: var(--highlight); background: var(--highlight-wash); font-weight: var(--weight-bold); }
+  .fandev.more > .disc { border-color: var(--line-strong); background: var(--sunken); color: var(--ink); font: var(--weight-bold) var(--map-text-sm)/1 var(--font-mono); }          /* (more than the column holds: how many, all of them in the holder's panel) */
+  .fandev.more > .name { color: var(--ink-2); }
+  /* While a holder is open the rest of the map steps back, on the screen; on paper the plan is as it stands, and the
+     column is left off. The markers and the words on the map step back each layer as one: one change for the browser,
+     where one on each marker restyled a floor's hundreds of them at once (about 140 ms of a frame with the processor
+     slowed 4x, on a floor of 573). The holder stands forward with its column, on the column's layer (fanOut). */
+  #map .leaflet-marker-pane, #map .leaflet-tooltip-pane { transition: opacity var(--t-2); }
+  @media screen { #map.fanning .leaflet-marker-pane, #map.fanning .leaflet-tooltip-pane { opacity: 0.4; } }
+  @media print { .leaflet-fan-pane { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .fandev, .fanspine, .closing > .fandev, .closing > .fanspine { animation: none; } }
+  .jack { position: relative; display: grid; place-items: center; inline-size: var(--marker-sm); block-size: var(--marker-sm); border: var(--rule) solid var(--map-paper); border-radius: var(--r-1); background: var(--of-jack);
+    color: var(--on-main); box-shadow: var(--shadow-marker); }
+  .jack svg { inline-size: var(--marker-sm-icon); block-size: var(--marker-sm-icon); }
+  .jack.on { background: var(--main); }
+  .jack.off { background: var(--of-off) var(--struck); }
+  .jack.mixed { background: linear-gradient(135deg, var(--main) 50%, var(--of-off) 50%); }
+  .jack.unknown { border-color: var(--highlight); background: var(--map-paper); color: var(--highlight-ink); }
+  .jack .count { position: absolute; inset-block-start: calc(var(--s-2) * -1); inset-inline-end: calc(var(--s-2) * -1); min-inline-size: var(--icon-lg); padding: 0 var(--s-0); border-radius: var(--r-full); background: var(--highlight);
+    color: var(--on-highlight); font: var(--weight-bold) var(--map-text-sm)/1.5 var(--font); text-align: center; box-shadow: 0 0 0 var(--hair) var(--map-paper); }
+  .jack.mini { flex: none; box-shadow: none; }
+  label .jack.mini { background: var(--main); }
+  .jack.big { flex: none; inline-size: var(--tile); block-size: var(--tile); border-radius: var(--r-2); box-shadow: none; }
+  .jack.big svg { inline-size: var(--badge); block-size: var(--badge); }
+  .leaflet-marker-icon:has(> :is(.dev, .jack, .aimhandle, .seghandle, .wallhandle, .turnhandle, .routegoal, .pulsering)) { display: grid; place-content: center; }       /* a mark stands on its place by its middle, whatever size the reader's own text size makes it */
+  #map.far .leaflet-marker-icon .dev { scale: var(--marker-far); }       /* zoomed far out: smaller markers */
+  @media screen { #map.far .leaflet-marker-icon .dev.holder.chosen { scale: none; } }       /* (but the holder open, whole: its column comes out of it, a little smaller; on paper, as the rest) */
+  #map.far .leaflet-marker-icon .jack { scale: var(--marker-far-sm); }
+  .cable.lit { filter: drop-shadow(0 0 var(--hair) var(--map-paper)) drop-shadow(0 0 var(--hair) var(--map-paper)); }       /* the cables of what is selected stand clear of whatever they cross, in any color */
+  /* handles: what is dragged to aim a camera, to shift a stretch of the selected cable, to move a wall rooms share */
+  .aimhandle { inline-size: var(--handle); block-size: var(--handle); border: var(--s-1) solid var(--main-deep); border-radius: var(--r-full); background: var(--map-paper); box-shadow: var(--shadow-marker); cursor: grab; }
+  .seghandle { inline-size: var(--handle-sm); block-size: var(--handle-sm); border: var(--rule) solid var(--of-route); border-radius: var(--r-1); background: var(--map-paper); box-shadow: var(--shadow-marker); cursor: move; }
+  .wallhandle { inline-size: var(--handle); block-size: var(--handle); border: var(--rule) solid var(--map-paper); border-radius: var(--r-1); background: var(--highlight); box-shadow: var(--shadow-marker); rotate: 45deg; cursor: move; }
+  .wallhandle:hover { background: var(--highlight-line); }
+  /* a room in hand (Edit on, and it is the one open): it is dragged to move it; a round handle over it turns it */
+  path.inhand { cursor: move; }
+  .turnhandle { display: grid; place-items: center; inline-size: var(--marker-sm); block-size: var(--marker-sm); border: var(--rule) solid var(--map-paper); border-radius: var(--r-full); background: var(--highlight); color: var(--on-highlight); box-shadow: var(--shadow-marker); cursor: grab; }
+  .turnhandle svg { inline-size: var(--marker-sm-icon); block-size: var(--marker-sm-icon); stroke-width: 3; }
+  .turnhandle:hover { background: var(--highlight-line); }
+  /* what an undo has just put back pulses twice in the highlight color: a ring where a device or a jack stands,
+     the line of a room's outline or a cable (in the panel, the box that no longer holds what it held: .changed) */
+  .pulsering { inline-size: var(--pulse); block-size: var(--pulse); border: var(--s-1) solid var(--highlight); border-radius: var(--r-full); background: color-mix(in oklab, var(--highlight) 28%, transparent);
+    opacity: 0; pointer-events: none; animation: pulsering var(--t-pulse) ease-out 2; }
+  @keyframes pulsering { from { scale: 0.45; opacity: 1; } to { scale: 1.15; opacity: 0; } }
+  path.pulseline { stroke-opacity: 0; pointer-events: none; animation: pulseline var(--t-pulse) ease-in-out 2; }
+  @keyframes pulseline { 50% { stroke-opacity: 0.95; } }
+  /* while a cable's route is drawn: a ring on what it runs to, where a click finishes it */
+  .routegoal { inline-size: var(--touch); block-size: var(--touch); border: var(--accent-rule) solid var(--of-route); border-radius: var(--r-full); pointer-events: none; animation: routegoal var(--t-loop) ease-out infinite; }
+  @keyframes routegoal { from { box-shadow: 0 0 0 0 color-mix(in oklab, var(--of-route) 55%, transparent); } to { box-shadow: 0 0 0 var(--s-3) transparent; } }
+  @media (prefers-reduced-motion: reduce) { .pulsering { opacity: 0.9; animation: none; } path.pulseline { stroke-opacity: 0.9; animation: none; } .routegoal { animation: none; } }
+
+  /* ---------- words on the map: room names, a tip beside a marker (a small card with Labels on), a measurement ---------- */
+  /* A label to one side of its point (.sided: map.js says so, and which side) is put at the point and moved from
+     there by a share of its own size. Nothing has to be measured to place it. Where the browser can round, it is
+     moved by whole pixels, so its words stay sharp. (A label that picks its own side, as the one that follows the
+     pointer along a cable does, is placed by the map library, and is not moved again here.) */
+  .sided.leaflet-tooltip-top { translate: -50% -100%; }
+  .sided.leaflet-tooltip-bottom { translate: -50% 0; }
+  .sided.leaflet-tooltip-left { translate: -100% -50%; }
+  .sided.leaflet-tooltip-right { translate: 0 -50%; }
+  @supports (translate: round(-50%, 1%)) {
+    .sided.leaflet-tooltip-top { translate: round(-50%, var(--hair)) round(-100%, var(--hair)); }
+    .sided.leaflet-tooltip-bottom { translate: round(-50%, var(--hair)) 0; }
+    .sided.leaflet-tooltip-left { translate: round(-100%, var(--hair)) round(-50%, var(--hair)); }
+    .sided.leaflet-tooltip-right { translate: 0 round(-50%, var(--hair)); }
+  }
+  /* A room's name is centered by its measured size (fitLabels, in map.js, which marks it .fitted). Until it has
+     been measured, while a floor is still opening, it is centered here. */
+  .leaflet-tooltip.roomlabel:not(.fitted) { translate: -50% -50%; }
+  .leaflet-tooltip.roomlabel { inline-size: max-content; padding: 0; border: 0; background: none; box-shadow: none; overflow: hidden; color: var(--ink); font-size: var(--map-text); line-height: var(--leading-tight); text-align: center; text-shadow: var(--halo);
+    white-space: normal; pointer-events: none; }
+  .roomlabel span { font-size: var(--map-text-sm); }
+  .roomlabel.small { font-size: var(--map-text-sm); }
+  .roomlabel.small span { font-size: var(--map-text-xs); }
+  .roomlabel.short span, .roomlabel.short br { display: none; }
+  .roomlabel.tiny { visibility: hidden; }
+  .leaflet-tooltip.devtip, .leaflet-tooltip.devlabel { padding: var(--s-0) var(--s-1); border: var(--hair) solid var(--line); border-radius: var(--r-1); box-shadow: none; color: var(--ink); font: var(--map-text)/var(--leading-tight) var(--font); white-space: nowrap; }
+  .leaflet-tooltip.devtip { padding: var(--s-1) var(--s-2); border-radius: var(--r-2); box-shadow: var(--shadow-2); font-size: var(--text-sm); }
+  .leaflet-tooltip.devtip span { color: var(--ink-2); font-size: var(--text-xs); }
+  .leaflet-tooltip.devlabel { background: var(--glass); font-size: var(--map-text-sm); }
+  .leaflet-tooltip.roomlabel::before, .leaflet-tooltip.devlabel::before, .leaflet-tooltip.devtip::before { display: none; }
+  .leaflet-tooltip.measure { font-weight: var(--weight-bold); }
+  .printtitle { display: none; }
+
+  /* ---------- the pieces only the map's panel has ---------- */
+  /* the building open, at the head of the panel (map.js, level): its heading, and under its name its floors, in one block
+     of the heading's color (core.css: .head), with the line over it that a heading among the rows of .levels has */
+  .place { background: color-mix(in oklab, var(--main) 12%, var(--surface)); }
+  .levels > .place:not(:first-child) { box-shadow: inset 0 var(--hair) 0 var(--main-line); }
+  /* its floors (map.js, floorRow): one of a few side by side (the core's .viewswitch), as wide as the heading, many going
+     on onto another line, never sideways out of sight: each as wide as its name asks (a little closer than a view
+     switch's: three floors stand on one line in the narrowest panel, four in one as wide as it starts), sharing what a
+     line leaves, and a name longer than the whole line on two lines of its own. Of the heading's color wherever they are
+     drawn (closing up under the place's line too). */
+  .floors { padding: 0 var(--s-3) var(--s-3); background: color-mix(in oklab, var(--main) 12%, var(--surface)); }
+  .floors > .viewswitch { display: flex; flex-wrap: wrap; }
+  .floors > .viewswitch > a { flex: 1 0 auto; max-inline-size: 100%; padding-inline: var(--s-1); text-align: center; white-space: normal; }
+  /* the buildings folded away behind the heading: listed after its floors, out of sight while its fold is shut, and
+     arriving as a fold's own do when it opens (core.css: details.folds) */
+  .place > details.folds:not([open]) ~ .picks { display: none; }
+  .place > details.folds[open] ~ .picks { animation: arrive var(--t-2) var(--ease-enter); }
+  /* a photo of the real thing, at the top of its panel */
+  .photobox:empty { display: none; } .photobox.busy { opacity: var(--dim); pointer-events: none; }
+  .photo { display: block; overflow: hidden; border: var(--hair) solid var(--line); border-radius: var(--r-3); background: var(--surface); }
+  .photo img { display: block; inline-size: 100%; max-block-size: calc(var(--portrait) * 2.6); object-fit: cover; }
+  label.pic.photo { overflow: visible; }          /* (while editing: its sign hangs from its corner) */
+  label.pic.photo img { border-radius: inherit; }
+  /* the name of a room, a device or a jack while it is edited: its number, its name, what kind it is */
+  .titlerow { display: flex; align-items: baseline; gap: var(--s-2); }
+  .titlepre { font-size: var(--text-lg); font-weight: var(--weight-bold); }
+  .head input.title.num { flex: 0 0 var(--figures); font-size: var(--text); }
+  select.inline { inline-size: auto; max-inline-size: 60%; block-size: var(--control-sm); font-size: var(--text-sm); }
+  /* who is in a room */
+  .person { display: flex; align-items: center; gap: var(--s-2); margin-block-start: var(--s-2); }
+  .person > div { min-inline-size: 0; line-height: var(--leading-tight); }
+  .person em, .person a.mail { display: block; font-size: var(--text-sm); overflow-wrap: anywhere; }
+  .person b a, .held a { color: inherit; text-decoration: none; }
+  .person b a:hover, .held a:hover { color: var(--main-ink); text-decoration: underline; }
+  .wholist { display: grid; gap: var(--s-1); }
+  .wholist:not(:empty) { margin-block-end: var(--s-2); }          /* (the box to add someone stands apart from who is there) */
+  /* (As wide as the panel leaves it. The name has the room it asks for before the job title has any: the title is cut
+     short, down to nothing, before the name is. In a panel made narrow the title is left off, in full on the person's
+     page, and a name too long for one line takes two.) */
+  .whorow { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto; align-items: center; gap: var(--s-2); min-inline-size: 0; padding: var(--s-1); border: var(--hair) solid var(--line); border-radius: var(--r-2); background: var(--surface); }
+  .whorow .avatar { grid-area: 1 / 1; --size: var(--control-sm); }
+  .whorow b { grid-area: 1 / 2; min-inline-size: 0; overflow: hidden; font-size: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+  .whorow em { grid-area: 1 / 3; justify-self: end; max-inline-size: 100%; min-inline-size: 0; overflow: hidden; font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
+  .whorow .x { grid-area: 1 / 4; }
+  .whorow .x, .held .x { inline-size: var(--control-sm); min-block-size: var(--control-sm); padding: 0; border-color: transparent; background: none; color: var(--ink-2); font-size: var(--text-md); }
+  .whorow .x:hover, .held .x:hover { background: var(--danger-soft); color: var(--danger); }
+  /* what a cart or a shelf holds: for reading, and as rows of boxes */
+  .held { display: flex; align-items: center; gap: var(--s-2); margin-block-start: var(--s-2); line-height: var(--leading-tight); }
+  .held.plain { gap: 0; }
+  .held img, .held .nopic { flex: none; inline-size: var(--thumb); block-size: calc(var(--thumb) * 0.75); object-fit: contain; }
+  .held small { display: block; }
+  /* ...edited where it reads: the picture, how many × which model, then the small print where it goes */
+  .held.edit { align-items: flex-start; }
+  .held.edit > .grow { flex: 1; min-inline-size: 0; }
+  /* (How many, then which model on a line of its own under it: a model's name is long, and its box has the line's width.
+     What takes the line off stands at the first line's end.) */
+  .itemline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
+  .itemline [name=c_qty] { flex: 0 0 var(--figures); text-align: end; }
+  .itemline [name=c_what] { order: 1; flex: 1 0 100%; min-inline-size: 0; }
+  .itemline .x { margin-inline-start: auto; }
+  .itemrows input { block-size: var(--control-sm); padding-inline: var(--s-1); font-size: var(--text-sm); }
+  .itemmore { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-1); margin-block-start: var(--s-1); }
+  .itemmore [name=c_notes] { grid-column: 1 / -1; }          /* (its memory and storage side by side, and its notes, which run longer, on a line of their own: whole at every width) */
+  .held .more { margin-block-start: var(--s-1); font-size: var(--text-sm); }
+  .held.edit:has([name=c_what]:placeholder-shown) .x { visibility: hidden; }          /* (the empty line, for the next: nothing to take off or add to yet; its box ends where the others' end) */
+  .held.edit:has([name=c_what]:placeholder-shown) .more { display: none; }
+  .head .sub:has(> select) { display: flex; flex-wrap: wrap; gap: var(--s-1); }          /* (its type and how it stands, editing: side by side where there is room) */
+  .head .sub > select.inline { max-inline-size: 100%; }
+  .head .sub > input.inline { flex: 1 1 var(--field-sm); min-inline-size: 0; }          /* (beside the type's box: core.css sizes it) */
+  /* While its name, model and type are boxes, a device's picture is drawn as small as its mark: the boxes have the room
+     (a model's name is long), and the picture is still there to know the thing by. */
+  .panel form .head .headshot { inline-size: var(--tile); block-size: var(--tile); padding: 0; }
+  .titlerow { flex-wrap: wrap; }          /* (a name's box with too little room beside its number's goes under it) */
+  .titlerow > input.title:not(.num) { flex: 1 1 var(--field-sm); min-inline-size: 0; }
+  /* Add files reads as a file box whichever it is: the box itself, or, where the files can go to two places, the menu of them. */
+  .panel .files .tools > details.menu > summary { min-block-size: var(--control-sm); border-style: dashed; font-size: var(--text-sm); }
+  /* the pages a device serves, and the rows they are set in */
+  .linkrows > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-1); margin-block-start: var(--s-1); }
+  .linkrows input { block-size: var(--control-sm); padding-inline: var(--s-1); font-size: var(--text-sm); }
+  .linkrows input[name=w_at] { font-family: var(--font-mono); }
+  .weblinks a > span:first-child { display: grid; min-inline-size: 0; }
+  .weblinks code { padding: 0; background: none; color: var(--ink-2); }
+  .weblinks a > span:first-child > code:only-child { color: inherit; font-weight: var(--weight-bold); }      /* (with no name of its own, a link goes by its address) */
+  .wifiline { display: inline-flex; align-items: center; gap: var(--s-1); }
+  .wifiline svg { inline-size: var(--marker-icon); block-size: var(--marker-icon); color: var(--main); }
+  /* the other cables of a device: for reading, and as cards of boxes */
+  .cableline { display: flex; align-items: flex-start; gap: var(--s-2); margin-block-start: var(--s-1); line-height: var(--leading-tight); }
+  .cableline b { font-size: var(--text); }
+  .cablerow { display: grid; gap: var(--s-1); margin-block-start: var(--s-2); padding: var(--s-2); border: var(--hair) solid var(--line); border-radius: var(--r-2); background: var(--sunken); }
+  .cablerow .ends { display: grid; grid-template-columns: minmax(0, 2fr) auto minmax(0, 3fr) auto; align-items: center; gap: var(--s-1); }
+  .cablerow .ends > span { font-size: var(--text-sm); color: var(--ink-2); }
+  .cablerow select, .cablerow input[type=text] { block-size: var(--control-sm); padding-inline: var(--s-1); background: var(--surface); font-size: var(--text-sm); }
+  .cablerow .going { display: none; color: var(--danger); }
+  .cablerow:has(label.remove input:checked) { border-color: var(--danger-line); background: var(--danger-soft); }
+  .cablerow:has(label.remove input:checked) > input, .cablerow:has(label.remove input:checked) > .routebar,
+  .cablerow:has(label.remove input:checked) .ends > select, .cablerow:has(label.remove input:checked) .ends > span { opacity: var(--dim); pointer-events: none; }          /* (all of it but the mark, and the line that says it is going) */
+  .cablerow:has(label.remove input:checked) .going { display: block; }
+  #addcable { margin-block-start: var(--s-2); }
+  .sublabel { margin-block-start: var(--s-3); font-size: var(--text-sm); color: var(--ink-2); }
+  /* a cable's route: how it stands, and the three things that can be done to it */
+  .routebar { display: grid; gap: var(--s-1); margin-block: var(--s-1); }
+  .routestate { display: flex; align-items: center; gap: var(--s-2); font-size: var(--text-sm); color: var(--ink-2); }
+  .fact .routestate b { font-size: var(--text-sm); color: var(--ink); }
+  .routebtns { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+  .routebtns > button { gap: var(--s-1); }          /* (its icon nearer its word: the three stand on one line in the panel as it starts) */
+  ol.steps { display: grid; gap: var(--s-1); padding-inline-start: var(--s-5); list-style: decimal; }
+  #panel.drawing > * { display: none; } #panel.drawing > .routepane { display: block; }          /* while a route is drawn, what is open waits out of sight under the drawing's own instructions */
+  /* the ports of a switch or a panel */
+  table.ports { font-size: var(--text-sm); }
+  table.ports th, table.ports td { padding: var(--s-1); border-block-start: var(--hair) solid var(--line-2); vertical-align: top; }
+  table.ports thead th { border-block-start: 0; }
+  .panel .listbar { margin-block-start: var(--s-4); } .panel .listbar > h3 { margin-block-start: 0; }
+  .panel .files > .listbar { margin-block-start: 0; }          /* (a device's files, the core's .files: the section is spaced, not its line) */
+  table.ports tr.free td { color: var(--ink-3); }
+  table.ports a { text-decoration: none; } table.ports a:hover { text-decoration: underline; }
+  table.ports button.tag:hover { border-color: currentColor; }          /* (a status that is pressed to change it answers the pointer) */
+  table.ports button.tag .ico svg { inline-size: var(--icon-sm); block-size: var(--icon-sm); }          /* (...and says so: a small cycle after its word, the height of its letters) */
+  table.ports.brief tr.free { display: none; }
+  /* small print under a panel; a room's measured size; the foot of a form */
+  .smallprint { padding-block-start: var(--s-2); border-block-start: var(--hair) dashed var(--line); font-size: var(--text-sm); color: var(--ink-2); }
+  .smallprint .check { font-size: var(--text-sm); }
+  .sizeedit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); white-space: normal; }
+  .sizeedit input[type=number] { inline-size: var(--figures); block-size: var(--control-sm); padding-inline: var(--s-1); font-size: var(--text-sm); }
+  .sizeedit .check { flex: none; margin-inline-start: auto; white-space: nowrap; }
+  .fact input.ip { margin-block: var(--s-1); font: var(--weight-bold) var(--text-md)/var(--leading-tight) var(--font-mono); }
+  .fact input.ip::placeholder { font: var(--weight) var(--text)/var(--leading-tight) var(--font); }
+  .fact .row > label:first-child { flex-grow: 1.7; } .fact .row.three > label:first-child { flex-grow: 1; }
+  .savebar { position: sticky; inset-block-end: 0; z-index: var(--z-raised); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-inline: calc(var(--s-3) * -1) calc(var(--panel-end, var(--s-3)) * -1); margin-block-end: calc(var(--s-3) * -1); padding: var(--s-2) var(--s-3);
+    border-block-start: var(--rule) solid var(--line); background: var(--surface); transition: border-color var(--t-2); }          /* (from edge to edge of the panel: see --panel-end in frame.css) */
+  form.dirty .savebar { border-block-start-color: var(--highlight); }
+  .savebar .savehint { font-size: var(--text-sm); }
+
+  /* The panel made narrow (as narrow as it goes in a window under 1200 px: frame.css). Its forms keep every word whole:
+     a line's label goes over its box, an occupant's job title is left off, a cable's two ends take a line each, a link's name and address
+     likewise, a cart's line has no picture, and the picture gives the heading's boxes its room. */
+  @container (max-width: 19rem) {
+    .panel label.line { grid-template-columns: minmax(0, 1fr); }
+    .whorow em { display: none; }
+    .whorow b { white-space: normal; overflow-wrap: anywhere; }
+    .cablerow .ends { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .cablerow .ends > select:first-child { grid-area: 1 / 1 / auto / 3; }
+    .cablerow .ends > .remove { grid-area: 1 / 3; }
+    .cablerow .ends > span { grid-area: 2 / 1; }
+    .cablerow .ends > select[name=k_to] { grid-area: 2 / 2 / auto / 4; }
+    .held.edit > img, .held.edit > .nopic { display: none; }
+    .linkrows > div { grid-template-columns: minmax(0, 1fr); }
+    .panel form .head .headshot { display: none; }
+    .routebtns .ico { display: none; }
+    .routebtns > button { padding-inline: var(--s-1); }
+    #ppform .row > label { flex-basis: 100%; }
+  }
+
+  /* ---------- a phone: the map on top, the panel a sheet under it. The sheet is drawn up or down by its grip or its
+     head to any height between its top line alone (to see the map) and the most that leaves the map's tools and a
+     strip of the map in sight (map.js: the sheet), and stays where it is let go (about half the screen to begin with). ---------- */
+  @media (max-width: 47.99rem) {
+    .mapbody .frame { display: flex; flex-direction: column-reverse; }
+    .mapbody .side { flex: 0 0 42%; min-block-size: calc(var(--touch) + var(--control) + var(--s-2)); max-block-size: calc(100% - var(--sheet-gap)); overflow-y: auto; border-block-start: var(--hair) solid var(--line);
+      border-radius: var(--r-4) var(--r-4) 0 0; background: var(--surface); box-shadow: var(--shadow-up); }
+    .nofloors .side { flex-basis: 78%; }          /* (a new installation has no map to show yet: its welcome takes the room) */
+    .sheet-low .side { flex-basis: 0; overflow: clip; }          /* (its top line: as short as it is made, and from its top, the name of what is open: folded, it does not scroll) */
+    .sheet-low .trail, .sheet-low .levels .layer, .sheet-low .levels .floors, .sheet-low #panel .head .sub, .sheet-low #panel .head .headshot { display: none; }               /* (the one line left in sight is the name of what is open, not of where it is, nor the buildings beside it, nor its floors) */
+    /* What the sheet is drawn by: the grip, and its head (the lines above what is open, and its heading, with a
+       building's floors). What is under them scrolls as it always does. */
+    .grip, #panel > .trail, #panel .head[data-layer], #panel .floors { touch-action: none; }
+    .grip { position: sticky; inset-block-start: 0; z-index: var(--z-raised); display: block; inline-size: 100%; min-block-size: var(--control-sm); padding: 0; border: 0; border-radius: 0; background: var(--surface); cursor: ns-resize; }
+    .grip::before { content: ''; display: block; inline-size: var(--touch); block-size: var(--s-1); margin-inline: auto; border-radius: var(--r-full); background: var(--line-strong); }
+    .grip:hover { background: var(--surface); }
+    .mapstage { flex: 1; min-block-size: 0; }
+    /* Undo and Save's line under the bar (frame.css) moves the map's stage alone down to make room, the sheet staying
+       where it stands; while the line comes or goes (data-slide) the stage keeps its place and is moved, its foot going
+       on under the sheet, and is laid out again once it is there (UI.slide). */
+    .mapbody .topbar.out ~ .frame { margin-block-start: 0; }
+    .mapbody .topbar.out:not([data-slide]) ~ .frame > .mapstage { margin-block-start: calc(var(--editline) - var(--rule)); }
+    .mapbody .panel { padding: 0 var(--s-3) var(--s-3); }
+    /* A form's foot stands at the form's end here, not stuck over the sheet (which is short: stuck, it left nothing of the form in
+       sight), and without its line about Undo and Save: they stand right under the bar on a phone. */
+    .savebar { position: static; }
+    .sheet-low #panel form .head { padding-block-start: var(--s-1); }          /* (folded while editing: the name's box, a finger tall, whole in the line that is left) */
+    .savebar .savehint { display: none; }
+    .mapbars { inset: var(--s-2) var(--s-2) auto; }
+    .maptools { gap: var(--s-1); }
+    /* While editing, the edit tools share the tools' one line, so that they cover no more of the map than the tools do:
+       the map is zoomed with two fingers here, and printed from a computer. */
+    .editing .maptools > .group, .editing #printbtn { display: none; }
+    .maphints { inset-inline: var(--s-2); justify-items: center; }
+    #layersmenu { position: static; }                  /* the Layers box hangs from the whole line of tools, not from its button: it takes the map's width, */
+    #layers { inset: calc(100% + var(--s-1)) 0 auto; inline-size: auto; max-inline-size: none; max-block-size: var(--room, calc(var(--most-box) - var(--bar) - var(--control) - 4 * var(--s-2))); }       /* under the tools however many lines they and the bar take, and no taller than the map leaves room for (map.js measures it) */
+  }
+
+  /* ---------- what a rack, a stack, a cart or a shelf holds (map.js, holdsHtml) ----------
+     A rack's front: each unit a row a finger tall, numbered from the bottom; a device a band across the units it
+     takes (as tall as that many rows and the lines between them), in its type's color, with its name and what it
+     is; a long empty run one line. The last row, with Edit on, is where another is added. */
+  .holds { display: grid; gap: var(--s-2); }
+  .holds .layer small { display: inline-block; max-inline-size: 100%; overflow: clip; text-overflow: ellipsis; }          /* (what a device is, beside its name or under it, cut short where it is longer than the row) */
+  .rack { display: grid; gap: var(--hair); padding: var(--s-1); border: var(--rule) solid var(--line-strong); border-radius: var(--r-2); background: var(--sunken); }
+  .rack > * { display: flex; align-items: center; gap: var(--s-2); block-size: calc(var(--rack-u) * var(--units, 1) + var(--hair) * (var(--units, 1) - 1)); min-inline-size: 0; padding-inline: var(--s-2); border-radius: var(--r-1); }
+  /* (Every unit's number at the end of its row, as a band's is: one column, read down the rack. What an empty run
+     or a taken one is, where a band's name stands.) */
+  .rack .u { justify-content: flex-end; border: var(--hair) dashed var(--line); color: var(--ink-3); font: var(--text-xs) var(--font-mono); }
+  .rack .u.gap, .rack .u.taken { flex-direction: row-reverse; justify-content: space-between; border-style: dotted; }
+  .rack .u > small { font-family: var(--font); }
+  .rack .u.taken { border-style: solid; background: var(--line-2); }          /* (what the login is not shown takes these units) */
+  .rack .band { border: var(--hair) solid color-mix(in oklab, var(--tint) 50%, var(--surface)); background: color-mix(in oklab, var(--tint) 16%, var(--surface)); color: var(--ink); text-decoration: none;
+    transition: background-color var(--t-1); }
+  .rack .band:hover, .rack .band:focus-visible { background: color-mix(in oklab, var(--tint) 28%, var(--surface)); }
+  .rack .band > .grow { display: grid; line-height: var(--leading-tight); }          /* (its name, what it is under it, and on a band of two units or more its address) */
+  .rack .band > .grow > b { overflow: hidden; font-weight: var(--weight-mid); text-overflow: ellipsis; white-space: nowrap; }
+  .rack .band > .grow > small, .rack .band > .grow > code { overflow: hidden; padding: 0; background: none; color: var(--ink-2); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
+  .rack .band > small { flex: none; color: var(--ink-2); font: var(--text-xs) var(--font-mono); }
+  .rack .band .minidev { inline-size: var(--marker); block-size: var(--marker); }
+  .rack .band .minidev svg { inline-size: var(--marker-icon); block-size: var(--marker-icon); }
+  /* With Edit on: an empty unit adds a device there (its box covers it), or takes what is dragged onto it. A band, and
+     a row of what a holder holds, can be dragged (map.js, takeUp): pressed long by finger, which must not choose its
+     words or bring a link's menu instead. */
+  .rack .u.free { position: relative; cursor: copy; }
+  .rack .u.free > input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; padding: 0; border: 0; opacity: 0; cursor: copy; }
+  .rack .u.free:hover, .rack .u.free:focus-within, .rack .u.over { border-color: var(--highlight); background: var(--highlight-wash); color: var(--ink); }
+  .editing .rack .band { cursor: grab; }
+  .editing .rack .band, .editing .holds .layer { -webkit-touch-callout: none; user-select: none; }
+  .addheld { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2); border: var(--hair) dashed var(--line-strong); border-radius: var(--r-2); color: var(--ink-2); cursor: pointer; }
+  /* A stack's last row with Edit on, as a wall plate's "Add a jack": the model picker's box covers it (map.js, deviceHtml). */
+  .levels .layer.addrow { position: relative; cursor: pointer; }
+  .levels .layer.addrow > input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+  .addheld:hover, .addheld:focus-within { border-color: var(--highlight); color: var(--ink); }
+  .addheld input { flex: 1; min-inline-size: 0; border: 0; background: none; cursor: pointer; }
+
+  /* ---------- what is dragged (map.js, takeUp): a copy of its marker under the pointer, over everything, while the
+     thing itself pales where it was. What would take it is marked (an empty unit, a holder's row, the holder open in
+     the panel; on the map a holder's marker, .target, or its card); where nothing would, the copy pales too and the
+     pointer says so. Let go, the copy stays where it was put until the map has it there; going nowhere, it goes back
+     where it came from. ---------- */
+  .carrying { position: fixed; inset: 0; z-index: var(--z-carried); cursor: grabbing; touch-action: none; }
+  .carrying.nodrop { cursor: no-drop; }
+  .carrying.done { pointer-events: none; }
+  .carried { position: absolute; inset-block-start: 0; inset-inline-start: 0; pointer-events: none; }
+  .carried > .dev, .carried > .jack { translate: -50% -50%; scale: 1.15; transition: opacity var(--t-1); }
+  .carrying.nodrop .dev, .carrying.nodrop .jack { opacity: var(--dim); }
+  .carrying.back .carried { transition: translate var(--t-2) var(--ease); }
+  .lifted { opacity: var(--dim); }
+  .panel .layer.over { background: var(--highlight-wash); box-shadow: inset 0 0 0 var(--rule) var(--highlight); }
+  .panel form.over { outline: var(--rule) solid var(--highlight); outline-offset: var(--s-1); border-radius: var(--r-2); }
+  /* (Dragged along an open holder's column: where it would go, a bar across the spine.) */
+  .fangap { block-size: 100%; border-radius: var(--r-full); background: var(--highlight); box-shadow: 0 0 0 var(--hair) var(--map-paper); }
+
+  @media screen and (max-width: 47.99rem) { body:not(.printing) .legend { display: none; } }          /* (a phone's screen has no room for it; a page as narrow as a phone, an upright sheet of paper, still prints it, and it is there to be measured as the page is made ready: map.js) */
+  /* The panel's small boxes, on a phone: what is typed is the size a phone leaves alone (it zooms in on a box of smaller writing when it is touched). */
+  @media (pointer: coarse) { table.ports button.link { display: inline-flex; align-items: center; min-inline-size: var(--touch); min-block-size: var(--touch); } table.ports button.tag { min-block-size: var(--touch); } .editing table.ports td { vertical-align: middle; } }          /* (a port's number, pressed to load it, and its status, pressed to change it: a finger's height each, the row's words level with them) */
+  @media (pointer: coarse) { .head input.title.num, select.inline, .itemrows > div input, .linkrows input, .cablerow select, .cablerow input[type=text], .sizeedit input[type=number] { font-size: var(--text-md); } }
+
+  /* ---------- on paper: the map and its legend alone, with colors and patterns kept ---------- */
+  @media print {
+    @page { size: landscape; margin: 0.4in; }
+    body { background: var(--map-paper); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    .maptools, .coords, .editbar, .maphint, .seghandle, .routegoal, .pulsering, .pulseline, .roomring, .aimhandle, .wallhandle, .turnhandle, .leaflet-marker-icon.marker-icon { display: none !important; }      /* (the last: the corners a room is reshaped by) */
+    .mapbody, .mapbody .frame, .mapstage { display: block; block-size: auto; overflow: visible; }
+    .mapbody .side { display: none !important; }          /* (the map is printed alone) */
+    .mapbody .topbar.out:not([data-slide]) ~ .frame > .mapstage { margin-block-start: 0; }          /* (an upright page is as narrow as a phone: no room is kept on it for a phone's Undo and Save) */
+    #map { background: var(--map-paper); }
+    .printtitle { display: block; margin-block-end: var(--s-1); font-size: var(--text-xs); font-weight: var(--weight-bold); }
+    .leaflet-marker-icon .dev { scale: var(--marker-print); box-shadow: none; }      /* (smaller on paper: it is the plan that is read there) */
+    .leaflet-marker-icon .jack { scale: var(--marker-far-sm); box-shadow: none; }
+    .leaflet-marker-icon .waves { box-shadow: 0 0 0 var(--hair) var(--main-deep); }
+  }
+}

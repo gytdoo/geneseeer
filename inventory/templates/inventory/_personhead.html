@@ -1,0 +1,12 @@
+{% load assets %}{% comment %}A person at the head of their own page, as the heading of People's stack there (person.html, by way of _levels.html):
+their photo or initials, their name and their title. While editing (edits_person; on one's own page, one's profile: edits_self), the
+photo is pressed to choose one and the × at its corner takes it off, and the name and the title are boxes where they stand (pressed,
+a box is a box: it does not unfold the people about the heading, ui.js). The page's own heading (h1) stands before the stack,
+as the list's does. p: the person.{% endcomment %}
+{% if edits_person or edits_self %}<span class="picked"><label class="pic" title="{% if p.photo %}Replace the photo{% else %}Add a photo{% endif %}">{% include 'inventory/_avatar.html' %}<span class="sign">{% icon 'image' %}</span><input type="file" name="p{{ p.pk }}-photo" accept=".png,.jpg,.jpeg,.webp,.gif" aria-label="Photo"></label>
+    {% if p.photo %}<label class="drop" title="Remove the photo on Save"><input type="checkbox" name="p{{ p.pk }}-nophoto" aria-label="Remove the photo">×</label>{% endif %}</span>{% else %}{% include 'inventory/_avatar.html' %}{% endif %}
+  <div class="grow">{% if edits_person or edits_self %}<div class="fields"><input type="text" class="title" name="p{{ p.pk }}-first" value="{{ p.first_name }}" maxlength="60" placeholder="First name" aria-label="First name"{% if p.warns %} data-warns="{{ p.warns }}"{% endif %}>
+      <input type="text" class="title" name="p{{ p.pk }}-last" value="{{ p.last_name }}" maxlength="60" required placeholder="Last name" aria-label="Last name"{% if p.warns %} data-warns="{{ p.warns }}"{% endif %}></div>
+    {% if edits_person %}<p class="sub"><input type="text" class="inline" name="p{{ p.pk }}-role" value="{{ p.role }}" maxlength="100" placeholder="Title, e.g. Office manager" aria-label="Title"></p>
+    {% elif p.role %}<p class="sub">{{ p.role }}</p>{% endif %}
+    {% else %}<h2>{{ p.name }}</h2>{% if p.role %}<p class="sub">{{ p.role }}</p>{% endif %}{% endif %}</div>

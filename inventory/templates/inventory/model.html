@@ -1,0 +1,128 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}{{ p.label }} – {% endblock %}
+{% block panelname %}{{ p.label }}{% endblock %}
+{# While editing, the page is one form and each thing is changed where it is shown: the model, by a role that edits the inventory; its files, by one that manages them. #}
+{% block before %}
+{# What is being looked at, kept for the Buildings and the address (ui.js): one building, come to from it on Inventory (building) or a level down from a type there (in), the order, and how many rows are drawn. #}
+<form method="get" data-live hidden><input type="hidden" name="building" value="{{ request.GET.building }}"><input type="hidden" name="in" value="{{ request.GET.in }}"><input type="hidden" name="sort" value="{{ request.GET.sort }}"><input type="hidden" name="rows" value="{{ request.GET.rows }}"></form>
+{% if editing or adds_files %}<form method="post" enctype="multipart/form-data" data-track autocomplete="off" data-warns-title="Change links?" data-remove-note="A deleted file is gone from this server. Backups taken before still have it, where they hold pictures and files.">{% csrf_token %}
+{% if edits_model %}<input type="hidden" name="m{{ p.pk }}-seen" value="{{ seen }}"><datalist id="kinds">{% for k in kinds %}<option value="{{ k }}">{% endfor %}</datalist>{% endif %}{% endif %}{% endblock %}
+{% block after %}{% if editing or adds_files %}</form><script src="{% asset 'inventory/picker.js' %}" defer></script>{% endif %}{% endblock %}
+{% block panel %}
+{# The stack, what is known of the model and the Buildings: a building chosen narrows Locations in place, and the way back up follows it (models_page.way_up). Its mark is its picture, as wherever it is a choice of a stack. #}
+<div id="stack" class="flow" data-swap>
+<div class="levels">{% for l in up %}{% include 'inventory/_line.html' %}{% endfor %}
+<div class="head" data-layer="model:{{ p.pk }}">{% if p.picture %}<img class="thumb" src="{{ p.picture.url }}" alt="">{% else %}<div class="tile-icon">{% icon 'box' %}</div>{% endif %}
+  <div class="grow">{% if edits_model %}<h1 class="sr">{{ p.label }}</h1><input type="text" class="title" name="m{{ p.pk }}-name" value="{{ p.name }}" maxlength="100" required placeholder="Name" aria-label="Name"{% if p.warns %} data-warns="{{ p.warns }}"{% endif %}>
+    {% else %}<h1>{{ p.family }}</h1>{% if p.detail %}<p class="sub">{{ p.detail }}</p>{% endif %}{% endif %}</div></div></div>
+{# While editing, the picture itself is pressed to replace it, and the × at its corner takes it off. #}
+{% if edits_model %}<span class="picked wide"><label class="pic" title="{% if p.picture %}Replace the picture{% else %}Add a picture{% endif %}">{% endif %}
+<span class="shot big">{% if p.picture %}<img src="{{ p.picture.url }}" alt="">{% else %}<span class="noshot">{% icon 'computer' %}<small>{% if edits_model %}Click to add a picture{% else %}No picture{% endif %}</small></span>{% endif %}</span>
+{% if edits_model %}<span class="sign">{% icon 'image' %}</span><input type="file" name="m{{ p.pk }}-picture" accept=".png,.jpg,.jpeg,.webp,.gif" aria-label="Picture"></label>
+  {% if p.picture %}<label class="drop" title="Remove the picture on Save"><input type="checkbox" name="m{{ p.pk }}-nopicture" aria-label="Remove the picture">×</label>{% endif %}</span>{% endif %}
+{% if edits_model %}
+<div class="lines">
+  <label class="line"><span>Manufacturer</span><input type="text" name="m{{ p.pk }}-maker" value="{{ p.maker }}" maxlength="40"{% if p.warns %} data-warns="{{ p.warns }}"{% endif %}></label>
+  <label class="line"><span>Category</span><input type="text" name="m{{ p.pk }}-kind" value="{{ p.kind }}" maxlength="40" list="kinds"></label>
+  <label class="line"><span>Notes</span><input type="text" name="m{{ p.pk }}-notes" value="{{ p.notes|oneline }}" maxlength="200" placeholder="Model numbers, notes"></label>
+</div>
+{% else %}
+<div class="lines">
+  {% if p.maker %}<div class="line"><span>Manufacturer</span><div class="v">{{ p.maker }}</div></div>{% endif %}
+  {% if p.kind %}<div class="line"><span>Category</span><div class="v">{{ p.kind }}</div></div>{% endif %}
+  {% if p.notes %}<div class="line"><span>Notes</span><div class="v">{{ p.notes }}</div></div>{% endif %}
+</div>
+{% endif %}
+{# The buildings it is in, each with how many: one chosen narrows Locations to it. On a phone they wait in a sheet. #}
+{% if places %}<button type="button" class="sheetbtn" popovertarget="narrow" data-fixture="sheet">{% icon 'building' %} <span class="grow">{% if at %}{{ at.name }}{% else %}Buildings{% endif %}</span> <span class="chev">{% icon 'chevron' %}</span></button>
+<div class="sheet flow" id="narrow" popover role="group" aria-label="Buildings">
+  <div class="sheethead"><b>Buildings</b><button type="button" class="primary" popovertarget="narrow" popovertargetaction="hide">Show {{ here|num }} item{{ here|pluralize }}</button></div>
+  {% include 'inventory/_rows.html' with r=places %}
+</div>{% endif %}
+</div>
+{% include 'inventory/_thingfiles.html' with of=p %}
+{# The page's help, at the foot of the panel as every page's is. #}
+{% help %}<dl>
+  <dt>Locations</dt><dd>Every one recorded: the devices on the map, and what carts, storage and people hold.{% if places %} <b>Buildings</b> filters them to one building.{% endif %}</dd>
+  <dt>Guides and manuals</dt><dd>Links to its support pages, manuals and repair guides.</dd>
+  {% if files is not None %}<dt>Files</dt><dd>For every device of the model, such as its driver or firmware. A device's own files are in its panel on the map.</dd>{% endif %}
+  {% if edits_model %}<dt>Names</dt><dd>Family and size first, then details in parentheses: <i>iMac 21.5-inch (Retina 4K, 2017)</i>. The part before the parentheses is the title, and models of one family sort together.</dd>
+  <dt>Picture</dt><dd>Click it to replace it; the × at its corner removes it. The manufacturer's product photo on a white or transparent background works best. It is shown in full, never cropped or stretched.</dd>
+  <dt>Merge or delete</dt><dd>At the foot of the page. Merging moves this model's devices, items, files, supplies and links to the model selected, fills in what that one lacks (category, notes, picture), and deletes this one. Devices named after this model take the other's name.</dd>{% endif %}
+</dl>{% endhelp %}
+{% endblock %}
+{% block stage %}
+<section class="listing" id="locations" data-swap>
+  {# The page's bar: how many of the model are recorded, and the Sort menu; where each one is follows. #}
+  <header class="listbar"><p class="count">{% if at %}<b>{{ here|num }}</b> item{{ here|pluralize }} in {{ at.name }} <span class="quiet">of {{ count|num }} recorded</span> <a class="clear" href="?" data-set="building=" data-clears="in rows" data-keep>All buildings</a>
+    {% else %}<b>{{ count|num }}</b> item{{ count|pluralize }} recorded{% endif %}</p>
+    {% include 'inventory/_listtools.html' with listed=rows|length %}</header>
+  {% if here %}
+  <div class="tablewrap"><table class="list stack">
+    {# (Sorted on the server, as a list of thousands is: of a hundred drawn, the page would sort those alone.) #}
+    <thead><tr>{% th 'location' 'Location' %}{% th '-qty' 'Quantity' cls='n' %}{% if sees.details %}{% th 'specs' 'Specs' %}{% th 'notes' 'Notes' %}{% endif %}</tr></thead>
+    <tbody>
+      {% for kind, i in rows %}{% if kind == 'held' %}<tr>
+        <td><div class="chips">{% if i.device_id %}{% ref i.device %}{% ref i.device.room %}{% ref i.device.floor.building %}{% if i.device.type.role == 'storage' %}<span class="tag">In storage</span>{% endif %}
+          {% elif sees.equipment %}{% ref i.person %}{% else %}<span class="quiet">With a person</span>{% endif %}</div></td>
+        <td class="n" data-label="Quantity">{{ i.quantity }}</td>{% if sees.details %}<td data-label="Specs">{{ i.specs|parts }}</td><td data-label="Notes">{{ i.notes }}</td>{% endif %}</tr>
+      {% else %}<tr>
+        <td><div class="chips">{% ref i %}{% ref i.room %}{% ref i.floor.building %}</div></td>
+        <td class="n" data-label="Quantity">1</td>{% if sees.details %}<td data-label="Specs">{{ i.specs|parts }}</td><td data-label="Notes">{{ i.notes }}</td>{% endif %}</tr>{% endif %}{% endfor %}
+    </tbody>
+  </table></div>
+  {% include 'inventory/_more.html' with things='rows' %}
+  {% elif at %}<div class="empty">{% icon 'place' %}<b>None in {{ at.name }}</b><span><a href="?" data-set="building=" data-clears="in rows" data-keep>All buildings</a> lists every one recorded.</span></div>
+  {% else %}<div class="empty">{% icon 'place' %}<b>None recorded</b><span>Not yet on the map, in a cart, with a person or in storage.</span></div>{% endif %}
+</section>
+
+<div class="cards">
+  <section class="card">
+    <header><h2>{% icon 'external' %} Guides and manuals</h2></header>
+    {% if edits_model %}
+    {# A line for each link: its name and its address. The last line is always an empty one, for the next (ui.js adds another as it is typed in). #}
+    <div class="fields" data-more>{% for l in p.links %}<div class="fields two"><input type="text" name="m{{ p.pk }}-linklabel" value="{{ l.label }}" maxlength="80" placeholder="Name" aria-label="Link name">
+        <input type="text" inputmode="url" name="m{{ p.pk }}-linkurl" value="{{ l.url }}" maxlength="500" placeholder="https://…" aria-label="Link address" autocapitalize="off" spellcheck="false"></div>{% endfor %}
+      <div class="fields two"><input type="text" name="m{{ p.pk }}-linklabel" value="" maxlength="80" placeholder="Name" aria-label="Link name">
+        <input type="text" inputmode="url" name="m{{ p.pk }}-linkurl" value="" maxlength="500" placeholder="Add a link: https://…" aria-label="Link address" autocapitalize="off" spellcheck="false"></div></div>
+    <p class="hint">Support pages, manuals, parts lists and repair guides: a name (optional) and the address. Clear an address to remove a link.</p>
+    {% elif p.links %}<ul class="linklist">{% for l in p.links %}<li><a href="{{ l.url }}" target="_blank" rel="noopener noreferrer"><span>{{ l.label }}</span>{% icon 'external' %}</a></li>{% endfor %}</ul>
+    {% else %}<p class="hint">No guides or manuals yet{% if editable %}. Turn on Edit to add links to support pages, manuals or repair guides{% endif %}.</p>{% endif %}
+  </section>
+  {% if fits %}
+  <section class="card">
+    <header><h2>{% icon 'shapes' %} Used in</h2></header>
+    <ul class="linklist">{% for f in fits %}<li><a href="{% url 'model' f.p.pk %}">{% if f.p.picture %}<img class="thumb" src="{{ f.p.picture.url }}" alt="">{% else %}{% icon 'box' %}{% endif %}
+      <span>{{ f.p.label }}</span> <b>{% if f.n %}{{ f.n|num }} recorded{% else %}None recorded{% endif %}</b></a></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if edits_model or supplies or not fits %}
+  <section class="card">
+    <header><h2>{% icon 'box' %} Supplies</h2></header>
+    {% if edits_model %}
+    {# (Laid out as they are read: each its picture, its name as a box where it stood, and its stock; the last row, empty, adds one.) #}
+    <ul class="linklist" data-more>{% for x in supplies %}<li>{% if x.p.picture %}<img class="thumb" src="{{ x.p.picture.url }}" alt="">{% else %}{% icon 'box' %}{% endif %}
+      <span class="grow"><input type="text" name="m{{ p.pk }}-supply" value="{{ x.p.label }}" data-pick="model" data-kinds="Toner,Lamp" readonly aria-label="Supply: {{ x.p.label }} (click to select another)"><input type="hidden" name="m{{ p.pk }}-supply" value="{{ x.p.pk }}">{% if x.p.kind or x.p.notes %}<small>{{ x.p.kind }}{% if x.p.kind and x.p.notes %} · {% endif %}{{ x.p.notes }}</small>{% endif %}</span>
+      <span class="tag {% if x.n %}good{% else %}warn{% endif %}">{% if x.n %}{{ x.n|num }} in stock{% else %}None in stock{% endif %}</span></li>{% endfor %}
+      <li>{% icon 'plus' %}<span class="grow"><input type="text" name="m{{ p.pk }}-supply" value="" data-pick="model" data-kinds="Toner,Lamp" readonly placeholder="Add a supply" aria-label="Add a supply (click to select)"><input type="hidden" name="m{{ p.pk }}-supply" value=""></span></li></ul>
+    <p class="hint">Toner, ink, lamps, chargers. Click a box to select one from the catalog; a supply must be in the catalog first.</p>
+    {% elif supplies %}<ul class="linklist">{% for x in supplies %}<li><a href="{% url 'model' x.p.pk %}">{% if x.p.picture %}<img class="thumb" src="{{ x.p.picture.url }}" alt="">{% else %}{% icon 'box' %}{% endif %}
+      <span>{{ x.p.label }}{% if x.p.kind or x.p.notes %}<small>{{ x.p.kind }}{% if x.p.kind and x.p.notes %} · {% endif %}{{ x.p.notes }}</small>{% endif %}</span><span class="tag {% if x.n %}good{% else %}warn{% endif %}">{% if x.n %}{{ x.n|num }} in stock{% else %}None in stock{% endif %}</span></a></li>{% endfor %}</ul>
+    <p class="hint">Stock counts every one recorded: on the map, in storage, in carts and with people. Open a supply to see where.</p>
+    {% else %}<p class="hint">No supplies listed (toner, ink, lamps, chargers){% if editable %}. Turn on Edit to select them from the catalog{% endif %}.</p>{% endif %}
+  </section>
+  {% endif %}
+</div>
+
+{% if edits_model %}
+{# Merge first: a model entered twice is merged into the other entry, and nothing recorded with it is lost (models_page.merge). #}
+<section class="card removable narrow">
+  <header><h2>{% icon 'trash' %} Merge or delete</h2></header>
+  <p class="hint">If this model is also in the catalog under another name, select that entry: everything recorded with this one moves to it, and this one is deleted.</p>
+  <div class="row"><label>Merge into <input type="text" name="m{{ p.pk }}-merge" data-pick="model" data-except="{{ p.pk }}" readonly placeholder="Select the model to keep" aria-label="Merge into (click to select a model)"><input type="hidden" name="m{{ p.pk }}-merge" value=""></label>
+    <label class="remove wordy narrow"><input type="checkbox" name="m{{ p.pk }}-remove">{% icon 'trash' %} <span>Delete this model</span></label></div>
+  <p class="hint">Deleted, its devices stay on the map without a model{% if files %}, and its {{ files|length }} file{{ files|length|pluralize }} in Downloads {{ files|length|pluralize:"is,are" }} deleted with it{% endif %}.</p>
+</section>
+{% endif %}
+{% endblock %}

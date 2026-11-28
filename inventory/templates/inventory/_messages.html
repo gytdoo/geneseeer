@@ -1,0 +1,2 @@
+{# What the last save said, at the top of the stage of the page it was made from: done (good), refused (bad), or neither (info: a plain notice). #}
+{% for m in messages %}<p class="notice{% if m.level_tag == 'error' %} bad{% elif m.level_tag != 'info' %} good{% endif %}" role="{% if m.level_tag == 'error' %}alert{% else %}status{% endif %}">{% if m.level_tag == 'error' %}<strong>{{ failed|default:'Not saved.' }}</strong> {% endif %}{{ m }}</p>{% endfor %}

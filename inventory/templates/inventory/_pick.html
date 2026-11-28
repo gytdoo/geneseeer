@@ -1,0 +1,7 @@
+{% load assets %}{% comment %}A choice of the panel's stack, as a small row (stack.py): another at the heading's level, one a level down, or a filter
+beside the stack (marked while it is in force: on, by aria-current). No arrow: the stack's own lines and heading carry those. One that
+leads to another place of the page (go: another address, Downloads' collections and buildings) is swapped in place too, as one that sets a filter is (ui.js);
+a filter that is a level of its own (step: Downloads' tags) is a step of the history, as another place is. What waits there for an admin
+(due: accounts waiting for approval, on Settings' Users) is counted after its name.{% endcomment %}
+<a class="layer pick{% if c.none %} none{% endif %}" href="{{ c.url }}" data-layer="{{ c.key }}" {% if c.set %}data-set="{{ c.set }}" data-keep {% if c.clears %}data-clears="{{ c.clears }}"{% endif %}{% if c.step %} data-step{% endif %}{% elif c.go %}data-go{% endif %} {% if c.tint %}style="--tint:{{ c.tint }}"{% endif %} {% if on %}aria-current="true"{% endif %}>
+  {% include 'inventory/_mark.html' with m=c %}<span class="grow"><b>{{ c.name }}</b></span>{% if c.n is not None %}<span class="n">{{ c.n|num }}</span>{% endif %}{% if c.due %}<b class="due" title="{{ c.due|num }} {{ c.due_said }}">{{ c.due|num }}<span class="sr"> {{ c.due_said }}</span></b>{% endif %}</a>

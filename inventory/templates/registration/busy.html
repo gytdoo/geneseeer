@@ -1,0 +1,15 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% comment %}A download asked for while as many files are on their way as the server sends at once (downloads.busy): the login
+page's look, and nothing else of the app, for whoever followed the link. Try again asks for the same address.{% endcomment %}
+{% block title %}Busy – {% endblock %}
+{% block bar %}{% endblock %}
+{% block content %}
+<main class="center" id="stage" tabindex="-1">
+  <section class="card">
+    <h1 class="loginbrand">{% logo %}<span class="wordmark">{% site_name %}</span></h1>
+    <p><b>The server is busy sending files.</b> Try again in a moment.</p>
+    <p><a class="btn primary" href="{{ request.get_full_path }}">{% icon 'rotate' %} Try again</a></p>
+  </section>
+</main>
+{% endblock %}

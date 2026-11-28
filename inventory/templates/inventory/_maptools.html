@@ -1,0 +1,12 @@
+{% load assets %}{# What the map itself can be asked to do, floating at its top corner: nearer and farther, turn, what it shows, measure, print. #}
+<div class="maptools" role="group" aria-label="Map tools">
+  <span class="group" role="group" aria-label="Zoom">
+    <button type="button" id="zoomout" class="icon" title="Zoom out" aria-label="Zoom out">{% icon 'minus' %}</button>
+    <button type="button" id="zoomin" class="icon" title="Zoom in" aria-label="Zoom in">{% icon 'plus' %}</button>
+  </span>
+  <button type="button" id="turnbtn" class="icon" title="Rotate the map 90°. The needle points north." aria-label="Rotate map"><span class="ico compass" id="turnneedle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="rim" cx="12" cy="12" r="10"/><path class="north" d="M12 3.500l3 8.500H9z"/><path class="south" d="M12 20.500l3-8.500H9z"/></svg></span></button>
+  <details class="menu" id="layersmenu"><summary title="What the map shows" aria-label="Layers">{% icon 'layers' %} <span>Layers</span></summary>
+    <div class="pop" id="layers"></div></details>
+  <button type="button" id="measurebtn" title="Measure a distance" aria-pressed="false">{% icon 'measure' %} <span>Measure</span></button>
+  <button type="button" id="printbtn" title="Print the map">{% icon 'print' %} <span>Print</span></button>
+</div>

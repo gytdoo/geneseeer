@@ -1,0 +1,81 @@
+/* What one page needs beyond the design core's pieces (ui/core.css): little, and nothing with a value of its
+   own. A piece wanted on a second page belongs in the core instead. */
+@layer pages {
+  /* ----- the design center: a sample of each value ----- */
+  .samples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+  .samples.col { display: grid; justify-items: start; }
+  .samples > .box { display: grid; place-items: center; inline-size: var(--portrait); block-size: var(--portrait); border: var(--hair) solid var(--line); background: var(--surface); font-size: var(--text-xs); color: var(--ink-2); }
+  .sizebar { flex: none; inline-size: var(--part); block-size: var(--s-3); border-radius: var(--r-1); background: var(--main); }
+  .typesample { font-size: var(--size); line-height: var(--leading-tight); }
+  .box.r1 { border-radius: var(--r-1); } .box.r2 { border-radius: var(--r-2); } .box.r3 { border-radius: var(--r-3); } .box.r4 { border-radius: var(--r-4); }
+  .box.d1 { box-shadow: var(--shadow-1); } .box.d2 { box-shadow: var(--shadow-2); } .box.d3 { box-shadow: var(--shadow-3); }
+
+  /* ----- Settings → Files: the drawing of each floor a map file holds, whole, in the colors the map would draw it in ----- */
+  .floorplan { display: block; inline-size: 100%; max-block-size: var(--pop-tall); padding: var(--s-2); border: var(--hair) solid var(--line); border-radius: var(--r-3); background: var(--map-ground); }
+  .floorplan polygon { stroke: var(--of-outline); stroke-width: var(--hair); stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .floorplan text { fill: var(--ink); font-weight: var(--weight-bold); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+  .floorplan circle { stroke: var(--map-paper); stroke-width: var(--hair); vector-effect: non-scaling-stroke; }
+
+  /* ----- Downloads: where a folder open is, on one line (its whole path in its title, and in the lines over it), so that
+     what is known of it takes the same room at every level, and nothing under it moves as the stack goes up or down ----- */
+  .line .v.oneline { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+  /* ----- Downloads: a list of several things' files (the fronts of Buildings, Users, Devices & models). What each is for
+     keeps a box's width, never folded to a word a line (a building's name takes two lines, the longest three: where the
+     list has not the room for that, it becomes cards), and while editing its notes boxes ask for less, so that it stays a
+     list where a wide window has the room ----- */
+  table.list td.for > .chips { min-inline-size: var(--field-sm); }
+  table.list.editing td.for ~ td > input.notes { min-inline-size: var(--field-xs); }
+  /* (In a laptop's window, while a list of files is edited, a file's Download is its icon alone, its name in its title:
+     the room its word took goes to the boxes, a file's name first, and the list stays a list. On a card, it has its word.) */
+  @media (max-width: 95.99rem) { table.list.editing a.btn.small[download] > span:not(.ico) { display: none; } }
+  @container list (max-width: 10em) { table.stack.editing a.btn.small[download] > span:not(.ico) { display: inline; } }
+
+  /* ----- Downloads, with Edit on: a file or a folder carried onto a folder (files.js), and a tag's colors to pick from ----- */
+  .carry { cursor: grab; }
+  .handling { position: fixed; inset: 0; z-index: var(--z-carried); inline-size: auto; block-size: auto; max-inline-size: none; max-block-size: none; margin: 0; padding: 0;
+    overflow: visible; border: 0; background: none; color: inherit; cursor: grabbing; touch-action: none; }          /* (a popover, drawn over a phone's sheet: none of a popover's own look) */
+  .handling.nodrop { cursor: no-drop; }
+  /* (Beside the pointer, at its height, or over it where there is no room beside it, and always in the window: files.js
+     places it. What it is over, and the lines over and under that, stay in sight.) */
+  .handheld { position: absolute; inset-block-start: 0; inset-inline-start: 0; display: flex; align-items: center; gap: var(--s-2); max-inline-size: min(var(--chip), calc(100vw - 2 * var(--s-4)));
+    padding: var(--s-1) var(--s-2); overflow: hidden; border: var(--hair) solid var(--main-line); border-radius: var(--r-2); background: var(--raised); box-shadow: var(--shadow-2);
+    font-size: var(--text-sm); white-space: nowrap; pointer-events: none; transition: opacity var(--t-1) var(--ease); }
+  .handheld > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  .handling.nodrop .handheld { opacity: var(--dim); }
+  .layer[data-over], .head[data-over], tr[data-over] { background: var(--highlight-soft); box-shadow: inset 0 0 0 var(--rule) var(--highlight); }          /* what it would go into, let go there: a line over what is open, its heading, a folder's row */
+  tr[data-lifted], .head[data-lifted] { opacity: var(--dim); }
+  .dots { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+  .dots > label { position: relative; display: grid; place-items: center; inline-size: var(--control-sm); block-size: var(--control-sm); border-radius: var(--r-full); cursor: pointer; }
+  .dots > label > input { position: absolute; inset: 0; opacity: 0; }
+  .dots .tagdot { inline-size: var(--icon); block-size: var(--icon); }
+  .dots > label:has(input:checked) { box-shadow: inset 0 0 0 var(--rule) var(--ink); }
+  .dots > label:has(input:focus-visible) { outline: var(--rule) solid var(--main); }
+
+  /* ----- Downloads: who manages a building's files, under a title as the panel's lists are: a mention of each, with its ×
+     while an admin changes them, one just added in the highlight color until Save, as a box changed is, and the box that
+     adds one last in the line. What a box that finds people finds (names.js: this one, and Whose in Users' Add files)
+     stands under it, each its mark, its name and a line ----- */
+  .managers > .chips:has(> .has) > .quiet { display: none; }          /* ("Only the admins" gives way to the first one added) */
+  .managers .has.new { animation: fade var(--t-2) var(--ease-enter); }          /* (it comes in where it will stand) */
+  .managers .has.new > .ref { border-color: var(--highlight); background: var(--highlight-wash); }
+  .managers input.addchip { inline-size: var(--field-sm); }
+  @media (pointer: coarse) { .managers input.addchip { inline-size: var(--field); max-inline-size: 100%; } }          /* (its words set larger for a finger: Add a manager whole) */
+  .finds > [role=option] { min-block-size: var(--touch); padding: var(--s-1) var(--s-2); border-radius: var(--r-2); cursor: pointer; }
+  .finds > [role=option]:not([aria-disabled=true]):hover, .finds > [aria-selected=true] { background: var(--main-soft); }
+  .finds > [aria-disabled=true] { cursor: default; }          /* (one who can't be picked yet: muted, its line still plain, as that says why) */
+  .finds > [aria-disabled=true] .avatar, .finds > [aria-disabled=true] b { opacity: var(--dim); }
+  .finds .avatar { --size: var(--control-sm); }
+  .finds > p { padding: var(--s-2); font-size: var(--text-sm); color: var(--ink-2); }
+  /* (Under its box, a popover, which nothing cuts off, wherever it has the room in the window; else over the box, short of
+     the bar and the line Undo and Save take on a phone, scrolling what it cannot hold. As wide as a menu, from the box's
+     edge; on a phone, the screen's width.) */
+  @supports (top: anchor(bottom)) {
+    input[data-finds] { anchor-name: --finder; }          /* (one to a page: a building's managers, or Users' Whose) */
+    .pop.finds { position-anchor: --finder; position-area: block-end span-inline-end; inset: auto; margin: var(--s-1) 0 0; min-inline-size: max(var(--menu), anchor-size(width));
+      position-try-fallbacks: --finds-over; }
+    @media (max-width: 47.99rem) { .pop.finds { position-area: block-end span-all; inset-inline: var(--s-2); justify-self: stretch; position-try-fallbacks: --finds-over-all; } }
+  }
+  @position-try --finds-over { position-area: block-start span-inline-end; margin: 0 0 var(--s-1); max-block-size: calc(100% - var(--bar) - var(--editline) - var(--s-2)); }
+  @position-try --finds-over-all { position-area: block-start span-all; inset-inline: var(--s-2); justify-self: stretch; margin: 0 0 var(--s-1); max-block-size: calc(100% - var(--bar) - var(--editline) - var(--s-2)); }
+}

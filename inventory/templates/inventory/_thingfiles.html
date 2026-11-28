@@ -1,0 +1,23 @@
+{% load assets %}{% comment %}A thing's files, in its panel under what is known of it: a model's (for every device of it), a person's own.
+(A device's are in its panel on the map, drawn by map.js the same way.) files: None for a login not given that kind of
+file, which is shown no sign of them. A login that manages them adds more with Add files, Edit on or not (adds_files):
+while editing they go with the page's one Save, and otherwise as soon as they are chosen (data-sends). With Edit on
+(edits_files), each is renamed where its name stands and can be marked for deletion, beside its Download, as in
+Downloads' list. Each wears its mark where its access is not its place's (links.described); one kept in the network, listed
+to a login outside it, is muted, with no Download. The rows and the Add box are those of Downloads
+(downloads_page.save_files). files_for: what they are tied to ('model', 'person'); of: the thing; files_home: its place's address in
+Downloads, offered while they have files or folders there (folders: a person's, how many).{% endcomment %}
+{% if files is not None and files or files is not None and adds_files %}
+<section class="files" id="files">
+  <div class="listbar"><h3>Files{% if files %} <em>{{ files|length }}</em>{% endif %}</h3>
+    {% if adds_files %}<div class="tools"><label class="filepick" title="Your upload limits: {{ room_said }}. {% if editing %}Files are uploaded when you save.{% else %}Files are uploaded as soon as you choose them.{% endif %}">{% icon 'upload' %} <span>Add files</span><input type="file" name="new-file" {% if not editing %}data-sends {% endif %}multiple data-each="{{ room.each }}" {% if room.left is not None %}data-left="{{ room.left }}"{% endif %}
+      aria-label="Add files for {% if files_for == 'model' %}every {{ of.label }}{% else %}{{ of.name }}{% endif %}"></label>
+      <input type="hidden" name="new-for" value="{{ files_for }}"><input type="hidden" name="new-{{ files_for }}-id" value="{{ of.pk }}"></div>{% endif %}</div>
+  {% if files %}<ul class="filelist">{% for f in files %}<li class="removable{% if not f.available %} away{% endif %}" data-row><span class="filemark">{% if f.ending %}{{ f.ending }}{% else %}{% icon 'file' %}{% endif %}</span>
+    <span class="grow">{% if edits_files %}{% include 'inventory/_filename.html' %}{% else %}<a href="{{ f.page }}">{{ f.filename }}</a>{% endif %}<small>{{ f.size|filesizeformat }}{% if f.notes %} · {{ f.notes|oneline }}{% endif %}</small>{% if f.marked %}{% include 'inventory/_reach.html' with r=f.marked %}{% endif %}</span>
+    {% if f.available %}<a class="btn icon" href="{{ f.url }}" download title="Download {{ f.filename }} ({{ f.size|filesizeformat }})" aria-label="Download {{ f.filename }}">{% icon 'download' %}</a>{% endif %}
+    {% if edits_files %}<label class="remove" title="Delete this file{% if files_for == 'model' %} for every device of the model{% endif %}"><input type="checkbox" name="f{{ f.pk }}-remove" aria-label="Delete {{ f.filename }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="hint">{% if files_for == 'model' %}No files yet for every {{ of.label }}, such as its driver, firmware or manual.{% else %}No files yet for {{ of.first_name|default:of.name }}, such as documents or videos.{% endif %}</p>{% endif %}
+  {% if files or folders %}<p><a class="goto" href="{{ files_home }}">In Downloads {% icon 'arrow' %}</a></p>{% endif %}
+</section>
+{% endif %}

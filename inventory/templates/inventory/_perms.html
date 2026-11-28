@@ -1,0 +1,47 @@
+{% load assets %}{% comment %}A permissions window (permissions.window, w): the same for every login and every preset. A login's says which role it
+has (Admin, a preset, or Custom: its own); choosing a role shows its permissions, and changing one makes the login
+Custom (ui.js). A preset's has Reset to default in that place. Each permission is a choice or a box, named with
+w.prefix, and is saved with the page's one Save. Where it is only read (Edit off, or fixed: one's own account),
+each box is a tick or a dash, and the device types are those shown; but an admin's My files, its own switch, is a box
+for it to change in its own window too (row.own_switch).{% endcomment %}
+<div class="perms" data-perms>
+  <div class="permhead">
+    {% if w.roles %}<div class="viewswitch" role="radiogroup" aria-label="Role">{% for r in w.roles %}
+      <label><input type="radio" name="{{ w.prefix|slice:':-2' }}role" value="{{ r.key }}" data-role data-values="{{ r.values }}" {% if r.key == w.role %}checked{% endif %} {% if fixed %}disabled{% endif %}>{{ r.label }}</label>{% endfor %}</div>
+      {% if fixed %}<small>Only another admin can change your role.</small>
+      {% elif editing %}<small>Email logins and Guest are shared presets, changed {% if w.presets_where == 'below' %}in their own rows below{% else %}on {{ w.presets_where }}{% endif %}. Changing a permission here makes this login Custom.</small>{% endif %}
+    {% else %}{% if editing %}<button type="button" class="small" data-reset="{{ w.reset }}">{% icon 'undo' %} Reset to default</button>
+      <small>Changes apply to everyone with this preset.</small>{% endif %}{% endif %}
+  </div>
+  <div class="permgroups">
+    {% for g in w.groups %}<div class="permgroup" role="group" aria-label="{{ g.heading }}">
+      <h3>{{ g.heading }}</h3>
+      {% for row in g.rows %}<div class="perm">
+        {% if row.choices %}<b id="{{ row.name }}-said">{{ row.label }}</b>
+          <div class="viewswitch" role="radiogroup" aria-labelledby="{{ row.name }}-said">{% for v, said in row.choices %}
+            <label><input type="radio" name="{{ row.name }}" value="{{ v }}" data-perm="{{ row.field }}" {% if v == row.value %}checked{% endif %} {% if fixed %}disabled{% endif %}>{{ said }}</label>{% endfor %}</div>
+        {% elif row.size %}<b id="{{ row.name }}-said">{{ row.label }}</b>
+          {% if fixed or not editing %}<span class="permsize">{% if row.value is None %}No limit{% else %}{{ row.value }} GB{% endif %}</span>
+          {% else %}<span class="permsize"><input type="number" class="inline" name="{{ row.name }}" value="{{ row.value|default_if_none:'' }}" min="0" max="{{ row.most }}" step="1"
+            inputmode="numeric" data-perm="{{ row.field }}" aria-labelledby="{{ row.name }}-said" {% if row.field == 'files_all' %}placeholder="No limit"{% endif %}> GB</span>{% endif %}
+        {% elif row.own_switch and editing %}<label class="check"><input type="checkbox" name="{{ row.name }}" data-perm="{{ row.field }}" {% if row.value %}checked{% endif %}> <span>{{ row.label }}</span></label>
+        {% elif fixed or not editing %}<span class="permflag {% if row.value %}on{% endif %}">{% if row.value %}{% icon 'check' %}{% else %}{% icon 'minus' %}{% endif %} <span>{{ row.label }}</span><span class="sr">{% if row.value %}: yes{% else %}: no{% endif %}</span></span>
+        {% else %}<label class="check"><input type="checkbox" name="{{ row.name }}" data-perm="{{ row.field }}" {% if row.value %}checked{% endif %}> <span>{{ row.label }}</span></label>{% endif %}
+        <small>{{ row.said }}</small>
+      </div>{% endfor %}
+    </div>{% endfor %}
+  </div>
+  <div class="permgroup" role="group" aria-label="Device types">
+    <h3>Device types</h3>
+    {% if fixed or not editing %}<div class="permtypes">
+      {% if w.all_types %}<span class="permflag on">{% icon 'check' %} <span><b>Every type</b>, including ones added later</span></span>
+      {% else %}{% for t in w.shown %}<span class="permtype"><span class="minidev" style="--tint:{{ t.color }}">{% icon t.icon %}</span> <span>{{ t.name }}</span></span>
+      {% empty %}<span class="permflag">{% icon 'minus' %} <span>None</span></span>{% endfor %}{% endif %}
+    </div>
+    {% else %}<div class="permtypes">
+      <label class="check"><input type="checkbox" name="{{ w.prefix }}all_types" data-perm="all_types" {% if w.all_types %}checked{% endif %}> <span><b>Every type</b>, including ones added later</span></label>
+      {% for t in w.types %}<label class="check"><input type="checkbox" name="{{ w.prefix }}types" value="{{ t.pk }}" data-perm="types" {% if t.on %}checked{% endif %}>
+        <span class="minidev" style="--tint:{{ t.color }}">{% icon t.icon %}</span> <span>{{ t.name }}</span></label>{% endfor %}
+    </div>{% endif %}
+  </div>
+</div>

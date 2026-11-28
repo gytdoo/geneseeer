@@ -1,0 +1,47 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}Activity – Settings – {% endblock %}
+{% block panelname %}Settings{% endblock %}
+{% block panel %}{% include 'inventory/_settingspanel.html' %}
+{% help %}<p>Logins, changes and server events, newest first unless sorted otherwise. The box filters the log as you type: by name, address or date (Nov 12, or 2026-11-12).</p>
+  <p>The log is <code>geneseeer.log</code> in the data folder. A new file starts at about 2 MB, and the two before it are kept. Technical details of errors are in <code>errors.log</code> beside it. <b>Download logs</b> saves them all as one .zip file.</p>
+  <p><b>Downloads</b> (files downloaded, by logins and by their links) are kept apart, in <code>downloads.log</code> (about 2 MB, and the file before it), so that they push nothing else out; they are listed here with the rest. The same file taken by the same login, or from the same address, is one line in 10 minutes, and the next says how many more there were.</p>
+  <p>What anyone can cause without logging in (failed logins, guests coming in and leaving, wrong file passwords) is written up to 60 lines a minute and 300 an hour of each kind; past either, one line says how many more there were in that minute or hour. Which username is paused, and which file's password slowed, are always written. The guest coming in from one network is one line in 10 minutes, as downloads are.</p>{% endhelp %}
+{% endblock %}
+{% block stage %}
+<section class="listing">
+  {% comment %}What is being looked at is kept in this form and in the address: the box narrows the log as it is typed in, the
+  menu's choices set the kind (ui.js). The form stays as it is; the count, the menu and the list are swapped for their newer selves.{% endcomment %}
+  <header class="listbar">
+    <p class="count" id="count" data-swap><b>{{ total|num }}</b> entr{{ total|pluralize:"y,ies" }}{% if total > lines|length %}, showing the newest {{ lines|length|num }}{% endif %}
+      {% if g.q or g.kind %}<a class="clear" href="{% narrowed q='' kind='' %}" data-set="q=" data-clears="kind" data-keep>Clear filters</a>{% endif %}</p>
+    <form method="get" class="find" data-live>
+      <label>{% icon 'search' %}<input type="search" name="q" value="{{ g.q }}" placeholder="Search the log" title="Search by name, address or date (Nov 12, or 2026-11-12)" aria-label="Search the log"></label>
+      <input type="hidden" name="kind" value="{{ g.kind }}"><input type="hidden" name="sort" value="{{ g.sort }}">
+      <button type="submit" class="sr" tabindex="-1">Filter</button>
+    </form>
+    <div class="tools" id="tools" data-swap>
+      <details class="menu"><summary title="Event type">{% icon 'filter' %} <span>Event type{% for k, label in kinds %}{% if g.kind == k %}: {{ label }}{% endif %}{% endfor %}</span> <span class="chev">{% icon 'chevron' %}</span></summary>
+        <div class="pop choices"><a href="{% narrowed kind='' %}" data-set="kind=" data-keep {% if not g.kind %}aria-current="true"{% endif %}>All events</a>
+          {% for k, label in kinds %}<a href="{% narrowed kind=k %}" data-set="kind={{ k }}" data-keep {% if g.kind == k %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</div></details>
+      <details class="menu"><summary title="Sort">{% icon 'sort' %} <span>Sort: {% if sort == 'when' %}Oldest first{% else %}Newest first{% endif %}</span> <span class="chev">{% icon 'chevron' %}</span></summary>
+        <div class="pop choices">{% for key, label in sorts %}<a href="{% narrowed sort=key %}" data-set="sort={{ key }}" data-keep {% if sort == key %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</div></details>
+      {% if has_log %}<a class="btn" href="?download">{% icon 'download' %} Download logs</a>{% endif %}
+    </div>
+  </header>
+  <div id="results" data-swap>
+    {% if lines %}
+    <div class="tablewrap"><table class="list stack">
+      <thead><tr>{% th '-when' 'Time' %}<th>Type</th><th>Event</th></tr></thead>
+      <tbody>
+      {% for l in lines %}{% ifchanged l.day %}{% if l.day %}<tr class="part"><td colspan="3">{{ l.day }}</td></tr>{% endif %}{% endifchanged %}
+      <tr><td class="quiet mono keep">{{ l.when|time:"g:i A" }}</td><td data-label="Type"><div class="chips"><span class="tag{% if l.kind == 'login' %} good{% elif l.kind == 'change' %} info{% elif l.kind == 'problem' %} bad{% endif %}">{{ l.label }}</span></div></td><td data-label="Event">{{ l.text }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="empty">{% icon 'pulse' %}{% if has_log %}<b>No matches</b>{% else %}<b>Nothing logged yet</b><span>Logging starts when the server runs under <code>./geneseeer</code>.</span>{% endif %}</div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

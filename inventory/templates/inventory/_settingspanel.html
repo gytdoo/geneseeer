@@ -1,0 +1,15 @@
+{% load assets %}{% comment %}The panel of every Settings page: its sections as the panel's stack (access.SETTINGS, stack.py), one block with the
+section this page is full size where it stands among the others; going to another moves the stack as any choice does
+(stack.js). On a phone they wait in a sheet, behind a button that names the section. It says whether Edit is on, in
+one place either way (nothing under it moves as Edit is turned on): while it is off, what is there is only read, and
+what can be added (a building, an account, a backup) still can be. A page puts its help under this, at the foot of its
+panel.{% endcomment %}
+<h1 class="sr">Settings</h1>
+{% with s=settings_stack %}<button type="button" class="sheetbtn" popovertarget="sections" data-fixture="sheet">{% icon s.head.icon %} <span class="grow">{{ s.head.name }}</span> <span class="chev">{% icon 'chevron' %}</span></button>
+<nav class="sheet flow" id="sections" popover aria-label="Settings sections">
+  <div class="sheethead"><b>Settings</b><button type="button" popovertarget="sections" popovertargetaction="hide">Close</button></div>
+  {% include 'inventory/_levels.html' with unfolded=1 %}
+</nav>{% endwith %}
+{% if request.resolver_match.url_name != 'activity' %}{% if editing %}<p class="notice warn" data-fixture="notice">{% icon 'pencil' %} <span><b>Editing is on.</b> Make your changes, then click Save to keep them.</span></p>
+{% elif section == 'appearance' or section == 'server' %}<p class="notice" data-fixture="notice">{% icon 'lock' %} <span><b>Editing is off.</b> Settings are read-only. <button type="button" class="link" data-edit-on>Turn on Edit</button> to make changes.</span></p>
+{% else %}<p class="notice" data-fixture="notice">{% icon 'lock' %} <span><b>Editing is off.</b> You can still add. <button type="button" class="link" data-edit-on>Turn on Edit</button> to change or delete.</span></p>{% endif %}{% endif %}

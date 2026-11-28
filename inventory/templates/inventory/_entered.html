@@ -1,0 +1,7 @@
+{% comment %}What someone changed as they set up their account, while it waits for approval (logins.changes): a line each, what
+People has for them now, then what they entered, which Approve writes into People; a photo as the two pictures. On
+Settings → Users' Waiting for approval and a person's Login card. changes: the list.{% endcomment %}
+{% for c in changes %}<p>{{ c.label }}: {% if c.photo %}{% if c.was %}<span class="avatar" style="--size:var(--control-sm)"><img src="{{ c.was }}" alt="The photo in People"></span>{% elif c.initials %}<span class="avatar" style="--size:var(--control-sm)" title="A photo, in People">{{ c.initials }}</span>{% else %}<span class="quiet">none</span>{% endif %}
+  <span aria-hidden="true">→</span><span class="sr">, entered:</span> <span class="avatar" style="--size:var(--control-sm)"><img src="{{ c.now }}" alt="The photo they chose"></span>
+  {% else %}<span class="quiet">{{ c.was|default:"none" }}</span> <span aria-hidden="true">→</span><span class="sr">, entered:</span> <b>{{ c.now|default:"none" }}</b>{% endif %}</p>
+{% empty %}<span class="quiet">No changes</span>{% endfor %}

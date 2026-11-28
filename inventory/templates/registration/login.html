@@ -1,0 +1,30 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}Log in – {% endblock %}
+{% block bar %}{% endblock %}
+{% block content %}
+<main class="center" id="stage" tabindex="-1">
+  <section class="card">
+    <h1 class="loginbrand">{% logo %}<span class="wordmark">{% site_name %}</span></h1>
+    {# What the last page had to say, where it logged its own login out (a restore whose backup has another password for it). #}
+    {% include 'inventory/_messages.html' %}
+    {# (The right password of an account that waits for approval is told so: not an error, a wait.) #}
+    {% for error in form.non_field_errors %}{% if waits %}<p class="notice warn" role="alert">{% icon 'clock' %} <span>{{ error }}</span></p>{% else %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}{% endfor %}
+    {% for field in form %}{% for error in field.errors %}<p class="notice bad" role="alert">{{ field.label }}: {{ error }}</p>{% endfor %}{% endfor %}
+    {% if no_admin %}<p class="notice">This installation has not been set up yet. Open its setup link to create the admin account: the link is in
+      <code>geneseeer.log</code> in the data folder, on the tray icon's menu, and in the terminal the server was started from. Or run <code>./geneseeer login admin --admin</code> on the server.</p>{% else %}
+    {# (A copy that has no admin yet has nobody to log in: its form would only be refused.) #}
+    <form method="post" id="loginform" class="flow" {% if guest_on %}novalidate{% endif %}>
+      {% csrf_token %}
+      <label>{% if email_on %}Email or username{% else %}Username{% endif %} {{ form.username }}</label>
+      <label>Password {{ form.password }}</label>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="primary wide">{% if guest_on %}<span id="asguest">{% icon 'user' %}</span><span id="askey" hidden>{% icon 'key' %}</span> <span id="logintext">Continue as guest</span>{% else %}{% icon 'key' %} <span>Log in</span>{% endif %}</button>
+      {% if guest_on %}<p class="hint">No account? Leave both boxes empty to continue as a guest.</p>{% endif %}
+    </form>
+    {% if email_on %}<a class="btn wide" href="{% url 'setup_account' %}">{% icon 'user' %} <span>Set up your account</span></a>
+    <p class="hint">First time here, or your password was reset? Set up your account with your email address.{% if approval %} Your IT staff then approves it.{% endif %}</p>{% endif %}{% endif %}
+  </section>
+</main>
+{% if guest_on and not no_admin %}<script src="{% asset 'inventory/login.js' %}" defer></script>{% endif %}
+{% endblock %}

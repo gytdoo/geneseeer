@@ -1,0 +1,14 @@
+{% load assets %}{% comment %}How the disk the data folder is on is used (downloads.disk_use), at a glance: a bar of its parts, and a line with what this
+copy keeps, what else is on the disk (System) and what is free; opened, every part with its size. d: the disk.{% endcomment %}
+<details class="menu usage{% if d.low %} low{% endif %}">
+  <summary title="What uses the disk" aria-label="Disk: {{ d.share }}% used, {{ d.free|filesizeformat }} free of {{ d.total|filesizeformat }}. Show what uses it.">
+    <span class="usagebar" aria-hidden="true">{% for p in d.parts %}{% if p.size %}<i style="--part:{{ p.share }}%;--tint:{{ p.tint }}"></i>{% endif %}{% endfor %}</span>
+    <span class="usagekey" aria-hidden="true"><span>Installation <b>{{ d.kept|filesizeformat }}</b></span><span>System <b>{{ d.system|filesizeformat }}</b></span>
+      <span class="free"><b>{{ d.free|filesizeformat }}</b> free <span class="chev">{% icon 'chevron' %}</span></span></span>
+  </summary>
+  <div class="pop">
+    <ul class="usagelist">{% for p in d.parts %}<li style="--tint: {{ p.tint }}"><span>{{ p.name }}</span><b>{{ p.size|filesizeformat }}</b></li>{% endfor %}
+      <li class="free"><span>Free</span><b>{{ d.free|filesizeformat }}</b></li><li class="whole"><span>The whole disk</span><b>{{ d.total|filesizeformat }}</b></li></ul>
+    <p class="hint">The disk that holds this installation's data folder. Everything outside that folder counts as System.</p>
+  </div>
+</details>

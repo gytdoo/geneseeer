@@ -1,0 +1,8 @@
+{# Settings → Users: the Add form for an account (see _listtools.html). It is part of the page's one form: its button saves the page, which asks for your own password. #}
+{% load assets %}<h3>Add an account</h3>
+<div class="row"><label>Username <input type="text" name="newlogin-username" maxlength="150"></label>
+  <label>Role <select name="newlogin-role">{% for key, label in roles %}<option value="{{ key }}" {% if key == 'email' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label></div>
+<div class="row"><label>Password <input type="password" name="newlogin-password1" autocomplete="new-password"></label>
+  <label>Confirm <input type="password" name="newlogin-password2" autocomplete="new-password"></label></div>
+<p class="hint">It gets the chosen role's permissions. Open its row afterward to customize them.</p>
+<button type="submit" class="primary" name="adding" value="account">{% icon 'plus' %} Add account</button>

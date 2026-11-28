@@ -1,0 +1,13 @@
+{# The People page's Add form (see _listtools.html). It is part of the page's one form: its button saves the page. #}
+{# Many people at once come from a contact list, Import at the head of the form: its box belongs to a form of its own (#contactsin, in people.html), which sends the file as soon as it is chosen, to be previewed (people_page.people_import). #}
+{# Where they are based, side by side: the building (the one open in the panel, to begin with), then a room of it (names.js offers that building's). #}
+{% load assets %}<div class="listbar"><h3>Add a person</h3>
+  <label class="filepick" title="Import contacts: a vCard or CSV file from Apple Contacts, Google Contacts or Outlook, or a People export. A preview comes first.">{% icon 'upload' %} Import contacts<input type="file" name="file" form="contactsin" accept=".vcf,.vcard,.csv,.txt,text/vcard,text/x-vcard,text/csv" data-sends aria-label="Import contacts from a file"></label></div>
+<div class="row"><label>First name <input type="text" name="new-first" maxlength="60"></label>
+  <label>Last name <input type="text" name="new-last" maxlength="60"></label></div>
+<label>Title <input type="text" name="new-role" maxlength="100" placeholder="e.g. Office manager"></label>
+<label>Email <input type="text" inputmode="email" name="new-email">{% if domain %}<small>Left empty, it is the first initial and last name @{{ domain }}.</small>{% endif %}</label>
+<label>Phone <input type="text" inputmode="tel" name="new-phone" maxlength="40" placeholder="Number or extension"></label>
+<div class="row"><label>Building <select name="new-building" data-rooms="new-room"><option value=""{% if not adds_in %} selected{% endif %}>No building</option>{% for b in buildings %}<option value="{{ b.pk }}"{% if b.pk == adds_in %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
+  <label>Room <input type="text" name="new-room" list="roomnames" placeholder="{% if adds_in %}Select a room{% else %}Choose a building{% endif %}" data-says="Select a room" data-waits="Choose a building"{% if not adds_in %} disabled{% endif %}></label></div>
+<button type="submit" class="primary" name="adding" value="person">{% icon 'plus' %} Add person</button>

@@ -1,0 +1,6 @@
+/* The map library's own stylesheets, brought into the "vendor" layer of the design core (ui/tokens.css says where
+   that stands): over the app's plain elements, under its pieces, so that nothing of the app has to out-shout
+   them. The version on each address is the library's: a new copy of the library is a new address, and browsers
+   fetch it afresh. */
+@import url(vendor/leaflet.css?v=1.9.4) layer(vendor);
+@import url(vendor/leaflet-geoman.css?v=2.18.3) layer(vendor);

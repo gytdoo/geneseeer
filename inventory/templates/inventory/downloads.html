@@ -1,0 +1,158 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% comment %}Downloads at an address (downloads_page.py): a place and a folder of it, or a level of the collections. The panel is a
+stack, as the map's is: the front's heading switches between the collections this login has (a role without one is
+shown no sign of it); a folder, a building, a model (then a device), a person or an account is a level down, each at
+its own address. What is open lists its folders, then its files, on the stage, one list; the level's own choices
+(models, devices, buildings, people) are under its heading, and so are the tags of what is open, which filter the list:
+a tag chosen lists the files here that carry it and the folders that hold one (at the fronts of Users and Buildings, the
+tags of one name in every place, which are one there: tagged). A file's name opens the file: its own
+level, what is known of it in the panel, and on the stage the room its preview will take (for now, what kind of file
+it is).{% endcomment %}
+{% block title %}{% if not front or view != 'mine' %}{{ stack.head.name }} – {% endif %}{% if my_files %}My files{% else %}Downloads{% endif %} – {% endblock %}
+{% block panelname %}{% if my_files %}My files{% else %}Downloads{% endif %}{% endblock %}
+{% block before %}
+{# What is being looked at, of what is not a place (a place is the address itself): kept for the panel's choices and the address. Searching is the bar's search box, which leads here with what was typed. #}
+<form method="get" data-live hidden id="live">
+  <input type="hidden" name="q" value="{{ g.q }}"><input type="hidden" name="tag" value="{{ tag.pk|default:'' }}"><input type="hidden" name="tagged" value="{{ tagged.key|default:'' }}">
+  <input type="hidden" name="file" value="{{ file.filename|default:'' }}"><input type="hidden" name="building" value="{{ page.person_in.pk|default:'' }}">
+  <input type="hidden" name="sort" value="{{ g.sort }}"><input type="hidden" name="rows" value="{{ g.rows }}">
+</form>
+{# While editing, the page is one form: the rows of the list are changed where they stand, and so is what is open at its own level (a file, a folder, a tag: each part of it that holds a box is a row too, so that a Save sends of it only what was changed). Add files is part of it, Edit on or not, for a login that manages what is open (editable). #}
+{% if editing or editable %}<form method="post" enctype="multipart/form-data" data-track autocomplete="off" data-remove-note="A deleted file is gone from this server. Backups taken before still have it, where they hold pictures and files." data-warns-title="Change links?">{% csrf_token %}
+<datalist id="filetags" data-swap>{% for t in place_tags %}<option value="{{ t }}">{% endfor %}</datalist>
+<datalist id="folderpaths" data-swap>{% for p in folder_paths %}<option value="{{ p }}">{% endfor %}</datalist>{% endif %}
+{% endblock %}
+{% block after %}{% if editing or editable %}</form><script src="{% asset 'inventory/picker.js' %}" defer></script><script src="{% asset 'inventory/names.js' %}" defer></script>{% endif %}
+{% if editing %}<script src="{% asset 'inventory/files.js' %}" defer></script>{% endif %}{% endblock %}
+{% block panel %}
+<h1 class="sr">{% if my_files %}My files{% else %}Downloads{% endif %}</h1>
+<div id="stack" class="flow" data-swap>
+  {# (What the page has open, sent with its Save: a save that moves it, a folder renamed, says where the page stands now.) #}
+  {% if editing or editable %}<input type="hidden" name="open" value="{{ request.get_full_path }}">{% endif %}
+  {% if file %}{% include 'inventory/_file.html' with f=file %}{% else %}
+  {% include 'inventory/_levels.html' with s=stack %}
+  {% if tag and editing %}<p data-row><label class="remove wordy" title="Delete this tag" data-says="Its files and folders stay: the tag {{ tag.name }} is taken off them." data-fileless><input type="checkbox" name="t{{ tag.pk }}-remove" aria-label="Delete the tag {{ tag.name }}">{% icon 'trash' %} <span>Delete this tag</span></label></p>{% endif %}{% endif %}
+  {# What is open leads to where it is kept: a model's page, a device or a building on the map, a person's page, a local account's row in Settings (an admin's). #}
+  {% if file %}{% elif at_device and sees_map %}<p><a class="goto" href="{% url 'map' %}?floor={{ at_device.floor_id }}&amp;device={{ at_device.pk }}">Show on the map {% icon 'arrow' %}</a></p>
+  {% elif on_the_map and not folder and not tag %}<p><a class="goto" href="{% url 'map' %}?building={{ on_the_map.pk }}">Show on the map {% icon 'arrow' %}</a></p>
+  {% elif model_page %}<p><a class="goto" href="{% url 'model' model_page %}">Open the model's page {% icon 'arrow' %}</a></p>
+  {% elif at_person and sees_person_page and not folder and not tag %}<p><a class="goto" href="{% url 'person' at_person.pk %}">Open their page {% icon 'arrow' %}</a></p>
+  {% elif at_account and not folder and not tag %}<p><a class="goto" href="{% url 'settings_users' %}#account{{ at_account.pk }}">Open in Settings {% icon 'arrow' %}</a></p>{% endif %}
+  {# What is a level down, under the stack: on a phone it waits in a sheet, drawn up from the bottom by the button that names it. #}
+  {% if file %}{% for r in under %}{% include 'inventory/_rows.html' %}{% endfor %}
+  {% elif under %}<button type="button" class="sheetbtn" popovertarget="narrow" data-fixture="sheet">{% icon 'filter' %} <span class="grow">{{ under_said }}</span> <span class="chev">{% icon 'chevron' %}</span></button>
+  <div class="sheet flow" id="narrow" popover role="group" aria-label="{{ under_said }}">
+    <div class="sheethead"><b>{{ under_said }}</b><button type="button" class="primary" popovertarget="narrow" popovertargetaction="hide">{% if listed %}Show {% if folders_found %}{{ folders_found|num }} folder{{ folders_found|pluralize }}{% if found %} and {% endif %}{% endif %}{% if found %}{{ found|num }} file{{ found|pluralize }}{% endif %}{% else %}Close{% endif %}</button></div>
+    {% for r in under %}{% include 'inventory/_rows.html' %}{% endfor %}
+  </div>{% endif %}
+  {% comment %}What is known of the folder open, or who manages the building open: under what it holds, so that, a level up or
+  down, nothing stands between the stack and the list its heading goes into, or comes out of (the stack moves it whole).{% endcomment %}
+  {% if not file and not tag %}{% if folder %}{% include 'inventory/_folder.html' %}{% elif shows_managers %}{% include 'inventory/_managers.html' %}{% endif %}{% endif %}
+  {# The collection's help, at the foot of the stack as every page's is. #}
+  {% help %}<dl>{% if view == 'general' %}
+    <dt>General</dt><dd>Apps, installers, licenses and OS images, in folders, for every user given General in their permissions. At its top, <i>buildings</i>, <i>people</i>, <i>accounts</i>, <i>models</i> and <i>devices</i> can't be names: the addresses of the other places begin with them.</dd>
+  {% elif view == 'buildings' %}
+    <dt>Buildings</dt><dd>Each building's own files, in folders, listed here all together with the building each is for: open a building for its folders. Its managers and the admins add, change and delete them; everyone else given General reads them once there are some. The tags at the foot of the panel filter every building's files together.</dd>
+    {% if admin %}<dt>Managers</dt><dd>A building's own, besides the admins. With Edit on, <b>Add a manager</b> at its top finds anyone as you type: anyone in People while email logins are on, and local accounts. A person manages through their email login, once they have set up their account. Press × to take one off. Both wait for Save.</dd>{% endif %}
+  {% elif view == 'device' %}
+    <dt>A model's</dt><dd>For every device of the model, such as its driver or firmware. Open the model to see them or add more; its devices are listed under it.</dd>
+    <dt>A device's own</dt><dd>For that device alone, such as its configuration. Open its model, then the device: one with no model yet is under No model. They also show in its panel on the map.</dd>
+    <dt>Who sees them</dt><dd>Only users given Devices &amp; models in their permissions (Settings → Users): a configuration can hold passwords.</dd>
+  {% elif mine %}
+    <dt>My files</dt><dd>Documents, videos and other files kept for you. Add more with Add files; turn on Edit to rename or delete them.</dd>
+    <dt>Who sees them</dt><dd>Only you and the admins, but for one you share: anyone with its link.</dd>
+  {% else %}
+    <dt>Users</dt><dd>Documents, videos and other files kept for one person or one local account. Open them to see their files or add more; a person's also show on their page. Users is here while any user has <i>My files</i>, or anything is kept for someone. The tags at the foot of the panel filter everyone's files together.</dd>
+    <dt>Who sees them</dt><dd>Only the admins, and the person or account they are kept for, while its permissions have <i>My files</i>; and one made public, or given a password, anyone with its link.</dd>
+  {% endif %}
+  {% if in_folders %}<dt>Folders</dt><dd>In the list, before the files: open one by its name{% if editable %} (with Edit on, by its icon){% endif %}.{% if editable %} <b>Add folder</b> makes one where you are, up to ten deep. With Edit on, a folder is renamed, moved and deleted (with what is still in it when you save) in its row.{% endif %}</dd>
+  <dt>Tags</dt><dd>Files and folders carry them. Choose one to filter the list: the files and folders here that carry it, and the folders that hold any, however deep, each saying what. It stays on as you open a folder that holds them; one that carries it opens plainly.</dd>
+  {% if editable %}<dt>Moving</dt><dd>With Edit on, drag a file or a folder by its icon onto a folder in the list, onto a line above in the panel, or (in a search) onto the heading; on a touch screen, hold a moment first. Or type where it goes in the box under its name. Each move waits for Save.</dd>
+  <dt>Tagging</dt><dd>With Edit on, type a tag in a file's or a folder's Tags box to add it (a new name makes a new tag), or press × to take one off. A tag is renamed, recolored or deleted at its own level.</dd>{% endif %}{% endif %}
+  <dt>Addresses</dt><dd>Each file and folder has an address of its own, its folders and its name: <i>/downloads/HR/Handbook.pdf</i> downloads that file, and <i>/downloads/HR/</i> opens its folder. Renaming or moving one changes it; nothing is left at the old one. A building's and a person's files are under their name: a name taken later by another building or person leads to theirs, and every address shows a user only what they may have.</dd>
+  {% include 'inventory/_filehelp.html' %}</dl>{% endhelp %}
+</div>
+{% endblock %}
+{% block stage %}
+{% if file %}
+{# A file open: the room its preview will take. Until previews come, what kind of file it is, its name, and Download (on a phone, under its heading in the panel: _file.html); kept in the network and looked at from outside it, why there is none. #}
+<section class="listing fileview" id="results" data-swap>
+  <div class="preview">
+    <span class="filemark huge">{% if file.ending %}{{ file.ending }}{% else %}{% icon 'file' %}{% endif %}</span>
+    <b>{{ file.filename }}</b><span>{{ file.size|filesizeformat }}</span>{% if not file.available %}<span class="wide-only">{{ file.marked.does }}</span>{% endif %}
+    {% if file.available %}<div class="actions wide-only"><a class="btn primary" href="{{ file.url }}" download>{% icon 'download' %} Download</a>{% include 'inventory/_copylink.html' with x=file link=file.url %}</div>{% endif %}
+  </div>
+</section>
+{% else %}
+<section class="listing" id="results" data-swap>
+  <header class="listbar">
+    {# How many it lists, never none of something: folders, files, or both (and nothing where nothing is listed, which the empty state says). Clear filters lets go of the search and the tag together, a step of the history where a tag was chosen, as the line over it is. #}
+    <p class="count">{% if folders_found %}<b>{{ folders_found|num }}</b> folder{{ folders_found|pluralize }}{% if found %} · {% endif %}{% endif %}{% if found %}<b>{{ found|num }}</b> file{{ found|pluralize }}{% endif %}
+      {% include 'inventory/_qchip.html' %}
+      {% if filtered or tag or tagged %}<a class="clear" href="{% narrowed q='' tag='' tagged='' rows='' %}" data-set="q=" data-clears="tag tagged rows" data-keep{% if tag or tagged %} data-step{% endif %}>Clear filters</a>{% endif %}</p>
+    {% if disk %}{% include 'inventory/_usage.html' with d=disk %}{% endif %}
+    {% if adds and adds_folder %}{% include 'inventory/_listtools.html' with listed=listed add='inventory/_addfiles.html' adding='Add files' add2='inventory/_addfolder.html' adding2='Add folder' %}
+    {% elif adds %}{% include 'inventory/_listtools.html' with listed=listed add='inventory/_addfiles.html' adding='Add files' %}
+    {% else %}{% include 'inventory/_listtools.html' with listed=listed %}{% endif %}
+  </header>
+  {% if not rows and not folder_rows %}
+  <div class="empty">{% icon 'download' %}{% if filtered or tag or tagged %}<b>{% if filtered %}No matches{% elif tag %}Nothing here is tagged {{ tag.name }}{% else %}Nothing here is tagged {{ tagged.name }}{% endif %}</b><span><a href="{% narrowed q='' tag='' tagged='' rows='' %}" data-set="q=" data-clears="tag tagged rows" data-keep{% if tag or tagged %} data-step{% endif %}>Clear filters</a> to see every file here.</span>
+    {% elif level == 'buildings' %}<b>No files for buildings yet</b><span>{% if editable %}Open a building to add its files.{% else %}Each building's files are listed here.{% endif %}</span>
+    {% elif level == 'nomodel' %}<b>No files here</b><span>Open a device to see or add its files.</span>
+    {% elif level == 'people' and page.person_in %}<b>No files here</b><span>Open a person to see or add their files.</span>
+    {% elif level == 'models' %}<b>No files for models or devices yet</b><span>{% if adds %}Add a model's with Add files.{% if sees_map %} A device's own are added in its panel on the map.{% endif %}{% else %}Files for models and devices are listed here.{% endif %}</span>
+    {% elif mine and level != 'folder' %}<b>No files yet</b><span>Add yours with Add files. Only you and the admins see them.</span>
+    {% elif level == 'people' %}<b>No files kept for anyone yet</b><span>{% if adds %}Add someone's with Add files{% if sees_person_page %}, or on their page{% endif %}.{% else %}Files kept for people are listed here.{% endif %}</span>
+    {% elif level == 'folder' %}<b>Nothing in this folder yet</b>{% if adds %}<span>Add the first with Add files or Add folder.</span>{% endif %}
+    {% else %}<b>No files yet</b>{% if adds %}<span>Add the first with Add files.</span>{% endif %}{% endif %}</div>
+  {% else %}
+  <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
+    <thead><tr>{% th 'name' 'Name' %}{% if for_column %}{% if view == 'people' %}{% th 'for' 'Whose' %}{% else %}{% th 'for' 'For' %}{% endif %}{% endif %}{% if where_column %}<th>Location</th>{% endif %}{% if tags_column %}<th>Tags</th>{% endif %}{% th '-size' 'Size' cls='n' %}{% th '-added' 'Added' %}<th>Notes</th><th class="end"><span class="sr">Download</span></th>{% if editing %}<th class="end"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for o in folder_rows %}<tr class="removable{% if not o.available %} away{% endif %}" data-row{% if editing %} data-drop="{{ o.path }}"{% endif %}>
+      {% comment %}A folder of what is open, before its files: its icon and its name open it, the tag and the order kept; under its name, how many
+      files it holds, however deep (with a tag, how many carry it; found by a search, where it is too), and by its name its mark, where
+      it is not as what it is in (links.described_folders). One kept in the network, listed to a login outside it, is not opened: its
+      row is muted, its mark says why. While editing, its name and the folder it is in are boxes, as a file's are, what it holds still
+      said under them, and its access under them; its icon, which still opens it, is carried onto a folder to move it there
+      (files.js), and the row is where what is carried is put down.{% endcomment %}
+      <td><div class="what">{% if o.available or editing %}<a class="filemark{% if editing %} carry{% endif %}" href="{{ o.url }}" data-go data-down draggable="false" {% if editing %}data-carry="o{{ o.pk }}-in" data-path="{{ o.path }}" data-room="{{ o.room }}" data-name="{{ o.name }}" title="{% if o.available %}Open {{ o.name }}, or drag{% else %}Drag{% endif %} it onto a folder to move it there" aria-label="Open {{ o.name }}"{% else %}title="Open {{ o.name }}" tabindex="-1" aria-hidden="true"{% endif %}>{% icon 'folder' %}</a>{% else %}<span class="filemark" title="{{ o.marked.does }}">{% icon 'folder' %}</span>{% endif %}
+        {% if editing %}<div class="fields"><input type="text" name="o{{ o.pk }}-name" value="{{ o.name }}" required maxlength="255" autocomplete="off" spellcheck="false" aria-label="Name of {{ o.name }}"{% if o.warns %} data-warns="{{ o.warns }}"{% endif %}><input type="text" name="o{{ o.pk }}-in" value="{{ o.box }}" list="folderpaths" placeholder="{{ place.name }}" autocomplete="off" spellcheck="false" aria-label="The folder {{ o.name }} is in" title="The folder it is in"{% if o.warns %} data-warns="{{ o.warns }}"{% endif %}><small>{{ o.held }}</small>{% include 'inventory/_access.html' with x=o p='o' row=True %}</div>
+        {% elif o.available %}<div><a href="{{ o.url }}" data-go data-down>{{ o.name }}</a>{% if o.marked %} {% include 'inventory/_reach.html' with r=o.marked %}{% endif %}<small>{{ o.held }}</small></div>
+        {% else %}<div><span title="{{ o.marked.does }}">{{ o.name }}</span> {% include 'inventory/_reach.html' with r=o.marked %}<small>{{ o.held }}</small></div>{% endif %}</div></td>
+      <td data-label="Tags">{% if editing or o.tags.all %}{% include 'inventory/_filetags.html' with x=o p='o' called=o.name %}{% endif %}</td>
+      <td class="n" data-label="Size"><div class="fields"><span>{{ o.size|filesizeformat }}</span></div></td>
+      <td class="quiet" data-label="Added"><div class="fields"><span class="keep">{{ o.added|date:"M j, Y" }}</span></div></td>
+      <td data-label="Notes"></td>
+      <td class="end">{% if o.available %}<div class="actions">{% include 'inventory/_copylink.html' with x=o link=o.link small=True %}</div>{% endif %}</td>
+      {% if editing %}<td class="end"><label class="remove" title="Delete this folder and everything in it" data-path="{{ o.path }}" data-name="{{ o.name }}" {% if o.says %}data-says="{{ o.says }}"{% endif %} {% if not o.holds %}data-fileless{% endif %}><input type="checkbox" name="o{{ o.pk }}-remove" value="{{ o.counted }}" aria-label="Delete {{ o.name }}">{% icon 'trash' %} <span>Delete</span></label></td>{% endif %}
+    </tr>{% endfor %}
+    {% for f in rows %}{% if f.group %}<tr class="part"><td colspan="{% if editing %}{% if for_column %}{% if where_column %}9{% else %}8{% endif %}{% else %}7{% endif %}{% elif for_column %}{% if where_column %}8{% else %}7{% endif %}{% else %}6{% endif %}">{{ f.group }}</td></tr>{% endif %}
+    <tr class="removable{% if not f.available %} away{% endif %}" data-row>
+      {# Its name, with what kind of file it is (its ending) as its mark: pressed, the file opens. While editing, the name is changed where it stands, its ending kept, and under it the folder it is in (a box for the keyboard: its mark dragged onto a folder of the list, or a line above in the panel, does the same). Listed from several folders (a search), where it is stands under it. By its name, the mark of who its link lets in, where that is not its directory's (links.described); while editing, its access under its boxes (in a model's and a device's list, whose name box stands alone to keep the list's room, at the file's own level). #}
+      <td><div class="what">{% if f.boxes and in_folders %}<span class="filemark carry" data-carry="f{{ f.pk }}-in" data-name="{{ f.filename }}" title="Drag onto a folder to move it there">{% if f.ending %}{{ f.ending }}{% else %}{% icon 'file' %}{% endif %}</span>
+        {% else %}<span class="filemark">{% if f.ending %}{{ f.ending }}{% else %}{% icon 'file' %}{% endif %}</span>{% endif %}
+        {# (Its name and the folder it is in, boxes one over the other, where there are folders; elsewhere its name alone, as wide as it was: a list of a model's files and its devices' still has the room to be edited as a list.) #}
+        {% if f.boxes and in_folders %}<div class="fields">{% include 'inventory/_filename.html' %}<input type="text" name="f{{ f.pk }}-in" value="{{ f.folder_box }}" list="folderpaths" placeholder="{{ place.name }}" autocomplete="off" spellcheck="false" aria-label="Folder of {{ f.filename }}" title="The folder it is in"{% if f.warns %} data-warns="{{ f.warns }}"{% endif %}>{% include 'inventory/_access.html' with x=f p='f' row=True %}</div>
+        {% elif f.boxes and f.folder_said %}<div>{% include 'inventory/_filename.html' %}<small>In {{ f.folder_said }}</small>{% include 'inventory/_access.html' with x=f p='f' row=True %}</div>
+        {% elif f.boxes %}{% include 'inventory/_filename.html' %}{% if f.marked %}{% include 'inventory/_reach.html' with r=f.marked %}{% endif %}
+        {% else %}<div><a href="{{ f.page }}" data-down>{{ f.filename }}</a>{% if f.marked %} {% include 'inventory/_reach.html' with r=f.marked %}{% endif %}{% if f.folder_said %}<small>In {{ f.folder_said }}</small>{% endif %}</div>{% endif %}</div></td>
+      {# What it is for leads to that thing's own here, as its choice in the panel does (its own page is a press away from there). #}
+      {% if for_column %}<td class="for" data-label="{% if view == 'people' %}Whose{% else %}For{% endif %}"><div class="chips">{% if f.device %}{% ref f.device to=f.home %}{% elif f.person %}{% ref f.person to=f.home %}{% elif f.account %}{% ref f.account to=f.home %}{% elif f.building %}{% ref f.building to=f.home %}{% else %}{% ref f.product to=f.home %}{% endif %}</div></td>{% endif %}
+      {% if where_column %}<td data-label="Location">{% if f.device %}<div class="chips">{% if f.device.room %}{% ref f.device.room %}{% endif %}{% ref f.device.floor.building %}</div>{% else %}<span class="quiet" title="Every device of the model">Every one</span>{% endif %}</td>{% endif %}
+      {% if tags_column %}<td data-label="Tags">{% if f.tag_boxes or f.tags.all %}{% include 'inventory/_filetags.html' with editing=f.tag_boxes x=f p='f' called=f.filename %}{% endif %}</td>{% endif %}
+      {# Its size, with its SHA-256 to check the download against: in full on hover, and ready to copy. #}
+      <td class="n" data-label="Size"><div class="fields"><span>{{ f.size|filesizeformat }}</span>{% if f.sha256 %}<button type="button" class="hash" data-copy="{{ f.sha256 }}" title="SHA-256: {{ f.sha256 }}. Click to copy." aria-label="Copy the SHA-256 of {{ f.filename }}">SHA-256 {{ f.sha256|slice:":8" }}…</button>{% endif %}</div></td>
+      <td class="quiet" data-label="Added"><div class="fields"><span class="keep">{{ f.added|date:"M j, Y" }}</span>{% if f.added_by and details %}<small>by {{ f.added_by }}</small>{% endif %}</div></td>
+      <td data-label="Notes">{% if f.boxes %}<input type="text" class="notes" name="f{{ f.pk }}-notes" value="{{ f.notes|oneline }}" aria-label="Notes on {{ f.filename }}">{% elif f.notes %}<span class="clamp" title="{{ f.notes }}">{{ f.notes }}</span>{% endif %}</td>
+      <td class="end">{% if f.available %}<div class="actions"><a class="btn small" href="{{ f.url }}" download title="Download {{ f.filename }} ({{ f.size|filesizeformat }})" aria-label="Download {{ f.filename }}">{% icon 'download' %} <span>Download</span></a>{% include 'inventory/_copylink.html' with x=f link=f.url small=True %}</div>{% endif %}</td>
+      {% if editing %}<td class="end">{% if f.boxes %}<label class="remove" title="{% if f.product and not f.device %}Delete this file for every device of the model{% else %}Delete this file{% endif %}"><input type="checkbox" name="f{{ f.pk }}-remove" aria-label="Delete {{ f.filename }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</td>{% endif %}
+    </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+  {% include 'inventory/_more.html' with rows=drawn found=listed %}
+</section>
+{% endif %}
+{% endblock %}

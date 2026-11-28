@@ -1,0 +1,7 @@
+{% load assets %}{% comment %}The tags of a file or a folder (downloads_page), as a list's row and its own level show them: each a dot of its color
+before its name (data-tag: its tag, whose color a pick at the tag's own level gives it at once: files.js). With Edit on, the ×
+beside one (as beside a mention: .has) takes it off with the next Save, and the box after them adds one, of the place's tags or a
+new one (another box follows as one is typed in). x: the file or the folder; p: what its boxes' names begin with (f, o); called:
+its name.{% endcomment %}
+{% if editing %}<div class="fields">{% endif %}<div class="chips">{% for t in x.tags.all %}{% if editing %}<span class="has"><b class="tag"><span class="tagdot" data-tag="{{ t.pk }}" style="--tint:{{ t.tint }}"></span>{{ t.name }}</b><label class="drop" title="Take {{ t.name }} off"><input type="checkbox" name="{{ p }}{{ x.pk }}-untag" value="{{ t.pk }}" aria-label="Take {{ t.name }} off {{ called }}">×</label></span>{% else %}<span class="tag"><span class="tagdot" data-tag="{{ t.pk }}" style="--tint:{{ t.tint }}"></span>{{ t.name }}</span>{% endif %}{% endfor %}{% if not editing and not x.tags.all and quiet_none %}<span class="quiet">None</span>{% endif %}</div>
+{% if editing %}<span class="fields" data-more><input type="text" name="{{ p }}{{ x.pk }}-tag" list="filetags" maxlength="40" placeholder="Add a tag" autocomplete="off" aria-label="Add a tag to {{ called }}"></span></div>{% endif %}

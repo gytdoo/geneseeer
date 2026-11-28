@@ -1,0 +1,21 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}{% if restarting %}Restarting{% else %}Shut down{% endif %} – {% endblock %}
+{% block head %}{% if restarting %}<noscript><meta http-equiv="refresh" content="{% if updated %}15{% else %}5{% endif %};url={{ back }}"></noscript>{% endif %}{% endblock %}
+{% block content %}
+<main class="center" id="stage" tabindex="-1">
+  <section class="card">
+    {% if restarting %}
+    <div class="head neutral"><div class="tile-icon">{% icon 'rotate' %}</div><div class="grow"><h1>Restarting…</h1></div></div>
+    {% if updated %}<p>Version {{ updated }} is installed, and the server is restarting. This takes a few seconds, or a little longer if the data is converted for the new version; no work is lost.</p>
+    {% else %}<p>The server is restarting with the saved settings. This takes a few seconds; no work is lost.</p>{% endif %}
+    <p data-back="{{ back }}" data-started="{{ started }}">This page returns to Server automatically. If it does not, <a href="{{ back }}">open it here</a>.</p>
+    <p class="notice warn" role="status" data-late hidden>The server has not answered yet. <a href="{{ back }}">Open it here</a> to see what the browser says (a certificate it does not accept, as a rule), or on the server <code>{{ status }}</code> says why it is not running.</p>
+    {% else %}
+    <div class="head neutral"><div class="tile-icon">{% icon 'lock' %}</div><div class="grow"><h1>Shut down</h1></div></div>
+    <p>The server has shut down. It is unavailable until started again on the server:</p>
+    <p><code>{% if as_a_service %}sudo systemctl start geneseeer{% else %}./geneseeer{% endif %}</code></p>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% comment %}The answer for an address of nothing; and, to a login that is shown a file or a folder kept in the network, asked for from
+outside it (away: its name), why it is not there (links.given).{% endcomment %}
+{% block title %}{% if away %}{{ away }}{% else %}Page not found{% endif %} – {% endblock %}
+{% block content %}
+<main class="center" id="stage" tabindex="-1">
+  <section class="card">
+    {% if away %}<div class="head neutral"><div class="tile-icon">{% icon 'ban' %}</div><div class="grow"><h1>Not available here</h1></div></div>
+    <p><b>{{ away }}</b> is available inside the network only. Open it again from a computer in the network.</p>
+    {% else %}<div class="head neutral"><div class="tile-icon">{% icon 'search' %}</div><div class="grow"><h1>Page not found</h1></div></div>
+    <p>There is nothing at this address. What it pointed to may have been deleted or moved.</p>{% endif %}
+    {# (Back where this login starts: the map, or its files, People or Inventory, for one without the map.) #}
+    {% if start %}<p><a class="btn primary" href="{{ start.url }}">{% icon start.icon %} Back to {{ start.label }}</a></p>
+    {% elif not user.is_authenticated %}<p><a class="btn primary" href="{% url 'map' %}">{% icon 'map' %} Back to the map</a></p>{% endif %}
+  </section>
+</main>
+{% endblock %}

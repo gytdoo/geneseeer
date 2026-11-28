@@ -1,0 +1,99 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}Files – Settings – {% endblock %}
+{% block panelname %}Settings{% endblock %}
+{% block panel %}{% include 'inventory/_settingspanel.html' %}
+{% help %}
+  <p>Export and import buildings and the model catalog as files, to move them between installations of Geneseeer.</p>
+  <dl>
+    <dt>Map file (.json)</dt><dd>One building: floors, rooms, people, devices, wiring and camera views. Pictures and device files are named, not included. <b>Export</b> in a building's row downloads one and changes nothing. Importing adds the building, Edit on or not; one with the same name is replaced only if you choose <b>Replace</b>, with Edit on.</dd>
+    <dt>Catalog file (.zip)</dt><dd>The models and their pictures. Importing only adds what is missing, Edit on or not.</dd>
+    <dt>New installation</dt><dd>Map and catalog files in the data folder's <code>start/</code> folder are imported on its first run.</dd>
+    <dt>Everything</dt><dd>For accounts and settings too, use <a href="{% url 'settings_backups' %}">Backups</a>.</dd>
+  </dl>
+  <p>A file with errors changes nothing.</p>
+  {% endhelp %}
+{% endblock %}
+{% block stage %}
+{# What the last import or preview said: this page answers on the spot, without the messages other pages show after a save. #}
+{% if message %}<p class="notice good" role="status">{{ message }}</p>{% endif %}
+{% if error %}<p class="notice bad" role="alert"><strong>Failed.</strong> {{ error }}</p>{% endif %}
+{# The page's bar: the buildings there are to export, and the file to look inside or import (its contents, when looked at, under it). #}
+<header class="listbar"><p class="count"><b>{{ buildings|length|num }}</b> building{{ buildings|length|pluralize }}</p>
+  {# A file is looked inside first; what it holds is then imported from the card under the bar. Adding a building needs no Edit; replacing one does. #}
+  <div class="tools"><details class="menu add"><summary class="primary">{% icon 'upload' %} Import a building</summary>
+      <form method="post" enctype="multipart/form-data" class="pop form">
+        <h3>Import a building</h3>
+        <p class="hint">Choose a map file to preview its contents. Nothing changes until you import it.</p>
+        <label class="filepick">{% icon 'file' %} Choose a map file<input type="file" name="file" accept=".json,application/json" required aria-label="Map file"></label>
+        <button type="submit" class="primary">{% icon 'search' %} Preview</button>
+        {% csrf_token %}<input type="hidden" name="look" value="1">
+      </form></details></div></header>
+
+{% if inside %}
+<section class="card" id="inside">
+  <header><h2>{% icon 'file' %} {{ inside.name }}</h2><span class="tag">{{ filename }}</span></header>
+  <p class="hint">{{ inside.notes }} This is a preview. The file has not been imported.</p>
+  <div class="tiles">
+    <div><b>{{ inside.rooms|num }}</b><span>room{{ inside.rooms|pluralize }}</span></div>
+    <div><b>{{ inside.devices|num }}</b><span>device{{ inside.devices|pluralize }}</span></div>
+    <div><b>{{ inside.people|length|num }}</b><span>{{ inside.people|length|pluralize:"person,people" }}</span></div>
+  </div>
+  <div class="chips"><span class="tag"><span class="sw" style="--tint:var(--of-jack)"></span> <b>{{ inside.jacks|num }}</b> wall jack{{ inside.jacks|pluralize }} and cable runs</span>
+    {% for k in inside.kinds %}<span class="tag"><span class="sw" style="--tint:{{ k.color }}"></span> <b>{{ k.n|num }}</b> {{ k.name }}</span>{% endfor %}</div>
+  {% for f in inside.floors %}
+  <h3>{{ f.name }} · {{ f.rooms|length|num }} room{{ f.rooms|length|pluralize }}, {{ f.devices|length|num }} device{{ f.devices|length|pluralize }}, about {{ f.size }}</h3>
+  <svg class="floorplan" viewBox="{{ f.box }}" role="img" aria-label="{{ f.name }}">
+    {% for r in f.rooms %}<polygon points="{{ r.points }}" fill="{{ r.fill }}"><title>{{ r.label }}{% if r.who %}: {{ r.who }}{% endif %}</title></polygon>{% endfor %}
+    {% for r in f.rooms %}{% if r.short %}<text x="{{ r.cx }}" y="{{ r.cy }}" font-size="{{ f.text }}">{{ r.short }}</text>{% endif %}{% endfor %}
+    {% for d in f.devices %}<circle cx="{{ d.x }}" cy="{{ d.y }}" r="{{ f.dot }}" fill="{{ d.fill }}"><title>{{ d.name }}</title></circle>{% endfor %}
+  </svg>
+  {% endfor %}
+  {% if inside.people %}<p class="hint"><b>People:</b> {{ inside.people|join:", " }}</p>{% endif %}
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="load_looked" value="{{ looked }}">
+    <fieldset class="flow" {% if inside.here and not editing %}disabled{% endif %}>
+    {% if inside.here %}
+    <h3>Replace {{ inside.name }}</h3>
+    <p class="hint">A building named <b>{{ inside.name }}</b> already exists. Replacing it deletes its current rooms, devices and wiring, then imports the file.
+      A backup is taken first, so this can be undone from Settings → Backups.</p>
+    <div class="actions"><button type="submit" class="danger" {% if not editing %}title="Turn on Edit to replace it"{% endif %} data-ask-title="Replace {{ inside.name }}?" data-ask-ok="Replace"
+      data-ask="The rooms, devices and wiring {{ inside.name }} has now are deleted, and what is in this file takes their place. A backup is taken first.">{% icon 'upload' %} Replace {{ inside.name }}</button></div>
+    <input type="hidden" name="replace" value="1">
+    {% else %}
+    <h3>Import {{ inside.name }}</h3>
+    <p class="hint">Adds this building alongside the existing ones. If the file contains errors, nothing is changed.</p>
+    <div class="actions"><button type="submit" class="primary">{% icon 'upload' %} Import {{ inside.name }}</button></div>
+    {% endif %}
+    </fieldset>
+  </form>
+</section>
+{% endif %}
+
+<section class="listing">
+  {% if buildings %}
+  <div class="tablewrap"><table class="list stack">
+    <thead><tr>{% sorter 'Building' way='ascending' %}{% sorter 'Floors' 'n' %}{% sorter 'Rooms' 'n' %}{% sorter 'Devices' 'n' %}<th class="end"><span class="sr">Actions</span></th></tr></thead>
+    <tbody>
+      {% for b in buildings %}<tr><td data-value="{{ b.name }}"><div class="chips">{% ref b %}</div></td>
+        <td class="n" data-label="Floors" data-value="{{ b.n_floors }}">{{ b.n_floors|num }}</td><td class="n" data-label="Rooms" data-value="{{ b.n_rooms }}">{{ b.n_rooms|num }}</td><td class="n" data-label="Devices" data-value="{{ b.n_devices }}">{{ b.n_devices|num }}</td>
+        <td class="end"><a class="btn small" href="{% url 'map_export' b.pk %}">{% icon 'download' %} Export</a></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<div class="empty">{% icon 'building' %}<b>No buildings yet</b><span>Add one on <a href="{% url 'map' %}">the map</a>, or import a map file.</span></div>{% endif %}
+</section>
+
+<section class="card" id="catalog">
+  <header><h2>{% icon 'shapes' %} Model catalog</h2>
+    <div class="actions">{% if models %}<a class="btn" href="{% url 'catalog_export' %}">{% icon 'download' %} Export catalog</a>{% endif %}
+      <details class="menu add"><summary>{% icon 'upload' %} Import a catalog file</summary>
+        <form method="post" enctype="multipart/form-data" class="pop form">
+          <h3>Import a catalog file</h3>
+          <label class="filepick">{% icon 'file' %} Choose a catalog file<input type="file" name="file" accept=".zip" required aria-label="Catalog file"></label>
+          <button type="submit" class="primary">{% icon 'upload' %} Import</button>
+          {% csrf_token %}<input type="hidden" name="catalog" value="1">
+        </form></details></div></header>
+  <p class="hint">{% if models %}{{ models|num }} model{{ models|pluralize }}, {{ pictured|num }} with a picture. Models are added and edited on Inventory; use this to move them between installations of Geneseeer.
+    {% else %}The catalog is empty. Models are added on <a href="{% url 'inventory' %}">Inventory</a>; a catalog file exported from another installation of Geneseeer is imported here.{% endif %}</p>
+</section>
+{% endblock %}

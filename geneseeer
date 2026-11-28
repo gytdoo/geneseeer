@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Geneseeer: one command for everything. Try `./geneseeer help`, or just `./geneseeer` to run it.
+
+This small file only makes sure the libraries are installed (in .venv, inside this folder) and then hands
+over to config/cli.py. Needs Python 3.10 or newer; nothing is installed outside this folder.
+"""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+VENV = HERE / '.venv'
+PYTHON = VENV / 'bin' / 'python'
+
+
+def install():
+    if not PYTHON.exists():
+        print('First run: installing the libraries into .venv (about a minute)...')
+        made = subprocess.run([sys.executable, '-m', 'venv', str(VENV)], capture_output=True, text=True)
+        if made.returncode:
+            import shutil
+            shutil.rmtree(VENV, ignore_errors=True)         # (half made, it would be taken for a whole one the next time)
+            sys.exit('This Python could not make the folder the libraries go in (python3 -m venv):\n\n' + (made.stdout + made.stderr).strip()
+                     + '\n\nOn Debian and Ubuntu that part of Python is a package of its own: install python3-venv, then run this again.')
+    # The newest release of each library that requirements.txt allows: this is how security fixes are taken in.
+    for libraries in (['pip'], ['--upgrade-strategy', 'eager', '-r', str(HERE / 'requirements.txt')]):
+        if subprocess.call([str(PYTHON), '-m', 'pip', 'install', '--quiet', '--upgrade', *libraries]):
+            sys.exit('The libraries could not be installed (pip says why, above). They are fetched from pypi.org, so this needs a connection to it. '
+                     'Nothing outside this folder was changed; run this again to try again.')
+
+
+if __name__ == '__main__':
+    args = sys.argv[1:]
+    if sys.version_info < (3, 10):
+        sys.exit('Geneseeer needs Python 3.10 or newer.')
+    if Path(sys.prefix).resolve() != VENV.resolve():        # not inside our own libraries yet
+        if not PYTHON.exists() or args[:1] == ['setup']:
+            install()
+        os.execv(str(PYTHON), [str(PYTHON), str(Path(__file__).resolve())] + args)
+    sys.path.insert(0, str(HERE))
+    if args[:1] == ['test']:            # the tests touch no real data: they are given an empty data folder of their own
+        import atexit
+        import shutil
+        import tempfile
+        os.environ['GENESEEER_DATA'] = tempfile.mkdtemp(prefix='geneseeer-test-')
+        atexit.register(shutil.rmtree, os.environ['GENESEEER_DATA'], ignore_errors=True)
+    try:
+        import cheroot, django, jeepney, openpyxl, PIL, reportlab, tzdata, whitenoise      # noqa: F401 (every library the app needs)
+    except ImportError:                 # an install that was cut short: finish it, once, and start over
+        if os.environ.get('GENESEEER_INSTALLING'):
+            raise
+        os.environ['GENESEEER_INSTALLING'] = '1'
+        install()
+        os.execv(str(PYTHON), [str(PYTHON), str(Path(__file__).resolve())] + args)
+    from config.cli import main
+    main(args)

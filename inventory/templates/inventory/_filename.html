@@ -1,0 +1,3 @@
+{% comment %}A file's name, to change where it stands (models.Download): the part before its ending in a box, the ending kept
+beside it. f: the file; title: as the heading of its own level, in the heading's size.{% endcomment %}
+<span class="filename"><input type="text" {% if title %}class="title" {% endif %}name="f{{ f.pk }}-name" value="{{ f.stem }}" required maxlength="255" spellcheck="false" autocomplete="off" aria-label="Name of {{ f.filename }}{% if f.suffix %}, before {{ f.suffix }}{% endif %}"{% if f.warns %} data-warns="{{ f.warns }}"{% endif %}>{% if f.suffix %}<span class="suffix" title="A file keeps its ending">{{ f.suffix }}</span>{% endif %}</span>

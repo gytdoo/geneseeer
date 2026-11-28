@@ -1,0 +1,8 @@
+{% load assets %}{% comment %}The link of a file or a folder, to paste in an email (ui.js, data-copy with data-link): Copy link copies its whole
+address (after the Address for links, where Settings → Server has one: links_base) and says what the link does; in My files, Share, on one of the owner's own that only logins have, makes it public as it
+copies it (data-share: links.share), and says so. small: in a row of a list, Copy link its icon alone (Share keeps its word,
+which says that it does more than copy). x: the file or the folder; link: its address.{% endcomment %}
+{% if x.shares %}<button type="button" class="{% if small %}small {% endif %}copies" data-copy="{{ links_base }}{{ link }}" data-link data-share="{% if x.filename %}{% url 'share' x.pk %}{% else %}{% url 'share_folder' x.pk %}{% endif %}" title="Make it public, and copy its link" aria-label="Share {% firstof x.filename x.name %}: make it public, and copy its link">
+  <span class="swap"><span>{% icon 'link' %} Share</span><span>{% icon 'check' %} Link copied</span></span></button>
+{% else %}<button type="button" class="{% if small %}small icon {% endif %}copies" data-copy="{{ links_base }}{{ link }}" data-link data-said="Link copied. {{ x.mark.does }}" title="Copy its link. {{ x.mark.does }}" aria-label="Copy the link to {% firstof x.filename x.name %}">
+  <span class="swap">{% if small %}{% icon 'link' %}{% icon 'check' %}{% else %}<span>{% icon 'link' %} Copy link</span><span>{% icon 'check' %} Link copied</span>{% endif %}</span></button>{% endif %}

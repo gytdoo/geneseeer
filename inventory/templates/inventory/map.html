@@ -1,0 +1,64 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}Map – {% endblock %}
+{% block bodyclass %}mapbody{% endblock %}
+{% block panelname %}Details{% endblock %}
+{% block head %}
+{# The map library's own stylesheets, in the "vendor" layer: under the app's pieces, over its plain elements (vendor.css says how). #}
+<link rel="stylesheet" href="{% asset 'inventory/vendor.css' %}">
+<link rel="stylesheet" href="{% asset 'inventory/map.css' %}">
+{% endblock %}
+{# The frame is every page's: the panel says what is open and where it is, the stage is the thing itself. Here the stage is the map. #}
+{% block side %}
+{# A phone's sheet is drawn up and down by its grip (and its head), and folded or opened by a tap on it (map.js). #}
+<button type="button" class="grip" id="grip" aria-label="Panel" aria-expanded="true" title="Drag to resize the panel. Tap to fold or unfold it."></button>
+<div id="panel" class="panel" tabindex="-1"></div>
+{% endblock %}
+{% block stageclass %}mapstage{% endblock %}
+{# (What the last save said, come here from another page: the map has no place for a notice, and the bar says it instead: ui.js.) #}
+{% block messages %}{% for m in messages %}<p class="notice{% if m.level_tag == 'error' %} bad{% endif %}" role="status" hidden>{{ m }}</p>{% endfor %}{% endblock %}
+{% block stage %}
+<h1 class="sr">Map</h1>
+<div id="printtitle" class="printtitle"></div>
+{# What the map has to say, at its foot: how the tool in hand is used (placing, moving, drawing a room, a room in hand), what just happened, how to measure. The tools' lines are in the color of work in hand. (Before the tools in the page: of two things at one height over the map the later is the upper, and the Layers box, opened long, must not go under a hint.) #}
+<div class="maphints">
+  <p class="maphint toolhint" id="toolhint" role="status" hidden></p>
+  <p class="maphint" id="mapsay" role="status" hidden></p>
+  <p class="maphint toolhint" id="measurehint" role="status" hidden>Click two points to measure. Clicks snap to room corners. Press Esc to stop.</p>
+</div>
+{# What floats over the map's top edge: its own tools at the right, and while editing the edit tools at the left, or under them where both do not fit on one line. There are two, each with a choice beside it: one places a device or a wall jack and shows the marker it will place; the other draws a room. (A room that is there is changed by taking hold of it: see map.js, a room in hand.) #}
+<div class="mapbars">
+{% include 'inventory/_maptools.html' %}
+<div id="edittools" class="editbar" role="group" aria-label="Editing tools" hidden>
+  <span class="group" role="group" aria-label="Place a device or a wall jack">
+    <button type="button" id="addbtn" class="icon" aria-pressed="false"></button>
+    <details class="menu start" id="addmenu"><summary title="Choose what to place" aria-label="Choose what to place">{% icon 'chevron' %}</summary>
+      <div class="pop choices" id="addtypes"></div></details>
+  </span>
+  {# (Out of sight, and outside the group: the group's last piece is the arrow, with the group's round corners.) #}
+  <input type="text" id="addmodel" data-pick="model" data-new="1" hidden aria-label="The model to place">
+  <span class="group" role="group" aria-label="Draw a room">
+    <button type="button" id="roombtn" class="icon" aria-pressed="false"></button>
+    <details class="menu start" id="roommenu"><summary title="Choose how to draw a room" aria-label="Choose how to draw a room">{% icon 'chevron' %}</summary>
+      <div class="pop choices" id="roomshapes">
+        <button type="button" data-draw="Rectangle">{% icon 'draw' %} <span>Rectangle</span></button>
+        <button type="button" data-draw="Polygon">{% icon 'shape' %} <span>Corner by corner</span></button>
+      </div></details>
+  </span>
+</div>
+</div>
+<div id="map" role="group" aria-label="Floor plan"></div>
+<div id="coords" class="coords"></div>
+{{ config|json_script:"config" }}
+{% endblock %}
+{% comment %}In this order, after ui.js (base.html) and before the page is painted: the map library, the app's own pieces,
+then the map, which draws the floor the page came with (config.opens), fills its panel and sets its view, so that
+the page is first painted whole: never an empty panel, nor a view that moves once seen.{% endcomment %}
+{% block scripts %}
+<script src="{% asset 'inventory/vendor/leaflet.js' %}"></script>
+<script src="{% asset 'inventory/vendor/leaflet-geoman.js' %}"></script>
+{% if editable %}<script src="{% asset 'inventory/picker.js' %}"></script>{% endif %}
+<script src="{% asset 'inventory/geometry.js' %}"></script>
+<script src="{% asset 'inventory/gestures.js' %}"></script>
+<script src="{% asset 'inventory/map.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,12 @@
+{# Settings → Device types: the Add form (see _listtools.html). It is part of the page's one form: its button saves the page. #}
+{% load assets %}<h3>Add a device type</h3>
+{# Its badge stands before its name, as in the list, and shows the color and the icon as they are picked. #}
+<div class="row"><span class="minidev big" data-badge style="--tint:#1f6feb" title="How it will look on the map">{% icon 'other' %}</span>
+  <label>Name <input type="text" name="new-name" maxlength="50" placeholder="e.g. Door Controller"></label>
+  <label class="narrow">Color <input type="color" name="new-color" value="#1f6feb"></label></div>
+<div class="fields"><label for="newicon">Icon</label><div class="icons" role="radiogroup" aria-label="Icon"><input type="text" id="newicon" name="new-icon" value="other" hidden></div></div>
+<label>Behaves as <select name="new-role">{% for v, label in roles %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label>
+<div class="row"><label>Connection <select name="new-connection">{% for v, label in connections %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label>
+  <label>Web interface <select name="new-web">{% for v, label in webs %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label></div>
+<p class="hint">Who sees it follows each user's permissions (Settings → Users): admins, and users shown every type, see it immediately.</p>
+<button type="submit" class="primary" name="adding" value="type">{% icon 'plus' %} Add device type</button>

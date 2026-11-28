@@ -1,0 +1,38 @@
+{% load assets %}{% comment %}A person's page, for one with Settings while email logins are on: their login (logins.state), or why they have none.
+With Edit on, whether it may log in and what it may do (its permissions window, as on Settings → Users: Email logins,
+Guest, or its own) are part of the page's Save (logins.save_login), which asks for your password; Reset password takes
+theirs away at once, and they set up their account again (people_page.reset_password, form#newpassword). Set up while
+new accounts wait for approval, it waits: since when and from where, what they entered, a tag where approving hands
+over permissions of its own, and Approve and Deny, Edit on or not, each with your password (settings_page.approvals,
+form#approval). One with permissions of its own is set up only while new accounts wait: the card says so.{% endcomment %}
+<section class="card" id="login" data-row>
+  <header><h2>{% icon 'key' %} Login</h2></header>
+  {% if not login.address %}<p class="hint">No login. {{ login.why }}</p>
+  {% else %}
+  <div class="lines wide">
+    <div class="line"><span>Email</span><div><p class="mono">{{ login.address|breakable }}</p><small>What they log in with.{% if renamed %} Renamed from <span class="mono">{{ renamed|breakable }}</span>, which no longer logs in.{% endif %}</small></div></div>
+    {# How it stands, read or edited: Enabled or Disabled (while editing, the box where the word stood), and whether they have set it up. #}
+    <div class="line"><span>Status</span><div><p class="chips">{% if editing %}<label class="check"><input type="checkbox" name="login{{ p.pk }}-active" {% if login.stands != 'off' %}checked{% endif %}> <span>Enabled</span></label>
+      {% elif login.stands == 'off' %}<span class="tag off">Disabled</span>{% else %}<span class="tag good">Enabled</span>{% endif %}{% if login.stands == 'never' %}<span class="tag warn">Not set up</span>{% endif %}{% if login.waits %}<span class="tag warn">Waiting for approval</span>{% endif %}</p>
+      {# (One line under it either way, so nothing moves with Edit: read, what the status means for them; editing, what the box does.) #}
+      <small>{% if editing %}Clear the box to disable: they are logged out at once.{% elif login.stands == 'off' %}They cannot log in.{% elif login.stands == 'never' and login.powers %}They cannot set up their account while it has Settings.{% elif login.stands == 'never' and login.manages %}They cannot set up their account while they manage a building's files.{% elif login.stands == 'never' and login.own and not login.approval %}They cannot set up their account while it has Custom permissions, unless new accounts wait for approval.{% elif login.stands == 'never' %}They can set up their account and log in{% if login.approval %} once it is approved{% endif %}.{% elif login.stands == 'waiting' %}They can log in once their account is approved.{% else %}They can log in.{% endif %}</small></div></div>
+    <div class="line"><span>Password</span><div><p>{% if login.stands == 'chosen' %}Chosen by them.{% elif login.stands == 'waiting' %}Chosen by them as they set up their account.{% elif login.stands == 'never' and login.powers %}None yet. With Settings, their login cannot be set up on the login page: take Settings off, and give it back once they have set up their account.{% elif login.stands == 'never' and login.manages %}None yet. While they manage a building's files, their login cannot be set up on the login page: take them off as a manager, and add them back once they have set up their account.{% elif login.stands == 'never' and login.own and not login.approval %}None yet. With Custom permissions, their login is set up on the login page only while new accounts wait for approval: turn that on (Settings → Users), or give them a preset until they have set up their account.{% elif login.stands == 'never' %}None yet: they set up their account on the login page (<i>Set up your account</i>).{% else %}Their login is disabled.{% endif %}</p>
+      {% if login.last %}<small>Last logged in {{ login.last|date:"M j, Y, g:i A" }}.</small>{% endif %}
+      {% if editing and login.stands == 'chosen' and login.powers %}<small>To reset their password, take Settings off their login first: nobody could set it up again by its address alone.</small>
+      {% elif editing and login.stands == 'chosen' and login.manages %}<small>To reset their password, take them off as a manager first: nobody could set it up again by its address alone.</small>
+      {% elif editing and login.stands == 'chosen' and login.own and not login.approval %}<small>To reset their password, turn on approval for new accounts or give them a preset first: nobody could set it up again by its address alone.</small>
+      {% elif editing and login.stands == 'chosen' %}<p><button type="submit" form="newpassword" data-ask-password data-ask-title="Reset the password?" data-ask-ok="Reset password"
+        data-ask="{{ p.name }}'s password stops working, and they are logged out everywhere. They set a new one with Set up your account, on the login page.{% if login.approval %} Their account then waits for approval again.{% endif %}">{% icon 'key' %} Reset password</button></p>{% endif %}</div></div>
+    {% if login.waits %}<div class="line"><span>Approval</span><div><p>Waiting for approval since {{ login.waits.since|date:"M j, Y, g:i A" }}, from <span class="mono">{{ login.waits.from|default:"?" }}</span>.</p>
+      {% include 'inventory/_entered.html' with changes=login.waits.changes %}{% if login.own %}<p class="chips"><span class="tag warn" title="Approving gives these permissions to whoever set up the account">Custom permissions</span></p>{% endif %}{% if login.waits.trouble %}<small>{{ login.waits.trouble }}</small>{% endif %}
+      <div class="actions"><button type="submit" form="approval" name="approve" value="{{ login.waits.token }}" class="small" {% if login.waits.trouble %}disabled title="{{ login.waits.trouble }}" {% endif %}data-ask-password data-ask-title="Approve {{ login.address }}?" data-ask-ok="Approve"
+          data-ask="{{ p.name }} can log in, and what they entered goes into People.{% if login.own %} Their login has Custom permissions.{% endif %}">{% icon 'check' %} Approve</button>
+        <button type="submit" form="approval" name="deny" value="{{ login.waits.token }}" class="small danger" data-ask-password data-ask-title="Deny {{ login.address }}?" data-ask-ok="Deny"
+          data-ask="What they entered is discarded, and the address can be set up again.">{% icon 'ban' %} Deny</button></div></div></div>{% endif %}
+  </div>
+  {# What they may do: the same window as an account's on Settings → Users. #}
+  <details class="fold" id="loginperms"{% kept 'loginperms' %}><summary>{% icon 'shield' %} <span data-role-said>Permissions · {{ login.role }}</span> <span class="chev">{% icon 'chevron' %}</span></summary>
+    <fieldset class="flow" {% if not editing %}disabled{% endif %}>{% include 'inventory/_perms.html' with w=login.window %}</fieldset>
+  </details>
+  {% endif %}
+</section>

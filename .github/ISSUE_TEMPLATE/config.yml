@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/gytdoo/geneseeer/security/advisories/new
+    about: Privately, through the Security tab (Report a vulnerability). Never in an issue, which is public.

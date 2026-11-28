@@ -1,0 +1,10 @@
+{# The Inventory page's Add form (see _listtools.html): a model for the catalog. Its button saves it. #}
+{% load assets %}<h3>Add a model</h3>
+<p class="hint">A device model, or a supply such as toner, a lamp or a cable. It gets its own page and can be selected wherever a model is chosen.</p>
+<div class="row"><label>Manufacturer <input type="text" name="new-maker" maxlength="40" placeholder="e.g. HP"></label>
+  <label>Category <input type="text" name="new-kind" maxlength="40" list="kinds" placeholder="e.g. Toner"></label></div>
+<label>Name <input type="text" name="new-name" maxlength="100" placeholder="e.g. 26A Black Toner (CF226A)"></label>
+<label>Model numbers / notes <input type="text" name="new-notes" maxlength="200"></label>
+<label class="filepick">{% icon 'image' %} Choose a picture<input type="file" name="new-picture" accept=".png,.jpg,.jpeg,.webp,.gif" aria-label="Picture"></label>
+<datalist id="kinds">{% for k in product_kinds %}<option value="{{ k }}">{% endfor %}</datalist>
+<button type="submit" class="primary" name="adding" value="model">{% icon 'plus' %} Add model</button>

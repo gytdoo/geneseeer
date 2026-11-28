@@ -1,0 +1,8 @@
+Django>=5.2,<5.3        # the long-term-support series: security fixes until April 2028
+openpyxl>=3.1,<4        # Excel export
+reportlab>=4,<6         # PDF export
+Pillow>=11,<14          # every uploaded picture is checked and kept as WebP
+cheroot>=10,<12         # the web server; speaks https itself when given a certificate
+whitenoise>=6,<7        # serves the app's own CSS and JavaScript
+jeepney>=0.8,<1         # talks to the desktop's tray; pure Python, used only by `geneseeer tray`
+tzdata>=2026.6          # every time zone by name, older names too, where the system has none of its own; only data, so any newer release will do

@@ -1,0 +1,22 @@
+{% load assets %}<!doctype html>
+{# Shown when a request cannot be used at all (one for a name this server does not answer to, for instance). #}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Request not accepted – {% site_name %}</title>
+  <link rel="stylesheet" href="{% asset 'ui/tokens.css' %}">
+  <link rel="stylesheet" href="{% asset 'ui/core.css' %}">
+  <link rel="stylesheet" href="{% asset 'ui/frame.css' %}">
+  {% look %}
+</head>
+<body>
+<main class="center">
+  <section class="card">
+    <h1 class="loginbrand">{% logo %}<span class="wordmark">{% site_name %}</span></h1>
+    <p><b>This request was not accepted.</b> If you reached this page by typing an address, check the address. An admin can see which names
+      this server answers to, and add one, under Settings → Server.</p>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{% load assets %}{% comment %}Downloads: the Add form, for what is open (see _listtools.html). Files go where the page's
+address is (downloads_page.tied_to): in the folder open, or at the top of a place (a building's, a person's, an account's,
+your own; a model's, a device's); at a collection's front, for a model chosen here (Devices & models) or someone found here
+as their name is typed (Users: names.js, its twin box holding whom it found, else the name is used as typed). Those of a
+place with folders carry the tags typed (one box each, another as the last is typed in). It is part of the page's one form:
+its button saves the page, and the files go up with it.{% endcomment %}
+{% if folder %}<h3>Add files to {{ folder.name }}</h3>
+{% elif adds_for == 'model' %}<h3>Add files for a model</h3><input type="hidden" name="new-for" value="model">
+{% elif adds_for == 'person' %}<h3>Add someone's files</h3><input type="hidden" name="new-for" value="person">
+{% elif mine %}<h3>Add your files</h3>
+{% elif place.kind == 'general' %}<h3>Add files to General</h3>
+{% elif place.kind == 'model' %}<h3>Add files for every {{ place.name }}</h3>
+{% else %}<h3>Add files for {{ place.name }}</h3>{% endif %}
+<label class="filepick">{% icon 'file' %} Choose files<input type="file" name="new-file" multiple data-each="{{ room.each }}" {% if room.left is not None %}data-left="{{ room.left }}"{% endif %} aria-label="Files"></label>
+{% if adds_for == 'model' %}<label>Model <input type="text" name="new-model" data-pick="model" readonly placeholder="Select a model"><input type="hidden" name="new-model-id" value=""></label>
+{% elif adds_for == 'person' %}<label>Whose <input type="text" name="new-person" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="foundwhose" data-finds="/api/whose/" maxlength="150" placeholder="Type a name" autocomplete="off" spellcheck="false"><input type="hidden" name="new-whose" value=""></label>
+<div class="pop choices finds" id="foundwhose" popover="manual" role="listbox" aria-label="People and local accounts found"></div>{% endif %}
+{% if in_folders %}<label>Tags <span class="fields" data-more><input type="text" name="new-tag" maxlength="40" list="filetags" placeholder="e.g. Apps" aria-label="Tag"></span></label>{% endif %}
+<label>Notes <input type="text" name="new-notes" placeholder="e.g. version, what it is for"></label>
+<p class="hint">Your upload limits: {{ room_said }}. Each keeps its own name, numbered if a file here has it already; rename it with Edit once added.{% if view == 'device' and not at_device %} To add a file for one device only, open the device here or use its panel on the map.{% endif %}</p>
+<button type="submit" class="primary" name="adding" value="files">{% icon 'upload' %} Add files</button>

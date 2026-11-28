@@ -1,0 +1,23 @@
+{% load assets %}<!doctype html>
+{# Shown when something has gone wrong inside the app: it stands on its own, so that it can be shown whatever it was. #}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong – {% site_name %}</title>
+  <link rel="stylesheet" href="{% asset 'ui/tokens.css' %}">
+  <link rel="stylesheet" href="{% asset 'ui/core.css' %}">
+  <link rel="stylesheet" href="{% asset 'ui/frame.css' %}">
+  {% look %}
+</head>
+<body>
+<main class="center">
+  <section class="card">
+    <h1 class="loginbrand">{% logo %}<span class="wordmark">{% site_name %}</span></h1>
+    <p><b>Something went wrong.</b> The problem has been recorded in the activity log (Settings → Activity), where an admin can read it.</p>
+    <p>Go back and try again. Nothing that was already saved is lost.</p>
+    <p><a class="btn primary" href="/">Back to the start page</a></p>
+  </section>
+</main>
+</body>
+</html>

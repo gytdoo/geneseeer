@@ -1,0 +1,4 @@
+{% comment %}What a page with item lines needs once: the model picker and what the size boxes offer. Wants: sizes.{% endcomment %}
+{% load assets %}<script src="{% asset 'inventory/picker.js' %}" defer></script>
+<datalist id="memsizes">{% for s in sizes.memory %}<option value="{{ s }}">{% endfor %}</datalist>
+<datalist id="stosizes">{% for s in sizes.storage %}<option value="{{ s }}">{% endfor %}</datalist>

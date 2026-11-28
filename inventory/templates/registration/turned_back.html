@@ -1,0 +1,16 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% comment %}A photo sent to Set up your account turned away for now (security.Limits.setting_up: too many on their way from the
+same network): the login page's look, why, and Back to the page it was sent from, where the browser keeps what was typed
+(ui.js goes back for a link marked data-goes-back; without scripts, it opens Set up your account again).{% endcomment %}
+{% block title %}Try again – {% endblock %}
+{% block bar %}{% endblock %}
+{% block content %}
+<main class="center" id="stage" tabindex="-1">
+  <section class="card">
+    <h1 class="loginbrand">{% logo %}<span class="wordmark">{% site_name %}</span></h1>
+    <p class="notice bad" role="alert">{{ said }}</p>
+    <p><a class="btn primary" href="{% url 'setup_account' %}" data-goes-back>Back</a></p>
+  </section>
+</main>
+{% endblock %}

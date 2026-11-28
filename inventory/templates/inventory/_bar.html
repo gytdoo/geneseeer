@@ -1,0 +1,83 @@
+{% load assets %}{% comment %}The bar across the top of every page, the same everywhere: this copy's name, the sections this login's
+role opens, the search, Edit with Undo and Save (where it may change something), and who is logged in. Then the app's two
+dialogs, which every page may need.{% endcomment %}
+<header class="topbar{% if editable and editing %} out{% endif %}">
+  {% site_name as name %}<a class="brand" href="/" title="{{ name }}">{% logo %}<span class="wordmark">{{ name }}</span></a>
+  {% if user.is_authenticated %}
+  <nav aria-label="Sections">
+    {% if sees_map %}<a href="{% url 'map' %}" {% if request.path == '/' %}aria-current="page"{% endif %} aria-label="Map" title="Map">{% icon 'map' %}<span>Map</span></a>{% endif %}
+    {% if sees_inventory %}<a href="{% url 'inventory' %}" {% if request.path|slice:':11' == '/inventory/' %}aria-current="page"{% endif %} aria-label="Inventory" title="Inventory">{% icon 'box' %}<span>Inventory</span></a>{% endif %}
+    {% if sees_people %}<a href="{% url 'people' %}" {% if request.path|slice:':8' == '/people/' %}aria-current="page"{% endif %} aria-label="People" title="People">{% icon 'people' %}<span>People</span></a>{% endif %}
+    {# (Downloads opens on a login's first collection: its own files, where it has them, and an email login's is called so.) #}
+    {% if sees_downloads %}{% if my_files %}{% firstof 'My files' as files_named %}{% else %}{% firstof 'Downloads' as files_named %}{% endif %}<a href="{{ downloads_home }}" {% if request.path|slice:':11' == '/downloads/' %}aria-current="page"{% endif %} aria-label="{{ files_named }}" title="{{ files_named }}">{% icon 'download' %}<span>{{ files_named }}</span></a>{% endif %}
+    {# (With accounts waiting for approval, Settings says how many, at its corner: .due.) #}
+    {% if admin %}<a class="wide-only" href="{% url 'settings' %}" {% if request.path|slice:':10' == '/settings/' or request.path|slice:':10' == '/mapfiles/' or request.path|slice:':8' == '/design/' %}aria-current="page"{% endif %} {% if waiting_logins %}title="Settings: {{ waiting_logins }} waiting for approval" aria-label="Settings, {{ waiting_logins }} waiting for approval"{% else %}title="Settings" aria-label="Settings"{% endif %}>{% icon 'gear' %}<span>Settings</span>{% if waiting_logins %}<b class="due" aria-hidden="true">{{ waiting_logins }}</b>{% endif %}</a>{% endif %}
+  </nav>
+  <div class="find" role="search">
+    {# (A login searches what it is shown, and says so.) #}
+    {% if details %}{% firstof 'Search everything' as searches %}{% elif sees_map and sees_people %}{% firstof 'Search the map and people' as searches %}{% elif sees_map %}{% firstof 'Search the map' as searches %}{% elif sees_inventory and sees_people %}{% firstof 'Search inventory and people' as searches %}{% elif sees_people %}{% firstof 'Search people' as searches %}{% elif sees_inventory %}{% firstof 'Search inventory' as searches %}{% else %}{% firstof 'Search' as searches %}{% endif %}
+    <label>{% icon 'search' %}<input type="search" id="find" {% if sees_inventory %}data-inventory="1"{% endif %} {% if sees_people %}data-people="1"{% endif %} placeholder="{{ searches }}" aria-label="{{ searches }}" autocomplete="off"
+      role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="findresults"></label>
+    <ul id="findresults" role="listbox" aria-label="Search results" hidden></ul>
+    <span id="findstatus" class="sr" role="status"></span>
+  </div>
+  {% if editable %}
+  {# The switch stands last, and says Edit on and off: it does not move under the hand that presses it. Undo and Save slide out from it (the bar: out). #}
+  <div class="editctl" role="group" aria-label="Editing">
+    <div class="editacts"><div><div>
+      <button type="button" id="undobtn" title="Nothing to undo" aria-label="Undo" disabled>{% icon 'undo' %}<span>Undo</span></button>
+      <button type="button" id="savebtn" title="No changes to save" aria-label="Save" disabled>{% icon 'disk' %}<span class="tick">{% icon 'check' %}</span><span>Save</span></button>
+    </div></div></div>
+    <label class="editswitch" title="Edit: turn on to make changes"><input type="checkbox" id="editmode" {% if editing %}checked{% endif %} aria-label="Edit">{% icon 'pencil' %}<span>Edit</span></label>
+    <div id="editnote" hidden></div>
+  </div>
+  {% elif edits_somewhere %}
+  {% comment %}(A login that changes something somewhere, but nothing here: the switch's place is kept, empty, so nothing in the bar moves
+  from page to page. Undo and Save are there too, out of sight as they are where nothing has been switched on: the bar keeps
+  room for them all the same, and where they are missing it gave the room to this copy's name, larger here than elsewhere.){% endcomment %}
+  <div class="editctl idle" aria-hidden="true"><div class="editacts"><div><div><button type="button" disabled>{% icon 'undo' %}<span>Undo</span></button><button type="button" disabled>{% icon 'disk' %}<span>Save</span></button></div></div></div>
+    <span class="editswitch">{% icon 'pencil' %}<span>Edit</span></span></div>
+  {% endif %}
+  <details class="menu who">
+    {# (An email login goes by its person's name: me, access.called.) #}
+    {# (On a phone its menu holds Settings: the count of those waiting for approval stands at its corner there.) #}
+    <summary title="{% if guest %}Guest{% else %}Logged in as {{ me.name }}{% endif %}"><span class="avatar" aria-hidden="true">{% if guest %}{% icon 'people' %}{% else %}{{ me.initials }}{% endif %}</span>
+      {% if waiting_logins %}<b class="due phone-only" aria-hidden="true">{{ waiting_logins }}</b>{% endif %}<span class="sr">Account: {% if guest %}guest{% else %}{{ me.name }}{% endif %}</span><span class="name" aria-hidden="true"><b>{% if guest %}Guest{% else %}{{ me.short }}{% endif %}</b>{% if my_role_name == 'Admin' %}<small>Admin</small>{% endif %}</span><span class="chev">{% icon 'chevron' %}</span></summary>
+    <form method="post" action="{% url 'logout' %}" class="pop choices">
+      {% csrf_token %}
+      {% if guest %}
+      <p>You are browsing as a <b>guest</b>.</p>
+      <button type="submit">{% icon 'key' %} Log in</button>
+      {% else %}
+      <p>Logged in as <b>{{ user.username }}</b><br>{% if my_role_name == 'Admin' %}Admin: can change everything and use Settings{% else %}Role: {{ my_role_name }}{% endif %}</p>
+      {% if admin %}<a class="phone-only" href="{% url 'settings' %}">{% icon 'gear' %} Settings{% if waiting_logins %} <b class="due">{{ waiting_logins }}<span class="sr"> waiting for approval</span></b>{% endif %}</a>{% endif %}
+      {% if me.person %}<a href="{% url 'person' me.person %}">{% icon 'user' %} My profile</a>{% endif %}
+      <a href="{% url 'password' %}">{% icon 'key' %} Change password</a>
+      <hr>
+      <button type="submit">{% icon 'logout' %} Log out</button>
+      {% endif %}
+    </form>
+  </details>
+  {% endif %}
+</header>
+{% if user.is_authenticated %}
+{# What the page has to say to someone who cannot see it change: always here, and spoken when it is written in (ui.js). #}
+<span id="livestatus" class="sr" role="status"></span>
+{% comment %}The app's dialogs: one for anything it has to ask or say (window.ask and window.tell, in ui.js), and the
+question asked on leaving with changes unsaved. The button that goes ahead is the last, at the right.{% endcomment %}
+<dialog id="askbox" class="ask" aria-labelledby="asktitle" aria-describedby="asktext">
+  <h2 id="asktitle"></h2>
+  <p id="asktext"></p>
+  <label id="askpass" hidden>Your password <input type="password" autocomplete="current-password" spellcheck="false"></label>
+  <div class="actions"><button type="button" data-do="cancel"></button><button type="button" data-do="ok"></button></div>
+</dialog>
+{% if editable %}
+<dialog id="leaveask" class="ask" aria-labelledby="leavetitle">
+  <h2 id="leavetitle">Unsaved changes</h2>
+  <p>Save your changes before leaving?</p>
+  <div class="actions"><button type="button" data-do="stay">Keep editing</button>
+    <button type="button" class="danger" data-do="discard">{% icon 'trash' %} Discard changes</button>
+    <button type="button" class="primary" data-do="save">{% icon 'disk' %} Save and leave</button></div>
+</dialog>
+{% endif %}
+{% endif %}

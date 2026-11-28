@@ -1,0 +1,24 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% comment %}A folder opened by its link by someone it shares what is in it with (links.shared): the login page's look, and nothing
+else of the app. Its name, as a stack of one level, under a line back up to the folder it is in where that one shares what is in it
+with them too (up; of anything else over the folder, nothing), then what is a level down, as far as its link lets them in: its
+folders, each its own page, and its files, each downloaded at its address. One with a password of its own wears the mark of it,
+and asks for it.{% endcomment %}
+{% block title %}{{ folder.name }} – {% endblock %}
+{% block bar %}{% endblock %}
+{% block content %}
+<main class="center wide" id="stage" tabindex="-1">
+  <section class="card flow">
+    <h1 class="loginbrand">{% logo %}<span class="wordmark">{% site_name %}</span></h1>
+    <div class="levels">{% if up %}<a class="layer" href="{{ up.url }}" title="Back to {{ up.name }}"><span class="tile-icon">{% icon 'folder' %}</span><span class="grow"><b>{{ up.name }}</b></span><span class="up">{% icon 'chevron' %}</span></a>{% endif %}
+      <div class="head"><span class="tile-icon">{% icon 'folder' %}</span>
+      <div class="grow"><h2>{{ folder.name }}</h2><p class="sub">{% if folders %}{{ folders|length }} folder{{ folders|length|pluralize }}{% if files %} · {% endif %}{% endif %}{% if files %}{{ files|length }} file{{ files|length|pluralize }}{% endif %}{% if not folders and not files %}Nothing here yet{% endif %}</p></div></div></div>
+    {% if folders %}<div class="levels" role="group" aria-label="Folders">{% for o in folders %}
+      <a class="layer pick" href="{{ o.url }}"><span class="tile-icon">{% icon 'folder' %}</span><span class="grow"><b>{{ o.name }}</b></span>{% if o.asks %}{% include 'inventory/_reach.html' with r=key_mark %}{% endif %}</a>{% endfor %}</div>{% endif %}
+    {% if files %}<ul class="filelist">{% for f in files %}<li><span class="filemark">{% if f.ending %}{{ f.ending }}{% else %}{% icon 'file' %}{% endif %}</span>
+      <span class="grow"><a href="{{ f.url }}"{% if not f.asks %} download{% endif %}>{{ f.filename }}</a><small>{{ f.size|filesizeformat }}</small>{% if f.asks %}{% include 'inventory/_reach.html' with r=key_mark %}{% endif %}</span>
+      {% if not f.asks %}<a class="btn icon" href="{{ f.url }}" download title="Download {{ f.filename }} ({{ f.size|filesizeformat }})" aria-label="Download {{ f.filename }}">{% icon 'download' %}</a>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  </section>
+</main>
+{% endblock %}

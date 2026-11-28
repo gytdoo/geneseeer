@@ -1,0 +1,9 @@
+{% load assets %}{% comment %}A list under the panel's stack (stack.rows), under its title: what is a level down from the heading, or a filter beside the
+stack, its rows marked while chosen. A list of thousands (stack.capped: finds) draws a hundred of them, and its box finds the
+others on the server as it is typed: a box of the page's live form (ui.js), with how many more it finds said under them. Its title
+says how many rows it has. r: the list.{% endcomment %}
+<h3>{{ r.title }} <em>{{ r.n|num }}</em></h3>
+<div class="levels" role="group" aria-label="{{ r.title }}">{% if r.finds %}<input type="search" class="pickfind" id="{{ r.finds }}" name="{{ r.finds }}" form="live" value="{{ r.found }}" placeholder="{{ r.find }}" aria-label="{{ r.find }}" autocomplete="off">
+  {% elif r.find %}<input type="search" class="pickfind" placeholder="{{ r.find }}" aria-label="{{ r.find }}" autocomplete="off">{% endif %}
+  {% for c in r.rows %}{% include 'inventory/_pick.html' with on=c.on %}{% endfor %}
+  {% if r.left %}<p class="left">{{ r.left|num }} more: type to find one</p>{% elif r.finds and r.found and not r.rows %}<p class="left">No matches</p>{% endif %}</div>

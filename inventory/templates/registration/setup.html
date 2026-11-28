@@ -1,0 +1,45 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% comment %}Set up your account (security.setup_account), from the login page while email logins are on: someone an admin
+entered in People sets up their own login. First their address; then the password they choose and, if they like, their
+name, phone number and a photo. Nothing People has for them is shown (nobody is logged in yet: whoever typed the address
+may not be its person): the boxes start empty, and one left empty keeps what People has. While new accounts wait for
+approval, last of all: that theirs waits, and the address to log in with once it is approved (waits). The page is read
+by people who never see the rest of the app: it speaks of their email address and their IT staff, not of People.{% endcomment %}
+{% block title %}Set up your account – {% endblock %}
+{% block bar %}{% endblock %}
+{% block content %}
+<main class="center" id="stage" tabindex="-1">
+  <section class="card">
+    <h1 class="loginbrand">{% logo %}<span class="wordmark">{% site_name %}</span></h1>
+    {% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+    {% if waits %}
+    <p><b>Your account is set up and waiting for approval.</b> You can log in once your IT staff approves it.</p>
+    <p>Then log in with <b>{{ waits|breakable }}</b> and the password you chose.</p>
+    {% elif not address %}
+    <p><b>Set up your account.</b> Enter your work email address.</p>
+    <form method="post" class="flow">
+      {% csrf_token %}<input type="hidden" name="step" value="email">
+      <label>Email <input type="email" name="email" value="{{ typed }}" required maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false" autofocus></label>
+      <button type="submit" class="primary wide">{% icon 'user' %} <span>Continue</span></button>
+    </form>
+    {% else %}
+    <p><b>Set up your account.</b> Choose your password. Name, phone and photo are optional: leave a box empty to keep what your IT staff entered.{% if approval %} You can log in once your IT staff approves it.{% endif %}</p>
+    <form method="post" enctype="multipart/form-data" class="flow">
+      {% csrf_token %}<input type="hidden" name="step" value="profile">
+      <span class="picked"><label class="pic" title="Add a photo"><span class="avatar">{% icon 'user' %}</span>
+        <span class="sign">{% icon 'image' %}</span><input type="file" name="photo" accept=".png,.jpg,.jpeg,.webp,.gif" aria-label="Photo"></label></span>
+      <div class="row"><label>First name <input type="text" name="first" value="{{ first }}" maxlength="60" autocomplete="given-name"></label>
+        <label>Last name <input type="text" name="last" value="{{ last }}" maxlength="60" autocomplete="family-name"></label></div>
+      <label>Email <input type="email" name="email" value="{{ email }}" required maxlength="150" autocomplete="email" autocapitalize="none" spellcheck="false"><small>What you log in with.</small></label>
+      <label>Phone <input type="text" inputmode="tel" name="phone" value="{{ phone }}" maxlength="40" autocomplete="tel" placeholder="Number or extension"></label>
+      <label>Password <input type="password" name="password1" required autocomplete="new-password" autofocus><small>At least 6 characters.</small></label>
+      <label>Confirm password <input type="password" name="password2" required autocomplete="new-password"></label>
+      <button type="submit" class="primary wide">{% icon 'key' %} <span>Set up account</span></button>
+    </form>
+    <p class="hint">Not you? <a href="?again">Start over</a> with another address.</p>
+    {% endif %}
+    <p class="hint"><a href="{% url 'login' %}">Back to log in</a></p>
+  </section>
+</main>
+{% endblock %}

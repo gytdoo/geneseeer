@@ -1,0 +1,22 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}Request not accepted – {% endblock %}
+{% block content %}
+<main class="center wide" id="stage" tabindex="-1">
+  <section class="card">
+    <div class="head neutral"><div class="tile-icon">{% icon 'lock' %}</div><div class="grow"><h1>Request not accepted</h1></div></div>
+    <p>The server could not verify that this request came from one of its own pages, so it was not processed.</p>
+    {% if through_proxy %}
+    <p class="notice bad">The request was sent from <code>{{ origin }}</code> but arrived as a request for <code>{{ here }}</code>.
+      Behind a reverse proxy, the proxy must pass on the <code>Host</code> header as the browser sent it, with its port
+      (nginx: <code>proxy_set_header Host $http_host;</code>), and the <code>X-Forwarded-Proto</code> header. A proxy on another
+      server must also be entered as <b>Proxy address</b> on Settings → Server. See Help there, under HTTPS setup.
+      Until that is fixed, the plain HTTP address still works.</p>
+    {% else %}
+    <p>This usually happens when a page has been open for a long time, or when the browser is blocking cookies. Go back, reload the page and try again.</p>
+    {% endif %}
+    {% if start %}<p><a class="btn primary" href="{{ start.url }}">{% icon start.icon %} Back to {{ start.label }}</a></p>
+    {% elif not user.is_authenticated %}<p><a class="btn primary" href="{% url 'map' %}">{% icon 'map' %} Back to the map</a></p>{% endif %}
+  </section>
+</main>
+{% endblock %}

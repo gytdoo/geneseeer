@@ -1,0 +1,1026 @@
+/* The design core, part two: the pieces.
+
+   base   Plain HTML, already right: a button, a box to type in, a table, a heading written with no class at
+          all is drawn in the app's own way. Nothing can turn up unstyled or in an old style, because the
+          style belongs to the element, not to whoever remembered to dress it.
+   parts  The components, each defined here once and used by every page and by the map's panel alike. A part
+          is a class on its outermost element; what is inside it is found by its place there. How something
+          stands (chosen, open, pressed, sorted, switched off) is said the way a screen reader is told it
+          (aria-current, aria-selected, aria-pressed, aria-sort, open, disabled), so that what is seen and what
+          is announced cannot come apart.
+
+   Every color, size and timing is one of tokens.css's (what is written here itself is a proportion: a share of a
+   mix, a turn, a multiple of one). /design/ in the running app shows every piece here in every state. */
+
+@layer base {
+  /* (A browser files each rule under the last thing its selector names, a tag or a class, and tries it only on
+     elements of that kind. A list there (:where(h1, h2)) cannot be filed, and is tried on every element of every
+     page: so each thing listed is written as a selector of its own, in a :where() of its own to weigh nothing.) */
+  *, ::before, ::after { box-sizing: border-box; scrollbar-width: thin; }          /* (what scrolls within a page, the panel, a menu, a wide list, has one quiet scrollbar; the page keeps the browser's own) */
+  html { scrollbar-width: auto; block-size: 100%; text-size-adjust: 100%; -webkit-text-size-adjust: 100%; scroll-padding-block-start: calc(var(--bar) + var(--s-5));
+    scrollbar-gutter: stable; }           /* (room for the scrollbar whether or not a page has one: the bar does not move from page to page) */
+  body { margin: 0; min-block-size: 100%; font: var(--weight) var(--text)/var(--leading) var(--font); color: var(--ink); background: var(--ground);
+    -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; scrollbar-color: var(--line-strong) transparent; }
+  [hidden] { display: none !important; }
+  :where(h1), :where(h2), :where(h3), :where(p), :where(ul), :where(ol), :where(dl), :where(dd), :where(pre), :where(fieldset) { margin: 0; padding: 0; }
+  :where(fieldset) { border: 0; min-inline-size: 0; }
+  :where(ul), :where(ol) { list-style: none; }
+  :where(img), :where(svg) { max-inline-size: 100%; }
+  :where(svg) { flex: none; }
+
+  /* ----- writing ----- */
+  :where(h1) { font-size: var(--text-lg); font-weight: var(--weight-bold); line-height: var(--leading-tight); text-wrap: balance; }
+  :where(h2) { font-size: var(--text-md); font-weight: var(--weight-bold); line-height: var(--leading-tight); }
+  /* The label over a group of things: small capitals behind a tick of the highlight color. Wherever something
+     is labeled in small capitals (a line of a panel, a fact, a tile, a column on a phone) it is this style. */
+  :where(h3), :where(.line > span:first-child), :where(.fact > span:first-child), :where(.tiles > div > span), :where(.progress > div:first-child > span) { font-size: var(--text-xs); font-weight: var(--weight-mid);
+    line-height: var(--leading-tight); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--ink-2); }
+  :where(h3) { display: flex; align-items: center; gap: var(--s-2); font-weight: var(--weight-bold); }
+  :where(h3)::before { content: ''; flex: none; inline-size: var(--accent-rule); block-size: var(--icon-sm); border-radius: var(--r-full); background: var(--tint, var(--highlight)); }
+  :where(small), :where(.hint) { font-size: var(--text-sm); color: var(--ink-2); }
+  :where(em) { font-style: normal; color: var(--ink-2); }             /* said more quietly, not slanted */
+  :where(b), :where(strong) { font-weight: var(--weight-bold); }
+  :where(code), :where(kbd), :where(pre), :where(.mono) { font-family: var(--font-mono); font-size: var(--code); }
+  :where(code) { padding: 0 var(--s-1); border-radius: var(--r-1); background: var(--sunken); overflow-wrap: anywhere; }
+  :where(kbd) { padding: 0 var(--s-1); border: var(--hair) solid var(--line-strong); border-block-end-width: var(--rule); border-radius: var(--r-1); background: var(--surface); white-space: nowrap; }
+  :where(pre) { padding: var(--s-3); border: var(--hair) solid var(--line); border-radius: var(--r-2); background: var(--sunken); overflow-x: auto; }
+  :where(hr) { margin: 0; border: 0; border-block-start: var(--hair) solid var(--line); }
+  :where(a) { color: var(--main-ink); text-decoration-line: underline; text-decoration-color: color-mix(in oklab, currentColor 35%, transparent); text-underline-offset: var(--underline);
+    transition: color var(--t-1) var(--ease), text-decoration-color var(--t-1) var(--ease); }
+  :where(a:hover) { text-decoration-color: currentColor; }
+  :where(.quiet) { color: var(--ink-2); }
+  :where(.num) { font-variant-numeric: tabular-nums; }
+  @media (min-width: 48rem) { .phone-only { display: none !important; } }
+  @media (max-width: 47.99rem) { .wide-only { display: none !important; } }
+  a.skip { position: absolute; z-index: var(--z-over); inset: var(--s-2) auto auto var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-2); background: var(--surface); box-shadow: var(--shadow-2); translate: 0 -200%; }       /* the first thing the keyboard reaches: past the bar and the panel, to the stage */
+  a.skip:focus { translate: 0 0; }
+  .sr { position: absolute; inline-size: var(--hair); block-size: var(--hair); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }       /* for a screen reader alone */
+
+  /* Where the keyboard is: one ring, everywhere. */
+  :focus-visible, label:is(.filepick, .pic, .remove, .drop, .editswitch, .addrow):has(input:focus-visible), .viewswitch > label:has(> input:focus-visible) { outline: var(--rule) solid var(--main); outline-offset: var(--rule); }       /* (a label whose box is out of sight shows the ring itself) */
+
+  /* ----- things to press -----
+     <button>, <a class="btn"> and the summary of a menu are one thing. Its kinds: primary (the one thing a view
+     is for), danger (what cannot be taken back), quiet (no edge until hovered), small, icon (a picture alone:
+     it needs an aria-label). Pressed in (aria-pressed) it is in the main color's tint. */
+  :where(button), :where(input), :where(select), :where(textarea) { margin: 0; font: inherit; letter-spacing: inherit; }
+  :where(button), :where(a.btn), :where(details.menu > summary) { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-block-size: var(--control); padding: 0 var(--s-3);
+    border: var(--hair) solid var(--line-strong); border-radius: var(--r-2); background: var(--surface); color: var(--ink);
+    font-size: var(--text); font-weight: var(--weight-mid); line-height: var(--leading-tight); text-decoration: none; white-space: nowrap; cursor: pointer; -webkit-user-select: none; user-select: none;
+    transition: background-color var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease), scale var(--t-1) var(--ease-spring); }
+  :where(button:enabled):hover, :where(a.btn):hover, :where(details.menu > summary):hover { border-color: var(--main-line); background: var(--main-wash); }
+  :where(button:enabled):active, :where(a.btn):active, :where(details.menu > summary):active { scale: var(--press); }
+  :where(button:disabled) { opacity: var(--dim); cursor: default; }          /* (it answers nothing, and says why to a pointer that rests on it: its title) */
+  :where(button, a.btn, details.menu > summary).primary { border-color: var(--main); background: var(--main); color: var(--on-main); }
+  :where(button, a.btn, details.menu > summary).primary:not(:disabled):hover { border-color: var(--main-deep); background: var(--main-deep); }
+  :where(button, a.btn).danger { border-color: var(--danger-line); color: var(--danger); }
+  :where(button, a.btn).danger:not(:disabled):hover, :where(button).danger.sure { border-color: var(--danger); background: var(--danger); color: var(--on-danger); }
+  :where(button, a.btn, details.menu > summary).quiet { border-color: transparent; background: none; }
+  :where(button, a.btn, details.menu > summary).quiet:not(:disabled):hover { background: var(--main-soft); }
+  :where(button, a.btn, details.menu > summary).small { min-block-size: var(--control-sm); padding-inline: var(--s-2); font-size: var(--text-sm); }
+  :where(button, a.btn, details.menu > summary).icon { inline-size: var(--control); padding: 0; }
+  :where(button, a.btn, details.menu > summary).icon.small { inline-size: var(--control-sm); }
+  :where(button, a.btn).wide { inline-size: 100%; }
+  :where(button[aria-pressed=true]), :where(details.menu[open] > summary:not(.primary)) { border-color: var(--main); background: var(--main-soft); color: var(--main-ink); }
+  :where(button.link) { display: inline; min-block-size: 0; padding: 0; border: 0; border-radius: var(--r-1); background: none; color: var(--main-ink); font-size: inherit; font-weight: inherit;
+    text-decoration: underline; text-underline-offset: var(--underline); white-space: normal; }       /* a button that reads as a link, within a sentence */
+  :where(button.link):active { scale: none; }
+  :where(summary) { cursor: pointer; list-style: none; }
+  :where(summary)::-webkit-details-marker { display: none; }
+
+  /* ----- things to type in and pick from -----
+     A box fills the place it is given: its container sets how wide that is. */
+  :where(input:not([type=checkbox], [type=color], [type=file], [type=hidden])), :where(select), :where(textarea) { inline-size: 100%; min-inline-size: 0; block-size: var(--control);
+    padding: 0 var(--s-2); border: var(--hair) solid var(--edge); border-radius: var(--r-2); background: var(--surface); color: var(--ink); font-size: var(--text); font-weight: var(--weight); line-height: var(--leading-tight);
+    transition: border-color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease), background-color var(--t-1) var(--ease); }
+  :where(input):hover, :where(select):hover, :where(textarea):hover { border-color: var(--ink-2); }
+  :where(input:not([type=checkbox], [type=color], [type=file]), select, textarea):focus-visible { border-color: var(--main); }       /* (the ring is the one above, as round anything else the keyboard is on) */
+  :where(input, textarea)::placeholder { color: var(--ink-3); opacity: 1; }
+  :where(input):disabled, :where(select):disabled { border-color: var(--line); background: var(--sunken); color: var(--ink-2); }
+  :where(input):user-invalid, :where(select):user-invalid, :where(textarea):user-invalid { border-color: var(--danger); }
+  :where(textarea) { block-size: auto; min-block-size: calc(var(--control) * 2); padding-block: var(--s-2); line-height: var(--leading); resize: vertical; field-sizing: content; }
+  :where(select) { padding-inline-end: var(--s-1); cursor: pointer; }
+  :where(input[type=checkbox]) { flex: none; inline-size: var(--tick); block-size: var(--tick); margin: 0; accent-color: var(--main); cursor: pointer; }
+  /* A color is its swatch: the color fills the box, and the box is what is pressed to change it. */
+  :where(input[type=color]) { flex: none; inline-size: var(--control); block-size: var(--control); padding: 0; overflow: hidden; border: var(--hair) solid color-mix(in oklab, var(--ink) 25%, transparent); border-radius: var(--r-2); background: none; cursor: pointer; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type=color]::-webkit-color-swatch { border: 0; border-radius: 0; }
+  input[type=color]::-moz-color-swatch { border: 0; border-radius: 0; }
+  :where(input[type=search])::-webkit-search-cancel-button { cursor: pointer; }
+  :where(input[type=file]) { inline-size: 100%; min-inline-size: 0; font-size: var(--text-sm); color: var(--ink-2); }          /* (it keeps to the room it is given: a long file name is cut short, not left hanging out) */
+  input[type=file]::file-selector-button { margin-inline-end: var(--s-2); min-block-size: var(--control-sm); padding: 0 var(--s-2); border: var(--hair) solid var(--line-strong); border-radius: var(--r-2);
+    background: var(--surface); color: var(--ink); font: inherit; font-weight: var(--weight-mid); cursor: pointer; }
+  input[type=file]::file-selector-button:hover { border-color: var(--main-line); background: var(--main-wash); }
+  /* A box that opens a picker rather than being typed in (data-pick): it shows that it opens. */
+  :where(input[data-pick]) { cursor: pointer; text-overflow: ellipsis; }
+  /* On a phone what is typed is 16px, or the page zooms in on it. */
+  @media (pointer: coarse) { :where(input), :where(select), :where(textarea) { font-size: var(--text-md); } :where(fieldset:disabled) :where(input), :where(fieldset:disabled) :where(select) { font-size: inherit; } }       /* (a box under a finger is set large enough that a phone does not zoom in on it; one that is only read is the size of the text round it) */
+
+  :where(input.inline), :where(select.inline) { display: inline-block; inline-size: var(--field-xs); vertical-align: baseline; }       /* a box within a sentence */
+  /* A page of settings while Edit is off is for reading: its boxes say what is set, plainly, and nothing in it can be pressed. */
+  fieldset:disabled :where(input:not([type=checkbox], [type=color], [type=file])), fieldset:disabled :where(select) { padding-inline: 0; border-color: transparent; background: none; color: var(--ink); opacity: 1; appearance: none; }
+  fieldset:disabled ::placeholder { color: var(--ink-3); }          /* (the template writes "Not set" there while Edit is off, in place of the example of what to type) */
+  input[list]::-webkit-calendar-picker-indicator { display: none !important; }          /* (a box that offers names as it is typed in keeps all its room for the name) */
+  fieldset:disabled input[type=number] { appearance: textfield; }          /* (a number that is only read has no arrows to step it by, in any browser, */
+  fieldset:disabled input[type=number]::-webkit-inner-spin-button { display: none; }          /* nor keeps their room) */
+  /* (A number in a sentence is a box only while editing: read, the page writes its figures, in bold.) */
+  .keep { white-space: nowrap; }          /* words that stay on one line together (a number and what it counts) */
+  /* A label stands over its box. label.check: a box to tick, with what ticking it means beside it. */
+  :where(label) { display: grid; gap: var(--s-1); font-size: var(--text-sm); font-weight: var(--weight-mid); color: var(--ink-2); }
+  :where(label > small) { font-weight: var(--weight); }
+  :where(label.check) { display: flex; align-items: flex-start; gap: var(--s-2); font-size: var(--text); font-weight: var(--weight); color: var(--ink); cursor: pointer; }
+  :where(label.check > input) { margin-block-start: var(--tick-drop); }          /* (at the first line of what it says, however many lines that is) */
+  :where(label.check > em) { margin-inline-start: auto; }
+
+  /* ----- tables ----- */
+  :where(table) { inline-size: 100%; border-collapse: separate; border-spacing: 0; }
+  :where(th), :where(td) { padding: var(--s-2) var(--s-3); text-align: start; vertical-align: middle; }
+  :where(th) { font-size: var(--text-sm); font-weight: var(--weight-mid); color: var(--ink-2); white-space: nowrap; }
+  :where(td.n), :where(th.n) { text-align: end; font-variant-numeric: tabular-nums; }
+
+  /* ----- what opens over the page ----- */
+  :where(dialog) { padding: 0; border: 0; border-radius: var(--r-4); background: var(--raised); color: var(--ink); box-shadow: var(--shadow-3); max-inline-size: min(var(--measure), calc(100vw - 2 * var(--s-4))); }
+  :where(dialog)::backdrop { background: var(--scrim); }
+  dialog[open] { animation: rise var(--t-3) var(--ease-enter); }
+  dialog[open]::backdrop { animation: fade var(--t-3) linear; }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes rise { from { opacity: 0; translate: 0 var(--travel); } }        /* arriving from below: a dialog, a sheet */
+  @keyframes arrive { from { opacity: 0; translate: 0 calc(var(--travel) * -1); } }       /* arriving from above: a menu, a notice, a level of the panel */
+}
+
+@layer parts {
+  /* ----- flow: what a box holds, top to bottom, one measure apart -----
+     A box of content spaces what it holds: the things inside carry no margins of their own. */
+  :where(.panel, .panel > form, .card, .flow, .helpbody, .pop.form, .stage, .center, .listing) > :where(:not([hidden], [type=hidden], script, datalist, template) ~ *) { margin-block-start: var(--gap, var(--s-3)); }       /* (what is not shown takes no room, and makes none) */
+  .row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-2) var(--s-3); }       /* things side by side, sharing the width */
+  .row > * { flex: 1 1 var(--field-sm); min-inline-size: 0; }       /* (where they would be squeezed, they fold onto the next line) */
+  .row.three > * { flex-basis: var(--field-xs); }
+  .row > :where(.narrow), .row > :where(button), .row > :where(.minidev) { flex: none; }
+  .row > label.narrow:has(input:not([type=color], [type=checkbox])) { flex: 0 0 var(--field-xs); }
+  .row > .minidev.big { margin-block-end: var(--s-1); }          /* (a badge beside a box stands at the box's middle, not on its foot) */
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }            /* buttons in a line */
+  .grow { flex: 1; min-inline-size: 0; }
+
+  /* ----- icons: drawn in the color of the writing, sized by it ----- */
+  .ico { display: inline-flex; flex: none; }
+  .ico svg { inline-size: var(--icon); block-size: var(--icon); }
+
+  /* ----- marks: the small sign of what a thing is -----
+     .tile-icon  a square holding an icon: the mark of what is open (in the main color, or in --tint, a room's own color)
+     .minidev    a device's badge: its type's icon on its type's color (given as --tint)
+     .avatar     a person: their photo, or their initials
+     .sw         a swatch of a color
+     .thumb      a small picture of a model
+     .filemark   a file: its ending (EXE, PDF, BIN) where a device has its badge; one with no ending, the file icon
+     .tagdot     a tag a file carries: a dot of its color (given as --tint), before its name
+     .mark       this copy's logo ({% logo %}): its own picture, or the mark that comes with the program */
+  .tile-icon { display: grid; place-items: center; flex: none; inline-size: var(--tile); block-size: var(--tile); border-radius: var(--r-2); background: var(--tint, var(--main));
+    color: var(--on-main); font-size: var(--text-md); }
+  .tile-icon.tinted { border: var(--hair) solid color-mix(in oklab, var(--ink) 18%, transparent); color: var(--ink); }      /* on a room's own, pale color */
+  /* On a color someone chose, the icon is whichever of light and dark can be read on it, worked out from the color
+     itself by a browser that can (one that cannot keeps a badge's light icon and a pale tile's dark one). */
+  @supports (color: oklch(from red calc(0.5 - l) 0 0)) { .minidev[style*="--tint"], .tile-icon.tinted { color: oklch(from var(--tint, var(--of-nothing)) calc((0.66 - l) * 1000) 0 0); } }
+  .minidev { display: inline-grid; place-items: center; flex: none; inline-size: var(--badge); block-size: var(--badge); border-radius: var(--r-full); background: var(--tint, var(--of-device));
+    color: var(--on-main); font-size: var(--text-xs); }
+  .minidev svg { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
+  .minidev.big { inline-size: var(--control-sm); block-size: var(--control-sm); font-size: var(--text); }
+  .minidev.wide { margin-inline: calc((var(--thumb) - var(--control-sm)) / 2); }          /* (in a column where other rows have a picture, it stands in a picture's room: the names beside them start level) */
+  .minidev.holder { border-radius: var(--r-1); }          /* (a rack, a stack, a cart or a shelf: square, as its marker on the map is) */
+  .minidev.jackmini { border-radius: var(--r-1); background: var(--of-jack); }
+  .minidev.jackmini.on { background: var(--main); }
+  .minidev.jackmini.off { background: var(--of-off) var(--struck); }
+  .minidev.jackmini.unknown { border: var(--hair) solid var(--highlight); background: var(--surface); color: var(--highlight-ink); }
+  .avatar { display: inline-grid; place-items: center; flex: none; inline-size: var(--size, var(--control)); block-size: var(--size, var(--control)); overflow: hidden; border-radius: var(--r-full);
+    border: var(--hair) solid var(--main-line); background: var(--main-soft); color: var(--main-ink); font-size: calc(var(--size, var(--control)) * 0.38); font-weight: var(--weight-bold); line-height: 1; }
+  .avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+  .sw { display: inline-block; flex: none; inline-size: var(--icon-sm); block-size: var(--icon-sm); border: var(--hair) solid color-mix(in oklab, var(--ink) 25%, transparent); border-radius: var(--r-1); background: var(--tint, var(--of-nothing)); }
+  .sw.big { inline-size: var(--control-sm); block-size: var(--control-sm); border-radius: var(--r-2); }
+  .thumb { flex: none; inline-size: var(--thumb); block-size: var(--thumb); object-fit: contain; border-radius: var(--r-1); }
+  .filemark { display: inline-grid; place-items: center; flex: none; min-inline-size: var(--control-sm); block-size: var(--control-sm); padding-inline: var(--s-1); border: var(--hair) solid var(--main-line);
+    border-radius: var(--r-1); background: var(--main-wash); color: var(--main-ink); font: var(--weight-bold) var(--text-xs) var(--font-mono); }
+  .filemark svg { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
+  .tagdot { display: inline-block; flex: none; inline-size: var(--icon-sm); block-size: var(--icon-sm); border-radius: var(--r-full); background: var(--tint, var(--tag-gray));
+    box-shadow: inset 0 0 0 var(--hair) var(--tag-edge); }
+  .mark { display: inline-flex; flex: none; inline-size: var(--control); block-size: var(--control); color: var(--main); }
+  .mark svg, .mark img { inline-size: 100%; block-size: 100%; object-fit: contain; }
+
+  /* ----- .what: a thing in a row or on a card: its mark and, beside it, its name over a line about it -----
+     <div class="what"> mark <div><a|b>name</a><small>what it is</small></div></div>          (the whole of it may be one link: <a class="what">)
+     .fields: boxes to type in, one under another (.two: side by side). .chips: mentions and tags in a line that folds. */
+  .what { display: flex; align-items: center; gap: var(--s-2); min-inline-size: 0; color: inherit; text-decoration: none; }
+  .what > div { flex: 1; min-inline-size: 0; overflow-wrap: break-word; }
+  .what small { display: block; }
+  .what > .mark { inline-size: var(--touch); block-size: var(--touch); }
+  a.what:hover b { color: var(--main-ink); text-decoration: underline; }
+  .fields { display: grid; gap: var(--s-1); flex: 1; min-inline-size: 0; }
+  .fields.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Who a link lets in, while it is changed (_access.html; a collection's default in Settings): its box, then what goes
+     with the choice, each shown only while it applies: a password of its own with Password, and the network with a
+     choice that lets anyone with the link in (an option marked data-open). */
+  .reachbox:not(:has(> select > option[value="password"]:checked)) > .secret { display: none; }
+  .reachbox.inrow > select:not([data-changed]) ~ .secret { display: none; }          /* (in a row of a list, the password's box only once Password is chosen there: ui.js marks a box changed) */
+  .lines.wide .reachbox { justify-self: start; inline-size: min(100%, var(--field)); }          /* (in a page of settings, the room of a box in a row, as its others have) */
+  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); min-inline-size: 0; }
+  .chips > * { min-inline-size: 0; }
+  .chips:empty { display: none; }          /* (none to show: no line of their own over the box that adds one, in a row or a card) */
+  .chips > input:not(.addchip) { flex: 1 1 var(--field-sm); }
+  a.quietlink { color: inherit; text-decoration: none; overflow-wrap: break-word; }
+  a.quietlink:hover { color: var(--main-ink); text-decoration: underline; }
+
+  /* a.goto: a link that leads to the thing itself (on the map, on its own page), with an arrow */
+  a.goto { display: inline-flex; align-items: center; gap: var(--s-1); max-inline-size: 100%; min-block-size: var(--control-sm); padding: 0 var(--s-1) 0 var(--s-3); border-radius: var(--r-full); background: var(--main-soft); color: var(--main-ink);
+    font-size: var(--text-sm); font-weight: var(--weight-mid); text-decoration: none; transition: background-color var(--t-1) var(--ease), color var(--t-1) var(--ease); }
+  a.goto .ico { display: grid; place-items: center; inline-size: var(--badge); block-size: var(--badge); border-radius: var(--r-full); background: var(--surface); color: var(--main-ink); font-size: var(--text-xs); transition: translate var(--t-2) var(--ease); }
+  a.goto:hover { background: var(--main); color: var(--on-main); }
+  a.goto:hover .ico { translate: var(--s-0) 0; }
+
+  /* ----- .tag: a word or a number said of the thing beside it -----
+     Its kinds: good, warn (look here; not yet), bad, info, off. h3 em is the count of what a label heads. */
+  .tag, h3 em { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-0) var(--s-2); border: var(--hair) solid var(--line); border-radius: var(--r-full); background: var(--sunken);
+    color: var(--ink-2); font-size: var(--text-xs); font-weight: var(--weight-mid); line-height: var(--leading-tight); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+  .tag.good { border-color: var(--good-line); background: var(--good-soft); color: var(--good); }
+  .tag.warn { border-color: var(--highlight-line); background: var(--highlight-soft); color: var(--highlight-ink); }
+  .tag.bad { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
+  .tag.info { border-color: var(--info-line); background: var(--info-soft); color: var(--info); }
+  .tag.off { border-color: var(--of-off); background: var(--of-off); color: var(--on-main); }
+  .tag:has(> .tagdot) { white-space: normal; overflow-wrap: break-word; }          /* (a file's tag, a name of up to 40 letters: it folds within the room it is given, in a list, a card or a line of the panel, rather than running out of it; at its spaces, and in a word only where the word alone is wider than that room: a list's column is never squeezed to a letter's width by it) */
+  .tag a { margin-inline-end: calc(var(--s-1) * -1); padding: 0 var(--s-1); border-radius: var(--r-full); color: inherit; text-decoration: none; }       /* the × that lets go of it */
+  .tag a:hover { background: color-mix(in oklab, currentColor 15%, transparent); }
+  button.tag { min-block-size: 0; cursor: pointer; box-shadow: var(--shadow-1); }          /* (a tag that is pressed to change what it says stands a little off the page) */
+  /* .tag.reach: who a link lets in (_reach.html: links.mark), its icon the height of its words before them; one that lets
+     anyone with the link in (a globe, Public) in the main color. The one mark, worn by a file, by a collection or a place at
+     its heading, and by a default in Settings. */
+  .tag.reach .ico svg { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
+  .tag.reach[data-open] { border-color: var(--main-line); background: var(--main-wash); color: var(--main-ink); }
+  .tag.reach[data-away] { border-style: dashed; color: var(--ink-3); }          /* (kept in the network, listed to a login outside it: not available there) */
+  /* .due: how many wait there for an admin (accounts waiting for approval), after what leads there: Settings in the bar
+     (frame.css stands it at the corner) and in the account menu, and Users among the sections of Settings. */
+  .due { display: inline-grid; place-items: center; flex: none; min-inline-size: var(--icon-lg); block-size: var(--icon-lg); padding-inline: var(--s-1); border: var(--hair) solid var(--highlight-line);
+    border-radius: var(--r-full); background: var(--highlight-soft); color: var(--highlight-ink); font-size: var(--text-xs); font-weight: var(--weight-bold); line-height: 1; font-variant-numeric: tabular-nums; }
+
+  /* A file's SHA-256, to check a download by: its start, pressed to copy the whole (ui.js, data-copy). */
+  button.hash { min-block-size: 0; margin-inline: calc(var(--s-1) * -1); padding: 0 var(--s-1); border: 0; border-radius: var(--r-1); background: none; color: var(--ink-3); font: var(--text-xs) var(--font-mono); cursor: copy; }          /* (its words in line with what is round it: its padding, for the hover, stands outside them) */
+  button.hash:hover { background: var(--main-wash); color: var(--main-ink); }
+  button.hash.done { color: var(--good); }
+  /* A button that copies a link (_copylink.html, ui.js): copied, for a moment, its tick and "Link copied" where its icon and
+     its words stood, in the room of the longer of the two, so that nothing beside it moves. */
+  .swap { display: inline-grid; }
+  .swap > span { display: inline-flex; grid-area: 1 / 1; align-items: center; justify-content: center; gap: var(--s-2); }
+  .swap > span + span, button.done .swap > span:first-child { visibility: hidden; }
+  button.done .swap > span + span { visibility: visible; }
+  button.copies.done { border-color: var(--good-line); color: var(--good); }
+  .copybox { position: fixed; inset-block-start: 0; inset-inline-start: 0; opacity: 0; pointer-events: none; }          /* (what a link is copied from where the browser keeps the clipboard from the page: out of sight, ui.js) */
+  @media (pointer: coarse) { button.hash { min-block-size: var(--touch); } }        /* (a finger's worth to press, on a phone) */
+
+  /* ----- .ref: a mention of a thing, that leads to it -----
+     A room, a building, a device, a person or a model, wherever one is named: its mark and its name, in one
+     piece. ({% ref thing %} makes them, on the pages.) In a list, or a line of the panel, it is drawn without its edge. */
+  .ref { display: inline-flex; align-items: center; gap: var(--s-1); min-inline-size: 0; max-inline-size: var(--chip); padding: var(--s-0) var(--s-2) var(--s-0) var(--s-0); border: var(--hair) solid var(--line); border-radius: var(--r-full);
+    background: var(--surface); color: var(--ink); font-size: var(--text-sm); line-height: var(--leading-tight); text-decoration: none; vertical-align: middle; transition: border-color var(--t-1) var(--ease), background-color var(--t-1) var(--ease); }
+  .ref > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ref > :where(span):first-child, .ref > :where(img):first-child { inline-size: var(--badge); block-size: var(--badge); }
+  .ref .avatar { --size: var(--badge); border: 0; }
+  .ref .sw { border-radius: var(--r-full); }
+  .ref > .ico { display: grid; place-items: center; color: var(--of-building); }          /* (its own mark: an icon in another, a local account's in its circle, is that one's color) */
+  .ref .thumb { border-radius: var(--r-full); background: var(--surface); }
+  a.ref:hover { border-color: var(--main-line); background: var(--main-wash); }
+
+  /* ----- .head: the name of what is open, with its mark -----
+     <div class="head" [style="--tint:…"]> mark <div class="grow"><h1|h2>name</h1><p class="sub">what it is</p></div> [picture] </div>
+     It takes the color of the thing (--tint: a room's, a device's) or, without one, the main color. */
+  .head { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); overflow: hidden; border: var(--hair) solid color-mix(in oklab, var(--tint, var(--main)) 35%, var(--surface));
+    border-radius: var(--r-3); background: color-mix(in oklab, var(--tint, var(--main)) 12%, var(--surface)); }
+  .head :where(h1), .head :where(h2) { font-size: var(--text-lg); white-space: nowrap; overflow: hidden; }       /* on one line, set smaller if it must be (fitName)... */
+  .head :where(h1, h2).wraps { white-space: normal; overflow: visible; overflow-wrap: anywhere; text-wrap: balance; }       /* ...and a very long one on two */
+  .head .sub { margin-block-start: var(--s-0); font-size: var(--text-sm); color: var(--ink-2); }
+  .head .avatar { --size: var(--touch); background: var(--surface); }
+  .head > .thumb { inline-size: var(--tile); block-size: var(--tile); background: var(--surface); }          /* (a model's picture, where another heading has its tile) */
+  .head.tall .avatar { --size: calc(var(--portrait) * 0.75); }          /* (a person, at the head of their own page) */
+  .head .headshot { flex: none; inline-size: var(--portrait); block-size: calc(var(--portrait) * 0.75); padding: var(--s-1); object-fit: contain; border: var(--hair) solid var(--line-2); border-radius: var(--r-2); background: var(--surface); }
+  @container (max-width: 19rem) { .head .headshot { inline-size: var(--tile); block-size: var(--tile); padding: 0; } }          /* (a panel made narrower than it starts: the picture gives the name, and the boxes it is typed into, their room) */
+  .head.neutral { border-color: var(--line); background: var(--sunken); }
+  /* the heading as what unfolds the other choices at its level (details.folds, under .levels) */
+  summary.head { inline-size: 100%; justify-content: flex-start; text-align: start; white-space: normal; font-weight: var(--weight); }
+  summary.head:hover, details[open] > summary.head { border-color: var(--main); background: color-mix(in oklab, var(--tint, var(--main)) 16%, var(--surface)); }
+  summary.head > .chev { color: var(--main-ink); }
+  .head input.title { font-size: var(--text-md); font-weight: var(--weight-bold); }      /* the name itself, while editing */
+  .head .sub > input.inline { inline-size: 100%; block-size: var(--control-sm); font-size: var(--text-sm); }          /* (and what is said under it, a person's role: a box in the size of its words) */
+  @media (pointer: coarse) { .head .sub > input.inline { font-size: var(--text-md); } }
+  /* a picture of the thing, under its heading; while editing, the way to add, replace or remove it */
+  label.filepick { position: relative; display: inline-flex; justify-self: start; align-items: center; gap: var(--s-2); min-block-size: var(--control-sm); padding: 0 var(--s-3); border: var(--hair) dashed var(--line-strong); border-radius: var(--r-2);
+    background: var(--surface); color: var(--ink); font-size: var(--text-sm); cursor: pointer; transition: border-color var(--t-1) var(--ease), background-color var(--t-1) var(--ease); }
+  label.filepick:hover { border-color: var(--main-line); background: var(--main-wash); }
+  label.filepick input { position: absolute; inline-size: var(--hair); block-size: var(--hair); opacity: 0; }
+  label.filepick[data-chosen] { border-style: solid; border-color: var(--highlight); background: var(--highlight-wash); }       /* a file has been chosen: it says which (ui.js) */
+  label.filepick[data-chosen]::after { content: attr(data-chosen); max-inline-size: var(--chip); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-mid); }
+  fieldset:disabled input[type=file], fieldset:disabled label.filepick { display: none; }          /* (where nothing can be changed, no file can be chosen) */
+  /* label.filepick.dropzone: a file box that a file can be dropped on as well (ui.js chooses one let go of there, as
+     though picked): as wide as what holds it, and tall enough to aim at. A file held over it marks it (data-over); while
+     what was chosen goes up (aria-busy), it fills as it goes (--part, which the page's script sets) and takes no other. */
+  label.filepick.dropzone { display: flex; flex-wrap: wrap; justify-content: center; justify-self: stretch; min-block-size: calc(var(--control) * 2); padding: var(--s-2) var(--s-3); text-align: center; font-size: var(--text); }
+  label.filepick.dropzone[data-over] { border-style: solid; border-color: var(--main); background: var(--main-soft); }
+  label.filepick.dropzone[data-chosen]::after { flex-basis: 100%; max-inline-size: 100%; }
+  label.filepick.dropzone[aria-busy=true] { border-style: solid; border-color: var(--main-line); background: linear-gradient(to right, var(--main-soft) var(--part, 0%), var(--surface) 0); cursor: progress; }
+
+  /* ----- changed where it is shown: a picture, a badge -----
+     While editing, the mark of a thing is what is pressed to change it; nothing appears somewhere else to do it.
+     (A color is the same: its box is its swatch, in the base.)
+     <span class="picked [wide]"><label class="pic" title="Replace the photo"> the picture, as it is shown when nothing is edited
+         <span class="sign">icon</span><input type="file"></label> [<label class="drop"><input type="checkbox">×</label>]</span>
+       label.pic     the picture is the button that chooses another; the sign at its corner says so, and takes the
+                     highlight color once another is chosen (ui.js shows the one chosen in its place, before any Save)
+       .drop         the × at its other corner takes the picture off: with the next Save (a label and its tick), or at
+                     once (a button: the map's photos, which are saved as they are chosen)
+     <button class="badge" popovertarget="ID"> a type's badge </button><div class="pop form" id="ID" popover>…</div>
+       button.badge  a badge as the button that opens what changes it: its color, and the icons to pick from (.icons) */
+  .picked { position: relative; display: inline-grid; flex: none; }
+  .picked.wide { display: grid; }
+  .picked.wide > .pic > .sign { inset-block-end: var(--s-2); inset-inline-end: var(--s-2); }          /* (a picture as wide as what holds it: its signs stand inside its corners, not out over the edge of the panel) */
+  .picked.wide > .drop { inset-block-start: var(--s-2); inset-inline-end: var(--s-2); }
+  .picked .mark { inline-size: var(--touch); block-size: var(--touch); }          /* (a logo that can be replaced is shown large enough to press) */
+  .what > .picked { margin: var(--s-2) var(--s-2) var(--s-2) 0; }          /* (beside words: room for the signs at its corners) */
+  label.pic { position: relative; display: grid; border-radius: var(--r-2); cursor: pointer; }
+  label.pic > input { position: absolute; inline-size: var(--hair); block-size: var(--hair); opacity: 0; }
+  label.pic > .sign { position: absolute; inset-block-end: calc(var(--s-2) * -1); inset-inline-end: calc(var(--s-2) * -1); display: grid; place-items: center; inline-size: var(--badge); block-size: var(--badge);
+    border: var(--hair) solid var(--line-strong); border-radius: var(--r-full); background: var(--surface); color: var(--ink-2); font-size: var(--text-xs); box-shadow: var(--shadow-1);
+    transition: background-color var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease); }
+  label.pic > .sign svg { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
+  label.pic:hover > .sign { border-color: var(--main); background: var(--main); color: var(--on-main); }
+  label.pic[data-chosen] > .sign { border-color: var(--highlight); background: var(--highlight); color: var(--on-highlight); }
+  .picked > .drop { position: absolute; inset-block-start: calc(var(--s-2) * -1); inset-inline-end: calc(var(--s-2) * -1); inline-size: var(--badge); min-inline-size: 0; block-size: var(--badge); min-block-size: 0; padding: 0;
+    border: var(--hair) solid var(--line-strong); border-radius: var(--r-full); background: var(--surface); color: var(--ink-2); font-size: var(--text); font-weight: var(--weight); line-height: 1; box-shadow: var(--shadow-1); }
+  @media (hover: hover) { .picked > .drop:hover { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); } }       /* (where a pointer hovers: under a finger the look would stay after the tap, and a mark taken off again would still look half made) */
+  .picked > .drop:has(input:checked) { border-color: var(--danger); background: var(--danger); color: var(--on-danger); }          /* (ticked: said after the rule above, so it shows while the pointer is still on it) */
+  .picked > .drop::after { content: ''; position: absolute; inset: calc(var(--s-2) * -1); }          /* (a finger has more of it to hit than is drawn) */
+  .picked:has(> .drop input:checked) > .pic { opacity: var(--dim); }
+  button.badge { inline-size: var(--control); padding: 0; border-color: transparent; background: none; }
+  button.badge:hover { border-color: var(--main-line); background: var(--main-wash); }
+  table.list.editing button.badge { border-color: var(--line); border-block-end-color: var(--edge); }          /* (a box among its row's boxes) */
+  table.list.editing button.badge:hover { border-color: var(--edge); }
+  .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--control), 1fr)); gap: var(--s-1); }
+  .icons > button { min-inline-size: 0; padding: 0; border-color: transparent; background: none; color: var(--ink-2); }
+  .icons > button:hover { border-color: var(--main-line); background: var(--main-wash); color: var(--ink); }
+  .icons > [aria-checked=true], .icons > [aria-checked=true]:hover { border-color: var(--main); background: var(--main-soft); color: var(--main-ink); }
+
+  /* ----- .trail: where this is -----
+     The layers above what is open, from the top down, each a line that leads back up to it. With the heading
+     under them they make one stack: going down a level the heading shrinks into its line, going back up it
+     grows out of it (the map's panel moves them so: fill, in map.js, which knows each by its data-layer). The same
+     stack says where you are on every page.
+     <nav class="trail" aria-label="Location"><a class="layer" href="…"> mark <span class="grow"><b>name</b> <small>what</small></span> <span class="up">chevron</span></a>…</nav> */
+  .trail { display: grid; }
+  .layer { display: flex; align-items: center; gap: var(--s-2); min-block-size: var(--control); padding: var(--s-1) var(--s-3); overflow: hidden; border: var(--hair) solid color-mix(in oklab, var(--tint, var(--main)) 35%, var(--surface));
+    border-block-end: 0; background: color-mix(in oklab, var(--tint, var(--main)) 12%, var(--surface)); color: var(--ink); line-height: var(--leading-tight); text-decoration: none; transition: background-color var(--t-1) var(--ease); }
+  .layer:first-child { border-start-start-radius: var(--r-3); border-start-end-radius: var(--r-3); }
+  .layer .tile-icon { inline-size: var(--badge); block-size: var(--badge); border-radius: var(--r-1); font-size: var(--text-xs); }
+  .layer .tagdot { margin-inline: calc((var(--badge) - var(--icon-sm)) / 2); }          /* (a tag's dot stands in a badge's room: the names beside them start level) */
+  .layer b { font-size: var(--text-sm); overflow-wrap: anywhere; }
+  .layer small { font-size: var(--text-xs); white-space: nowrap; }          /* (apart from the name by the space between them: wrapped to a line of its own, it starts where the name does) */
+  .layer .up { display: inline-flex; color: var(--ink-3); transition: translate var(--t-2) var(--ease); }
+  .layer .up > .ico { rotate: 180deg; }
+  .layer:hover { background: color-mix(in oklab, var(--tint, var(--main)) 24%, var(--surface)); }
+  .layer:hover .up { translate: 0 calc(var(--s-0) * -1); }
+  .trail + form { margin-block-start: 0; }
+  .trail + .head, .trail + form > .head:first-child, .trail + .levels, .trail + form > .levels:first-child { margin-block-start: 0; border-start-start-radius: 0; border-start-end-radius: 0; }      /* the heading under them (or its level, with its choices about it): the bottom of the stack */
+
+  /* ----- .levels: the panel's stack as one block (stack.py) -----
+     The lines that lead back up, then the heading of what is open, full size, with the other choices at its level
+     about it as small rows (a.layer.pick), in their own order; a long level folds them away behind the heading
+     (details.folds: pressed, it unfolds them under it; pressed again, folds them). Under the stack, what is a level
+     down is another such block of rows; a filter's rows are marked while chosen. Only the stack's own lines (up) and a
+     heading that folds its level (its chevron) carry an arrow. One edge round the whole, a hairline between its rows.
+     (Rows that come and go open out and close up where they stand, stack.js: restack; .ghost is one going.)
+     <div class="levels"> a.layer… a.layer.pick… .head a.layer.pick… | details.folds > summary.head + .picks > a.layer.pick… </div> */
+  .levels { display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; border: var(--hair) solid var(--main-line); border-radius: var(--r-3); background: var(--surface); }       /* (its one column the panel's width: a long name is fitted to it, never widens it) */
+  .levels .layer, .levels .head { border-width: 0; border-radius: 0; }
+  .levels > .layer:not(:first-child), .levels > .head:not(:first-child), .levels > details:not(:first-child), .levels .picks > .layer, .levels .picks > .pickfind { box-shadow: inset 0 var(--hair) 0 var(--main-line); }
+  .levels :focus-visible, .levels label.addrow:has(input:focus-visible) { outline-offset: calc(var(--rule) * -2); }          /* (inside the block's edge, which would cut a ring outside it; an add row's ring is its label's) */
+  .levels > .pickfind, .levels .picks > .pickfind { inline-size: 100%; border: 0; border-radius: 0; background: var(--sunken); }
+  .picks { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .levels .left { margin: 0; padding: var(--s-1) var(--s-3); box-shadow: inset 0 var(--hair) 0 var(--main-line); color: var(--ink-3); font-size: var(--text-xs); }         /* (under the hundred of a list of thousands drawn: how many more its box finds) */
+  details.folds[open] > .picks { animation: arrive var(--t-2) var(--ease-enter); }
+  /* a level's choices about its heading, and a long level listed open under it (stack.py: listed), stand open on a
+     computer; on a phone, where they would stand between the top of the panel and everything else, they fold away
+     behind the heading, which unfolds them when pressed (ui.js: .unfolded) as a folded level's does. Turned or resized
+     past the line, it is simply the one or the other. */
+  .levels[data-compact] > .head > .chev { display: none; }
+  @media (max-width: 47.99rem) {
+    .levels[data-compact] > .head { cursor: pointer; }
+    .levels[data-compact] > .head > .chev { display: inline-flex; color: var(--main-ink); }
+    .levels[data-compact]:not(.unfolded) > .picks, .levels[data-compact]:not(.unfolded) > .pick { display: none; }
+    .levels[data-compact].unfolded > .head { background: color-mix(in oklab, var(--tint, var(--main)) 16%, var(--surface)); }
+    .levels[data-compact].unfolded > .head > .chev { rotate: 180deg; }
+    .levels[data-compact].unfolded > .picks { animation: arrive var(--t-2) var(--ease-enter); }
+  }
+  .layer.pick { background: var(--surface); }
+  button.layer { inline-size: 100%; justify-content: flex-start; font: inherit; color: var(--main-ink); text-align: start; }       /* (one that adds to the level, where what it adds will stand) */
+  .layer.pick:hover { background: color-mix(in oklab, var(--tint, var(--main)) 10%, var(--surface)); }
+  .layer.pick[aria-current], .layer.pick[aria-pressed=true] { background: color-mix(in oklab, var(--main) 16%, var(--surface)); }          /* a filter in force */
+  .layer.pick[aria-current] b, .layer.pick[aria-pressed=true] b { color: var(--main-ink); font-weight: var(--weight-bold); }
+  .layer.pick[aria-pressed]::before { content: ''; flex: none; inline-size: var(--tick); block-size: var(--tick); border: var(--hair) solid var(--edge); border-radius: var(--r-1); background: var(--surface); }       /* a choice that is on or off: a box, ticked or not */
+  .layer.pick[aria-pressed=true]::before { border-color: var(--main); background: var(--main); box-shadow: inset 0 0 0 var(--rule) var(--surface); }
+  .layer.pick.none:not([aria-current]) b, .layer.pick.none:not([aria-current]) > .n { color: var(--ink-3); }          /* (a filter that would leave nothing; chosen, it is drawn as the others chosen are, readable on their tint) */
+  .layer > .n { flex: none; font-size: var(--text-sm); font-weight: var(--weight-mid); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .layer > .thumb { inline-size: var(--badge); block-size: var(--badge); }
+  .layer > .avatar { --size: var(--badge); border: 0; }
+
+  /* ----- .swatches: colors side by side, each with its name -----
+     <div class="swatches"><div> <span class="sw" style="--tint:…"></span> name </div> or <label> <input type="color"> name </label> …</div> */
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--field-sm), 1fr)); gap: var(--s-2); }
+  .swatches > div, .swatches > label { display: flex; align-items: center; gap: var(--s-2); font-size: var(--text-sm); }
+  .swatches .sw { inline-size: var(--control); block-size: var(--control); border-radius: var(--r-2); }
+
+  /* ----- .tiles: a few numbers that sum up what is open -----
+     <div class="tiles"><div><b>123</b><span>rooms</span></div>…</div> */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--figures), 1fr)); gap: var(--s-2); }       /* (side by side; where there is no room for all, the rest fold under) */
+  .tiles > div { padding: var(--s-2) var(--s-1); border: var(--hair) solid var(--line); border-radius: var(--r-3); background: var(--surface); text-align: center; }
+  .tiles b { display: block; font-size: var(--text-xl); line-height: var(--leading-tight); color: var(--main-ink); font-variant-numeric: tabular-nums; }
+  .tiles > div > span { display: block; margin-block-start: var(--s-0); text-wrap: balance; }          /* (the tile's label: not a span within its figure, as Contents' "6,375 rooms, 14,016 devices" on Server) */
+  .tiles > .warn { border-color: var(--highlight-line); background: var(--highlight-wash); }
+  /* .tiles.wide: how something stands, in words: what it is, how it is, and a line about it
+     <div class="tiles wide"><div class="good"><span>Server</span><b>Running</b><small>Up 2 h</small></div>…</div> */
+  .tiles.wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--field)), 1fr)); }
+  .tiles.wide > div { padding: var(--s-3); text-align: start; }
+  .tiles.wide b { margin-block: var(--s-1) var(--s-0); font-size: var(--text-md); color: var(--ink); overflow-wrap: anywhere; }
+  .tiles.wide > .good { border-inline-start: var(--accent-rule) solid var(--good); }
+  .tiles.wide > .warn { border-inline-start: var(--accent-rule) solid var(--highlight); }
+  .tiles small { display: block; }
+
+  /* ----- .progress: how far along something is -----
+     <div class="progress [full]"><div><span>Wiring traced</span><b>135 of 135</b></div><div class="bar"><i style="--part:100%"></i></div></div> */
+  .progress { padding: var(--s-2) var(--s-3); border: var(--hair) solid var(--highlight-line); border-radius: var(--r-3); background: var(--highlight-wash); }
+  .progress.full { border-color: var(--main-line); background: var(--main-wash); }
+  .progress > div:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); margin-block-end: var(--s-2); }
+  .progress .bar { block-size: var(--s-2); overflow: hidden; border-radius: var(--r-full); background: color-mix(in oklab, var(--ink) 10%, transparent); }
+  .progress .bar i { display: block; inline-size: var(--part, 0%); block-size: 100%; border-radius: inherit; background: var(--highlight); }
+  .progress.full .bar i { background: var(--main); }
+
+  /* ----- .facts: what is known of the thing, the weightiest first -----
+     <div class="facts"><div class="fact"><span>IP address</span> value… <div class="via">how it is reached</div></div>…</div> */
+  .facts { overflow: clip; border: var(--hair) solid var(--line); border-inline-start: var(--accent-rule) solid var(--main); border-radius: var(--r-3); background: var(--surface); }
+  .fact { padding: var(--s-2) var(--s-3); border-block-start: var(--hair) solid var(--line-2); }
+  .fact:first-child { border-block-start: 0; }
+  .fact > span:first-child { display: flex; align-items: center; gap: var(--s-1); margin-block-end: var(--s-0); }
+  .fact b { font-size: var(--text-md); }
+  .fact .ip { font: var(--weight-bold) var(--text-lg)/var(--leading-tight) var(--font-mono); -webkit-user-select: all; user-select: all; overflow-wrap: anywhere; }
+  .fact .via { margin-block-start: var(--s-1); font-size: var(--text-sm); color: var(--ink-2); }          /* (a note under what it is about, a little apart from it) */
+  .fact em { white-space: nowrap; }
+  .fact.untraced { background: var(--highlight-wash); }
+  .fact :where(label), .fact :where(.row), .fact :where(textarea), .fact :where(.wholist), .fact :where(.itemrows), .fact :where(.linkrows) { margin-block-start: var(--s-2); }
+
+  /* ----- .lines: the rest of what is known, a label and a value to a line -----
+     <div class="lines"><div class="line"><span>Serial</span><div class="v">…</div></div>…</div>
+     While editing, the same line in the same place is a label with its box: <label class="line"><span>Serial</span><input></label>.
+     .lines.wide: the lines of a page of settings, with more room for the label and a note under the box. */
+  .line { display: grid; grid-template-columns: var(--line-label, var(--label)) minmax(0, 1fr); align-items: baseline; gap: var(--s-1) var(--s-3); padding: var(--s-2) 0; border-block-start: var(--hair) solid var(--line-2);
+    font-size: var(--text); font-weight: var(--weight); color: var(--ink); }
+  .line:first-child { border-block-start: 0; }
+  .line .v { min-inline-size: 0; white-space: pre-line; overflow-wrap: anywhere; }
+  .line > .chips::before { content: '\200b'; inline-size: 0; margin-inline-end: calc(var(--s-1) * -1); }          /* (a line of mentions gives its label the line of their words to stand on, not the foot of the first one's mark) */
+  .line > .chips > .ref { max-inline-size: 100%; }          /* (and a long one stays on that line, its name folding within it, rather than going under it, its label left beside nothing) */
+  .line:has(> :is(input, select, textarea)) { align-items: center; padding-block: var(--s-1); border-block-start-color: transparent; }
+  .line:has(> .v > input:not(.addchip)) { padding-block: var(--s-1); border-block-start-color: transparent; }          /* (and so does one whose boxes stand in a column of their own, a person's rooms: its label stays at the first) */
+  .line > div:not(.v) { display: grid; gap: var(--s-1); min-inline-size: 0; }       /* a box, with the note that goes with it under it */
+  .line input[type=color], .line > div > .inline { justify-self: start; }
+  /* what is in force now, while what was saved waits for a restart; or why a setting cannot do what it says */
+  small.waits { color: var(--highlight-ink); font-weight: var(--weight-mid); }
+  small.waits::before { content: ''; display: inline-block; inline-size: var(--s-2); block-size: var(--s-2); margin-inline-end: var(--s-1); border-radius: var(--r-full); background: var(--highlight); }
+  .line .v.pick { display: flex; align-items: flex-start; gap: var(--s-2); white-space: normal; font-size: var(--text-sm); color: var(--ink-2); }      /* a box to tick, and what ticking it means */
+  .line .v.pick input { margin-block-start: var(--s-0); }
+  .lines.wide { --line-label: var(--label-wide); }
+  .lines.wide .line { padding-block: var(--s-3); align-items: start; }
+  .lines.wide .line > :where(span):first-child { padding-block-start: var(--s-2); }
+  @container (max-width: 30rem) { .lines.wide .line { grid-template-columns: minmax(0, 1fr); } }
+  /* Beside what it labels (where there is room for both), a label stands at the middle of the first line of it: a line of text, or a box. */
+  @container (min-width: 30rem) {
+    .lines.wide .line > :where(span):first-child { padding-block-start: var(--label-drop); }
+    .lines.wide .line:has(> :is(input, select, textarea), > div > :is(input, select, textarea):first-child, > div > p:first-child > .inline) > :where(span):first-child { padding-block-start: var(--label-drop-box); }
+  }
+
+  /* ----- .linklist: a list of links, a row each, that lead to them (a device's web pages) -----
+     <ul class="linklist"><li><a href> mark <span>name</span> <b>count</b></a></li>…</ul>
+     (What is a level down from what is open, or a choice that narrows a list, is a row of the panel's stack instead: .levels > .layer.pick, _rows.html.) */
+  .linklist { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-0); }
+  .linklist a { display: flex; align-items: center; gap: var(--s-2); min-block-size: var(--control); padding: var(--s-1) var(--s-2); border-radius: var(--r-2); color: var(--ink); text-decoration: none;
+    transition: background-color var(--t-1) var(--ease), color var(--t-1) var(--ease); }
+  .linklist a > span:not(.ico, .minidev, .sw, .tag, .avatar) { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .linklist a > .avatar { --size: var(--control-sm); }
+  .linklist a > span > small { display: block; white-space: normal; }          /* (a second line, saying what it is, in full) */
+  .linklist a > b { flex: none; font-size: var(--text-sm); font-weight: var(--weight-mid); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .linklist :is(a, li) > .ico { color: var(--ink-2); }
+  .linklist :is(a, li) > .thumb { inline-size: var(--control-sm); block-size: var(--control-sm); }
+  /* While editing, a row's name is a box where it stood (a model's supplies), its mark before it and what is said of it about it, as when it is read. */
+  .linklist > li:has(> .grow > input) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-block-size: var(--control); padding: var(--s-1) var(--s-2); }
+  .linklist li > .grow:has(> input) { flex-basis: var(--field-sm); }          /* (where the box would be squeezed, what is said after it goes under it) */
+  .linklist li > .grow > small { display: block; margin-block-start: var(--s-0); font-size: var(--text-sm); color: var(--ink-2); }
+  .linklist a:hover { background: var(--main-wash); }
+
+  /* ----- .files: a thing's files, in its panel under what is known of it (a device's on the map, a model's, a person's) -----
+     <section class="files"><div class="listbar"><h3>Files <em>n</em></h3><div class="tools">Add files</div></div> .filelist </section>
+     Add files is a file box (label.filepick), or where the files can go to more than one place, a menu of them. */
+  .files { display: grid; gap: var(--s-2); margin-block-start: var(--s-4); }
+  .files > .listbar { min-block-size: 0; }
+  .files label.filepick:has(input:disabled) { opacity: var(--dim); pointer-events: none; }          /* (no second lot while one is on its way) */
+  .files summary[aria-disabled] { opacity: var(--dim); cursor: default; }
+  .pop.choices > label.filepick { inline-size: 100%; min-block-size: var(--control); padding: 0 var(--s-2); border: 0; border-radius: var(--r-2); background: none; font-size: inherit; }       /* (a file box as one of a menu's choices) */
+  .pop.choices > label.filepick:hover { background: var(--main-wash); }
+  .pop.choices > label.filepick .ico { color: var(--ink-2); }
+  /* ----- .filelist: files to download, a line each -----
+     <ul class="filelist"><li> .filemark <span class="grow"><a download>name</a><small>size · notes</small></span> button? </li>…</ul> */
+  .filelist li { display: flex; align-items: center; gap: var(--s-2); min-block-size: var(--control); padding-block: var(--s-1); border-block-start: var(--hair) solid var(--line-2); }
+  .filelist li:first-child { border-block-start: 0; }
+  .filelist a { overflow-wrap: anywhere; font-weight: var(--weight-mid); text-decoration: none; }
+  .filelist a:hover { text-decoration: underline; }
+  .filelist small { display: block; color: var(--ink-2); font-size: var(--text-xs); }
+  /* A file's name, to change where it stands: the part before its ending in a box, the ending kept beside it (_filename.html). */
+  .filename { display: flex; flex: 1; align-items: center; gap: var(--s-1); min-inline-size: 0; }
+  .filename > input { flex: 1; min-inline-size: 0; }
+  .filename > .suffix { flex: none; color: var(--ink-2); font-weight: var(--weight-mid); }
+  .filemark.big { min-inline-size: var(--tile); block-size: var(--tile); border-radius: var(--r-2); font-size: var(--text-sm); }
+  .filemark.huge { min-inline-size: calc(var(--tile) * 2); block-size: calc(var(--tile) * 2.5); border-radius: var(--r-2); font-size: var(--text-lg); }
+  .filemark.huge svg { inline-size: var(--icon-lg); block-size: var(--icon-lg); }
+  /* A file open in Downloads: on the stage, the room its preview will take (for now, what kind of file it is). */
+  .fileview .preview { display: grid; justify-items: center; align-content: center; gap: var(--s-2); min-block-size: var(--preview); padding: var(--s-6) var(--s-4);
+    border: var(--hair) dashed var(--line-strong); border-radius: var(--r-3); background: var(--sunken); text-align: center; overflow-wrap: anywhere; }
+  .fileview .preview > .filemark { margin-block-end: var(--s-2); }
+  .fileview .preview > span:not(.filemark) { color: var(--ink-2); font-size: var(--text-sm); }
+  .fileview .preview > .actions { justify-content: center; margin-block-start: var(--s-2); }
+  button.hash.whole { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+
+  /* ----- .card: a box of the stage holding one subject -----
+     <section class="card"><header><h2>icon Title</h2> tags… <div class="actions">…</div></header> … </section> */
+  .card { padding: var(--s-4); border: var(--hair) solid var(--line); border-radius: var(--r-3); background: var(--surface); container-type: inline-size; }
+  .card > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  .card > header h2 { display: flex; align-items: center; gap: var(--s-2); margin-inline-end: auto; }
+  .card > header h2 .ico { color: var(--main-ink); }
+  .card > .listing { margin-block-start: var(--s-4); }
+  .card:target { border-color: var(--main); box-shadow: var(--ring); }
+  .card > p.end { text-align: end; }          /* (what acts on the card as a whole, at its foot: Delete, which says so there, as at the foot of a row drawn as a card) */
+  .card > p.end label.remove > span:not(.ico) { display: inline; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--form)), 1fr)); gap: var(--s-4); }       /* cards side by side where there is room, sharing all of it (and the height of the tallest: a row of cards ends in one line) */
+  .cards.small { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--card) + var(--s-7))), 1fr)); }       /* cards of things (people), rather than of settings: more to a row */
+  .cards > .card:has(> p.end) { display: flex; flex-direction: column; }          /* (in a row of cards, all of one height, what stands at each one's foot stands in one line) */
+  .cards > .card > p.end { margin-block-start: auto; padding-block-start: var(--gap, var(--s-3)); }
+
+  /* ----- .model: a model of the catalog, as a card with its picture -----
+     <article class="model"><a class="shot" href> picture <span class="tag">12</span></a><div class="about"><small>maker</small><a class="name"><b>family</b> <span>detail</span></a><small>where</small></div></article>
+     .models: a grid of them. .shot: the frame a picture is shown whole in (.noshot: what stands there without one). */
+  .models { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--model), calc(50% - var(--s-3) / 2)), 1fr)); gap: var(--s-3); }       /* (as many to a row as fit, and never fewer than two: where two would not fit at their least width, each takes half) */
+  .model { display: grid; grid-template-rows: auto 1fr; min-inline-size: 0; overflow: hidden; border: var(--hair) solid var(--line); border-radius: var(--r-3); background: var(--surface); color: var(--ink); text-align: start;
+    transition: border-color var(--t-1) var(--ease), box-shadow var(--t-2) var(--ease), translate var(--t-2) var(--ease); }
+  button.model { align-items: stretch; justify-content: normal; padding: 0; font-weight: var(--weight); line-height: var(--leading); white-space: normal; }       /* (in the picker a card is pressed: it is a button, laid out as a card: its words start at the top) */
+  .model[aria-current] { border-color: var(--highlight); box-shadow: var(--ring-highlight); }
+  .model:hover, .model:focus-within { border-color: var(--main-line); box-shadow: var(--shadow-2); translate: 0 calc(var(--s-0) * -1); }
+  .shot { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; inline-size: 100%; aspect-ratio: 4 / 3; padding: var(--s-3); border-block-end: var(--hair) solid var(--line-2); background: var(--surface); }
+  .shot img { inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 0; object-fit: contain; }
+  .shot .tag { position: absolute; inset-block-start: var(--s-2); inset-inline-end: var(--s-2); border-color: var(--main); background: var(--main); color: var(--on-main); }
+  .shot.big { max-block-size: calc(var(--portrait) * 3); margin-inline: auto; border: var(--hair) solid var(--line); border-radius: var(--r-3); }
+  .noshot { display: grid; justify-items: center; gap: var(--s-1); color: var(--ink-3); font-size: var(--thumb); }
+  .noshot small { font-size: var(--text-xs); color: inherit; }
+  .noshot.tinted { color: var(--tint, var(--ink-3)); }
+  .model .about { display: grid; align-content: start; gap: var(--s-0); min-inline-size: 0; padding: var(--s-2) var(--s-3) var(--s-3); }
+  .model .about small { font-size: var(--text-xs); overflow-wrap: break-word; }
+  .model .name { color: inherit; line-height: var(--leading-tight); text-decoration: none; overflow-wrap: break-word; }
+  .model .name span { font-size: var(--text-sm); color: var(--ink-2); }
+  .model .name:hover b { color: var(--main-ink); text-decoration: underline; }
+  .model.unused { border-style: dashed; } .model.unused .shot img { opacity: var(--dim); }
+  /* (Asked of the window, not of the box the cards stand in: a rule that depends on a measured box has every card
+     it could apply to wait for that box to be laid out, and a page of cards is a few hundred such waits.) */
+  @media (max-width: 30rem) { .models { gap: var(--s-2); } .shot { padding: var(--s-2); } }       /* a phone: closer together */
+  @media (min-width: 48rem) { .panel .shot { padding: var(--s-2); } }          /* (in the panel beside the stage, which is no wider than a phone, the same) */
+  .kind + .kind { margin-block-start: var(--s-5); }
+  .kind > h3 { margin-block-end: var(--s-2); font-size: var(--text-sm); color: var(--ink); }
+
+  /* ----- .notice: something the page has to say -----
+     Its kinds: good (it went through), bad (it did not), warn (take care), and plain (for information). */
+  .notice { padding: var(--s-2) var(--s-3); border: var(--hair) solid var(--info-line); border-inline-start: var(--accent-rule) solid var(--info); border-radius: var(--r-2);
+    background: var(--info-soft); }
+  .notice[role=status], .notice[role=alert] { animation: arrive var(--t-3) var(--ease-enter); }          /* (news arrives: what a save or an import just did. A notice of how things stand is simply there, as the page is.) */
+  .notice.good { border-color: var(--good-line); border-inline-start-color: var(--good); background: var(--good-soft); }
+  .notice.bad { border-color: var(--danger-line); border-inline-start-color: var(--danger); background: var(--danger-soft); }
+  .notice.warn { border-color: var(--highlight-line); border-inline-start-color: var(--highlight); background: var(--highlight-wash); }
+  .notice:has(> .ico, > button) { display: flex; align-items: baseline; gap: var(--s-2); }       /* an icon before its words, a button after them */
+  .notice > .ico { align-self: center; }
+  .notice > div { flex: 1; min-inline-size: 0; }
+  .notice > button { flex: none; align-self: center; }
+  .notice ul { margin-block-start: var(--s-1); padding-inline-start: var(--s-5); list-style: disc; }
+
+  /* ----- .empty: where a list would be, when there is nothing to list ----- */
+  .empty { display: grid; justify-items: center; gap: var(--s-2); padding: var(--s-7) var(--s-4); border: var(--hair) dashed var(--line-strong); border-radius: var(--r-3); color: var(--ink-2); text-align: center; text-wrap: balance; }
+  .empty > .ico { font-size: var(--text-xl); color: var(--ink-3); }
+  .empty > b { color: var(--ink); font-size: var(--text-md); }
+
+  /* ----- details.fold: more of the page, opened in place; the page's help (#help, {% help %}) is one -----
+     <details class="fold" id="help"><summary>icon <span>Help</span> chevron</summary><div class="helpbody">…</div></details> */
+  details.fold > summary { display: inline-flex; align-items: center; gap: var(--s-2); white-space: nowrap; min-block-size: var(--control-sm); padding: 0 var(--s-3) 0 var(--s-2); border: var(--hair) solid var(--line-strong); border-radius: var(--r-full);
+    background: var(--surface); font-size: var(--text-sm); font-weight: var(--weight-mid); -webkit-user-select: none; user-select: none; transition: background-color var(--t-1) var(--ease), border-color var(--t-1) var(--ease); }
+  details.fold > summary:hover, details.fold[open] > summary { border-color: var(--main-line); background: var(--main-wash); }
+  details.fold > summary { max-inline-size: 100%; } details.fold > summary > span:not(.ico, .chev) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }          /* (in a narrow panel a long title is cut short, never pushed out of it: in full once opened, in the block) */
+  .chev { display: inline-flex; color: var(--ink-2); transition: rotate var(--t-2) var(--ease); }
+  details[open] > summary .chev { rotate: 180deg; }
+  .helpbody { max-inline-size: var(--measure); margin-block-start: var(--s-2); padding: var(--s-3) var(--s-4); border: var(--hair) solid var(--main-line); border-inline-start: var(--accent-rule) solid var(--main);
+    border-radius: var(--r-2); background: var(--surface); font-size: var(--text-sm); container-type: inline-size; }       /* (a column of reading: no wider than one is read comfortably) */
+  .helpbody :where(ol) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); padding-inline-start: var(--s-5); }          /* (a step as wide as the help, what is in it no wider: a block of commands scrolls in its own box) */
+  .helpbody :where(ol) { list-style: decimal; }
+  .helpbody dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s-3) var(--s-4); }
+  .helpbody dt { font-weight: var(--weight-bold); } .helpbody dd { color: var(--ink-2); }
+  @container (max-width: 26rem) { .helpbody dl { grid-template-columns: minmax(0, 1fr); gap: var(--s-0); } .helpbody dd { margin-block-end: var(--s-2); } }
+
+  /* ----- .viewswitch: one of a few, side by side -----
+     <div class="viewswitch" role="group" aria-label="View"><a href aria-current="true">Cards</a><a href>List</a></div>
+     Links where each leads somewhere, the one shown marked (aria-current). */
+  .viewswitch { display: inline-flex; padding: var(--s-0); border: var(--hair) solid var(--line); border-radius: var(--r-2); background: var(--sunken); }
+  .viewswitch > :where(a) { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: var(--s-1); min-block-size: calc(var(--control) - 2 * var(--s-0) - 2 * var(--hair)); padding: 0 var(--s-3); border: 0;
+    border-radius: var(--r-1); background: none; color: var(--ink-2); font-size: var(--text-sm); font-weight: var(--weight-mid); text-decoration: none; white-space: nowrap; transition: background-color var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease); }
+  .viewswitch > :where(a):hover { color: var(--ink); }
+  .viewswitch > [aria-current] { background: var(--surface); color: var(--main-ink); font-weight: var(--weight-bold); box-shadow: inset 0 0 0 var(--rule) var(--main); }
+  /* A choice that is sent with the page's form: a label round each radio button, the button itself out of sight (it
+     is still what is pressed, and what the arrow keys move between). Shown as the links above are. */
+  .viewswitch > label { position: relative; display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: var(--s-1); min-block-size: calc(var(--control) - 2 * var(--s-0) - 2 * var(--hair));
+    padding: 0 var(--s-3); border-radius: var(--r-1); color: var(--ink-2); font-size: var(--text-sm); font-weight: var(--weight-mid); white-space: nowrap; cursor: pointer;
+    transition: background-color var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease); }
+  .viewswitch > label:hover { color: var(--ink); }
+  .viewswitch > label > input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: inherit; }
+  .viewswitch > label:has(> input:checked) { background: var(--surface); color: var(--main-ink); font-weight: var(--weight-bold); box-shadow: inset 0 0 0 var(--rule) var(--main); }
+  .viewswitch > label:has(> input:disabled) { cursor: default; }
+  .viewswitch:has(input:disabled) > label:not(:has(> input:checked)) { color: var(--ink-3); }
+
+  /* ----- .perms: a set of permissions, the same window wherever one is set (Settings → Users, a person's login) -----
+     .permhead: the role it has (or, for a preset, Reset to default). .permgroups: what it opens, its files, what it
+     is shown and what else, side by side where there is room; .perm, one permission: its name and its choice on one
+     line, a word about it under them. .permtypes: the device types it is shown, a box each, every one first. Where
+     it is only read, .permflag is a box as a tick (.on) or a dash, and .permtype a type it is shown. */
+  .perms { display: grid; gap: var(--s-5); padding-block: var(--s-3) var(--s-2); }
+  .permhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
+  .permhead > small { flex: 1 1 var(--field); color: var(--ink-2); }
+  .permgroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--form)), 1fr)); gap: var(--s-5) var(--s-6); align-items: start; }
+  .permgroup { display: grid; gap: var(--s-3); }
+  .perm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-0) var(--s-3); }
+  .perm > b { flex: 1 1 auto; font-weight: var(--weight-mid); overflow-wrap: normal; }          /* (a name is not broken inside a word: where it and its choice do not fit on a line, the choice goes under it) */
+  .perm > .viewswitch, .perm > .permsize { margin-inline-start: auto; }
+  .permsize { display: inline-flex; align-items: center; gap: var(--s-1); }
+  .permsize > input, input.inline.size { inline-size: var(--field-sm); }          /* (room for "No limit") */
+  .perm > small { flex: 1 0 100%; color: var(--ink-2); font-size: var(--text-xs); }
+  .perm > label.check, .perm > .permflag { flex: 1 0 100%; }
+  .permflag, .permtype { display: flex; align-items: center; gap: var(--s-2); color: var(--ink-3); }
+  .permflag.on { color: var(--ink); }
+  .permflag.on > .ico { color: var(--good); }
+  .permtype { color: var(--ink); }
+  .permtypes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--field)), 1fr)); gap: var(--s-2) var(--s-4); }
+  .permtypes > label.check { align-items: center; }
+  .permtypes > label.check:first-child { grid-column: 1 / -1; padding-block-end: var(--s-2); border-block-end: var(--hair) solid var(--line); }
+  .permtypes > .permflag { grid-column: 1 / -1; }
+
+  /* ----- details.menu: a button that opens a box under it -----
+     <details class="menu"><summary>icon Sort chevron</summary><div class="pop choices">…links, buttons, a line of text, hr, a box to tick (label.check) for the choice over it…</div></details>
+     .pop.choices: things to choose from, a row each. .pop.form: a few boxes to fill in and a button. .menu.start: opens from its left edge. */
+  details.menu { position: relative; display: inline-block; }
+  .pop { position: absolute; z-index: var(--z-over); inset-block-start: calc(100% + var(--s-1)); inset-inline-end: 0; inline-size: max-content; min-inline-size: 100%; max-inline-size: min(var(--form), calc(100vw - 2 * var(--s-3)));
+    max-block-size: min(var(--most-pop), var(--pop-tall)); overflow-y: auto; padding: var(--s-1); border: var(--hair) solid var(--line); border-radius: var(--r-3); background: var(--raised); box-shadow: var(--shadow-2);
+    font-size: var(--text); font-weight: var(--weight); color: var(--ink); white-space: normal; text-align: start; transform-origin: top; }
+  /* What a menu or a help block opens arrives from above. The movement is given only to one that is open: given to
+     one that is shut, which a browser does not draw, it is never finished, and the browser draws the whole page
+     again sixty times a second for as long as the page is up, waiting for it. */
+  details[open] > .pop, details[open] > .helpbody { animation: arrive var(--t-2) var(--ease-enter); }
+  details[open][data-kept] > .helpbody, details[open][data-kept] > .picks { animation: none; }          /* (left open, and drawn again so: it was there already) */
+  details.menu.start > .pop { inset-inline: 0 auto; }
+  .pop.choices { min-inline-size: var(--menu); }
+  .pop.choices > a, .pop.choices > button { display: flex; justify-content: flex-start; align-items: center; gap: var(--s-2); inline-size: 100%; min-block-size: var(--control); padding: 0 var(--s-2); border: 0; border-radius: var(--r-2); background: none;
+    color: var(--ink); font-weight: var(--weight); text-decoration: none; white-space: nowrap; }
+  .pop.choices > a:hover, .pop.choices > button:hover { background: var(--main-wash); }
+  .pop.choices > :is(a, button) .ico { color: var(--ink-2); }
+  .pop.choices > [aria-current] { background: var(--main-soft); color: var(--main-ink); font-weight: var(--weight-bold); }
+  .pop.choices > [aria-current] .ico { color: inherit; }
+  .pop.choices > [aria-busy=true] { color: var(--ink-2); cursor: progress; }           /* a file being made: said in its choice's place until it begins to come (ui.js) */
+  .pop.choices > p { padding: var(--s-2); font-size: var(--text-sm); color: var(--ink-2); }
+  .pop.choices > hr { margin: var(--s-1) 0; }
+  .pop.choices > label.check { align-items: center; min-block-size: var(--control-sm); padding: 0 var(--s-2) var(--s-1) calc(var(--s-2) * 2 + var(--icon)); font-size: var(--text-sm); }          /* (a box to tick that goes with the choice over it, under that choice's words: a vCard's photos) */
+  .pop.choices > a .dir, .pop.choices > a.sort::after { margin-inline-start: auto; }          /* (the arrow of a way to sort, chosen or not, at the end of its row) */
+  .pop.form { inline-size: var(--form); max-block-size: min(var(--most-form), var(--pop-form)); padding: var(--s-4); }
+  .pop.form h3 { margin-block-end: var(--s-1); }
+  .pop.form > .listbar { min-block-size: 0; }          /* (its heading with an action of its own at its right, another way to add: People's Import contacts) */
+  .pop.form > .listbar > h3 { margin-block-end: 0; }
+  .pop.form > button.primary { inline-size: 100%; }
+  /* A box opened from a row of a list (a type's icon and color) is drawn in the browser's top layer (popover), where the
+     edge of the list cannot cut it off, and stands under what opened it. (A browser that cannot place it there yet
+     shows it in the middle of the window.) */
+  .pop[popover] { position: fixed; inset: 0; margin: auto; min-inline-size: 0; block-size: fit-content; }
+  .pop[popover]:popover-open { animation: arrive var(--t-2) var(--ease-enter); }
+  @supports (top: anchor(bottom)) { .pop[popover] { position-anchor: auto; inset: calc(anchor(bottom) + var(--s-1)) auto auto anchor(left); margin: 0; position-try-fallbacks: flip-block, flip-inline; } }          /* (auto: what opened it) */
+
+  /* ----- dialog.ask: the app's one way to ask or to say -----
+     <dialog class="ask"><h2>Title</h2><p>What is asked.</p> [<label>Your password <input type="password"></label>] <div class="actions">buttons</div></dialog> */
+  dialog.ask { inline-size: min(var(--dialog), calc(100vw - 2 * var(--s-4))); padding: var(--s-5); }
+  dialog.ask > :where(p), dialog.ask > :where(label), dialog.ask > :where(div) { margin-block-start: var(--s-3); }          /* (everything under its title) */
+  dialog.ask h2 { display: flex; align-items: center; gap: var(--s-2); font-size: var(--text-lg); }
+  dialog.ask p { color: var(--ink-2); white-space: pre-line; }
+  dialog.ask .actions { justify-content: flex-end; margin-block-start: var(--s-5); }
+  dialog.ask:has(> .actions > :nth-child(3)) { inline-size: min(calc(var(--dialog) + var(--field-sm)), calc(100vw - 2 * var(--s-4))); }          /* (three answers stand on one line) */
+  @media (max-width: 30rem) { dialog.ask .actions:has(> :nth-child(3)) { flex-direction: column-reverse; align-items: stretch; } }       /* (and on a phone one under another, the one that saves first) */
+
+  /* ----- dialog.picker: a dialog to pick one of many from: a box to find it in, the kinds to narrow by, the cards -----
+     (the model picker: picker.js builds it) */
+  dialog.picker { inline-size: min(var(--picker), calc(100vw - 2 * var(--s-3))); block-size: min(var(--picker-tall), calc(100dvh - 2 * var(--s-3))); max-inline-size: none; overflow: hidden; }
+  dialog.picker[open] { display: flex; flex-direction: column; container-type: inline-size; }       /* (its cards count their room by it) */
+  dialog.picker > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-3) var(--s-4); }
+  dialog.picker > header h2 { white-space: nowrap; }
+  dialog.picker > header .find { flex: 1 1 var(--field); }
+  dialog.picker .x { font-size: var(--text-lg); }
+  dialog.picker .kinds { display: flex; flex: none; flex-wrap: wrap; gap: var(--s-1); padding: 0 var(--s-4) var(--s-3); border-block-end: var(--hair) solid var(--line); }
+  @container (max-width: 46rem) { dialog.picker .kinds { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
+  dialog.picker .kinds button { flex: none; border-radius: var(--r-full); }
+  dialog.picker .models { flex: 1; min-block-size: 0; grid-auto-rows: max-content; align-content: start; overflow-y: auto; padding: var(--s-3) var(--s-4); background: var(--ground); }
+  dialog.picker .models > .astyped, dialog.picker .models > .empty { grid-column: 1 / -1; }
+  dialog.picker .astyped { display: grid; justify-content: start; justify-items: start; gap: var(--s-0); min-block-size: 0; padding: var(--s-3); border: var(--hair) dashed var(--main); border-radius: var(--r-3); background: var(--main-soft); text-align: start; white-space: normal; }
+  dialog.picker > footer { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-4); border-block-start: var(--hair) solid var(--line); }
+  dialog.picker > footer .hint { flex: 1; }
+
+  /* ----- the list: every list of the app, one way -----
+     <section class="listing">
+       <header class="listbar"><p class="count"><b>24</b> device types</p> tags… <div class="tools">Add, Sort, view, Export</div></header>
+       <div class="tablewrap"><table class="list [stack] [editing]"><thead><tr><th aria-sort="ascending"><a class="sort">Name</a></th>…</tr></thead><tbody>…</tbody></table></div>
+       <p class="more">Showing the first 100 of 24,828. …</p>
+     </section>
+     The count is at the top left; Add, Sort and whatever else acts on the whole list are at the top right; a
+     heading sorts by its column (a link where the server sorts, {% th %}; a link that is a button where the page does, {% sorter %}).
+     table.stack: where the list has less room than its table needs, each row becomes a small card, its cells labeled by data-label.
+     The page's bar: every page's stage begins with one listbar, the same height whatever it holds. At its left what
+     the page holds: a count (a bold number and what it counts), or where there is nothing to count how it stands
+     (the server: Running; Appearance: this installation's logo, name and colors), with the tags that go for the
+     whole page. At its right what acts on the whole page, in one order: the main action (Add, Back up now,
+     Restart), then filters, Sort, the view, Export. A page says what it is in its panel (the heading, and Help),
+     never in a line of its own above its content. A list among others on its page has a listbar too, its h2 first. */
+  .listbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); min-block-size: var(--control); }
+  .listbar > h2 { display: flex; align-items: center; gap: var(--s-2); }       /* a list among others on its page says what it lists */
+  .listbar > h2 .ico { color: var(--main-ink); }
+  .listbar > h3 { margin-inline-end: auto; }
+  .listing > .hint { margin-block-start: var(--s-1); }
+  .listbar > h2 + .count b { font-size: var(--text-md); }
+  .listbar .count { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-inline-end: auto; color: var(--ink-2); }
+  .listbar .count b { font-size: var(--text-lg); line-height: var(--leading-tight); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .listbar .count a.clear { font-size: var(--text-sm); }
+  .listbar .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  /* .usage: how a disk is used, at a glance, as a menu: its summary a bar of the disk's parts (each an i, as wide as its
+     --part of the whole, in its --tint), what is free left plain, and a line under it; opened, every part with its size
+     (.usagelist). In a list's bar, it stands between the count and the tools, and gives up room to them. */
+  details.menu.usage { flex: 1 1 var(--field); min-inline-size: 0; max-inline-size: var(--form); }
+  details.menu.usage > summary { display: grid; justify-content: stretch; gap: var(--s-1); min-block-size: 0; padding: var(--s-1) var(--s-2); border-color: transparent; background: none; }
+  details.menu.usage > summary:hover, details.menu.usage[open] > summary { background: var(--main-wash); }
+  .usagebar { display: flex; block-size: var(--s-2); overflow: hidden; border-radius: var(--r-full); background: color-mix(in oklab, var(--ink) 10%, transparent); }
+  .usagebar > i { flex: none; inline-size: var(--part); min-inline-size: var(--hair); background: var(--tint); }
+  .usage.low .usagebar { box-shadow: 0 0 0 var(--hair) var(--danger); }          /* (nearly full: uploads and backups may fail) */
+  .usagekey { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-0) var(--s-3); font-size: var(--text-xs); font-weight: var(--weight); color: var(--ink-2); }
+  .usagekey b { color: var(--ink); font-weight: var(--weight-mid); font-variant-numeric: tabular-nums; }
+  .usagekey > .free { margin-inline-start: auto; }
+  details.menu.usage > .pop { padding: var(--s-3); }          /* (its lines as far in from its edge as a menu's choices are) */
+  .usagelist { display: grid; gap: var(--s-1); min-inline-size: var(--field); }
+  .usagelist > li { display: flex; align-items: center; gap: var(--s-2); }
+  .usagelist > li::before { content: ''; flex: none; inline-size: var(--s-2); block-size: var(--s-2); border-radius: var(--r-full); background: var(--tint); }
+  .usagelist > li.free::before { background: color-mix(in oklab, var(--ink) 10%, transparent); }
+  .usagelist > li.whole { padding-block-start: var(--s-1); border-block-start: var(--hair) solid var(--line); }
+  .usagelist > li.whole::before { visibility: hidden; }
+  .usagelist > li > b { margin-inline-start: auto; font-weight: var(--weight-mid); font-variant-numeric: tabular-nums; }
+  .usagelist + .hint { margin-block-start: var(--s-2); }
+  @media (max-width: 30rem) { .listbar .viewswitch a > span:not(.ico) { display: none; } .listbar .tools { gap: var(--s-1); } .listbar .tools > details > summary, .listbar .tools > .btn { padding-inline: var(--s-2); } }       /* a phone: Cards and List as their icons, and the tools a little closer, so that they keep to as few lines as they can */
+  .listbar .find { flex: 1 1 var(--field-sm); max-inline-size: var(--field); }          /* (a box to narrow the list stands among the tools, on their line: it gives up room before it pushes them onto another) */
+  /* A list is never cut off: one wider than its stage scrolls sideways. One that fits (data-fits: stack.js measures it)
+     keeps its headings in sight instead, stuck under the bar while its rows scroll past.
+     Each list is the room it has (a container, list): where that is less than its table needs, its rows are cards
+     (table.stack, below), and where the room comes back it is a table again, as the window or the panel beside it
+     changes width. What its table needs is its own: the least width its columns can be set in, which stack.js reads
+     off the table the first time it does not fit (--cards-under), and which the list then holds as its font size, a
+     tenth of it, for the rule below to ask in ems (a container's ems are its own; none known, it needs nothing). Its
+     table is set in the text's size again. A phone, and a sheet of paper too narrow for the columns, show every list
+     as cards: there, it needs the whole width. */
+  .tablewrap { position: relative; overflow-x: auto; border: var(--hair) solid var(--line); border-radius: var(--r-3); background: var(--surface);
+    container: list / inline-size; font-size: calc(var(--cards-under, 0%) / 10); --cards-under: initial; }       /* (positioned, so that what is in it and out of sight, a name for a screen reader, scrolls with it and does not widen the page; what a list needs is its own, and not handed down to a list in one of its rows) */
+  .tablewrap > table { font-size: var(--text); }
+  @media screen and (max-width: 47.99rem), print and (max-width: 59.99rem) { .tablewrap { font-size: calc(100vw / 10); } }
+  .tablewrap[data-fits] { overflow: clip; }
+  .tablewrap.scrolls { max-block-size: var(--scroll); overflow-y: auto; }
+  table.list thead th { padding-block: var(--s-2); border-block-end: var(--hair) solid var(--line); background: var(--sunken); }
+  .tablewrap[data-fits] table.list thead th, .tablewrap.scrolls table.list thead th { position: sticky; inset-block-start: var(--bar); z-index: var(--z-raised); }
+  .tablewrap.scrolls table.list thead th { inset-block-start: 0; }
+  /* In a row of a list a mention is its mark and its name, without the pill round them, and its name may fold:
+     a list is columns of these, and reads as columns only if they stay quiet. (One being taken off keeps its pill.) */
+  table.list .ref, .line .ref { max-inline-size: none; padding: 0; border: 0; border-radius: var(--r-1); background: none; }          /* (in a list or a line of the panel a mention is its mark and its name in full, on as many lines as it takes) */
+  table.list .ref > span:last-child, .line .ref > span:last-child { overflow: visible; white-space: normal; overflow-wrap: break-word; }
+  table.list .ref-device > span:last-child { white-space: nowrap; }          /* (a device's name is one word, hyphens and all) */
+  table.list a.ref:hover { background: none; }
+  table.list a.ref:hover > span:last-child { color: var(--main-ink); text-decoration: underline; }
+  table.list.editing .has .ref { padding: var(--s-0) var(--s-2) var(--s-0) var(--s-0); border: var(--hair) solid var(--line); border-radius: var(--r-full); background: var(--surface); }
+  table.list.editing .has .ref > span:last-child { overflow: hidden; white-space: nowrap; }
+  table.list .chips { gap: var(--s-1) var(--s-3); }
+  table.list td > .chips:has(> a.goto) { justify-content: space-between; }          /* (what leads to the thing stands at the end of its cell, in line from row to row: a building's floors) */
+  table.list tbody td { border-block-start: var(--hair) solid var(--line-2); }
+  table.list tbody tr:first-child td { border-block-start: 0; }
+  table.list tbody tr { transition: background-color var(--t-1) var(--ease); }
+  table.list tbody tr:hover { background: var(--main-wash); }
+  table.list td .what small { display: block; }
+  table.list .what small { inline-size: max-content; max-inline-size: var(--chip); overflow-wrap: break-word; }       /* (the line under a name gives the column its width, and is read in full: only a very long one goes on to a second line) */
+  table.list td.end, table.list th.end { inline-size: 1%; text-align: end; white-space: nowrap; }
+  table.list :is(th, td).n { inline-size: 1%; white-space: nowrap; }          /* (a column of numbers takes the room of its numbers, and leaves the rest to names) */
+  table.list td.quiet { color: var(--ink-2); }
+  .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }       /* running text held to two lines (all of it is in its title, and in its box while editing) */
+  table.list td.n > input { inline-size: var(--field-xs); text-align: end; }
+  table.list td.when, table.list td.one { white-space: nowrap; }       /* a date, a short answer: each stays on one line, and running text beside it (notes) takes what room is left */
+  table.list .what > b { min-inline-size: var(--chip); }          /* (a bare name, too, has the room a mention grows to, so that a building's stands on one line; a very long one folds, rather than make its row wider than the list has room for) */
+  table.list td.end .actions { flex-wrap: nowrap; justify-content: flex-end; }
+  table.list wbr { display: none; }          /* (where an address may be broken, at its @: only in a laptop's narrower window, below) */
+  /* A window of middling width (a laptop's, narrower than 1536; the panel keeps its width down to 1200, tokens.css): the
+     columns stand a little closer, so that a list fits beside the panel where it can.
+     Narrower than 1440, an email address and the line under a name fold sooner too, and a row's buttons may stand one
+     over the other: those fold whatever room their list has, and from 1440 every list has room without them, so there
+     they stand on one line, as on a desk. A list that still does not fit becomes cards if its rows can (table.stack,
+     below), and otherwise shows at its edge that it runs on (data-wide): stack.js measures it. */
+  @media (max-width: 95.99rem) {
+    table.list th, table.list td { padding-inline: var(--s-2); }
+  }
+  @media (max-width: 89.99rem) {
+    table.list wbr { display: inline; }
+    table.list .what small { max-inline-size: var(--label-wide); }
+    table.list td.end .actions { flex-wrap: wrap; }
+  }
+  .tablewrap[data-wide] { box-shadow: var(--shadow-more); }
+  table.list tr.part td { padding-block: var(--s-1); background: var(--sunken); font-size: var(--text-xs); font-weight: var(--weight-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--ink-2); }
+  /* A row of a file or a folder kept in the network, listed to a login outside it (links.Sight.available): there, and not
+     to be taken from here: its words muted, its mark saying why, and no Download or Copy link. */
+  table.list tr.away td, .filelist li.away, table.list tr.away a, table.list tr.away .filemark, .filelist li.away a, .filelist li.away .filemark { color: var(--ink-3); }
+  table.list td:first-child .what > div { min-inline-size: var(--field-sm); }       /* (what a row is keeps room for its name, however much the other columns hold) */
+  table.list .what a:not(.quietlink) { font-weight: var(--weight-mid); text-decoration: none; }
+  table.list .what a:hover { text-decoration: underline; }
+  /* A row that opens what is under it. One tbody (.group) holds the pair: the row, with a.opens at its head, and
+     tr.under, out of sight until it is asked for (ui.js), which holds what belongs to the row: a building's floors,
+     a list of their own. Open, the two read as one block. */
+  table.list tbody.group + tbody.group > tr:first-child > td { border-block-start: var(--hair) solid var(--line-2); }
+  a.opens { display: inline-grid; place-items: center; flex: none; inline-size: var(--control-sm); block-size: var(--control-sm); border-radius: var(--r-2); color: var(--ink-2); }
+  a.opens:hover { background: var(--main-soft); }
+  a.opens > .chev { rotate: -90deg; }
+  a.opens[aria-expanded=true] > .chev { rotate: 0deg; color: var(--main-ink); }
+  table.list tbody.group > tr:first-child:has(a.opens) { cursor: pointer; }          /* (the whole row opens it: ui.js) */
+  /* A row whose box turns it on (email logins, guest access): what it opens is there only while it is on. */
+  table.list tbody.group:has(> tr:first-child input[data-switches]:not(:checked)) a.opens, table.list tbody.group[data-off] a.opens { visibility: hidden; }
+  table.list tbody.group:has(> tr:first-child input[data-switches]:not(:checked)) > tr.under, table.list tbody.group[data-off] > tr.under { display: none; }
+  table.list tbody.group:has(> tr.under:not([hidden])) > tr, table.list tbody.group:has(> tr.under:not([hidden])) > tr:hover { background: var(--main-wash); }
+  table.list tr.under > td[colspan] { padding: 0 var(--s-4) var(--s-4) calc(var(--s-2) + var(--control-sm) + var(--s-3)); border-block-start: 0; }
+  .tablewrap table.list tr.under thead th { position: static; }          /* (a short list inside a list: its headings stay with it) */
+  table.list tbody.group:has(> tr.under:not([hidden])) > tr.removable:has(label.remove input:checked) { background: var(--danger-soft); }
+  /* A form that pops open inside an opened row (Add floor) stands in the row, under its button, instead of over
+     what follows: the list round it would cut off whatever hung out of its last row. */
+  tr.under .listbar { min-block-size: 0; }
+  tr.under .listbar:has(details.menu[open]) { align-items: flex-start; }
+  tr.under > td[colspan] > .listing { padding-block-start: var(--s-2); --gap: var(--s-2); }
+  tr.under details.menu[open]:has(> .pop.form) { display: block; text-align: end; }
+  tr.under .pop.form { position: static; inline-size: var(--form); max-inline-size: 100%; margin-block-start: var(--s-2); box-shadow: none; text-align: start; --gap: initial; }       /* (spaced inside as every form is, not as the row round it) */
+  /* A fold in a cell of a list (a floor's tracing image): opened, its boxes have the room of a small form (the
+     column makes way for it), and the row's other cells stand at its top, beside what was pressed. */
+  table.list td > details.fold > .helpbody { inline-size: var(--form); }
+  table.list tr:has(> td > details.fold[open]) > td { vertical-align: top; }
+  table.list tr.under > td[colspan] > .listing { animation: arrive var(--t-2) var(--ease-enter); }          /* (opened, it arrives as a menu does) */
+  table.list tr.under[data-kept] > td[colspan] > .listing { animation: none; }          /* (open again as the page is drawn again: it was there already) */
+  table.list tr.under > td[colspan] > .listing { contain: inline-size; }          /* (what a row opens onto takes the row's width, and never moves the columns over it) */
+  /* a heading that sorts: the arrow says which way, and shows faintly where a press would sort */
+  .sort { display: inline-flex; align-items: center; gap: var(--s-1); min-block-size: 0; padding: 0; border: 0; border-radius: var(--r-1); background: none; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
+  .sort::after { content: '↕'; content: '↕' / ''; opacity: 0; font-weight: var(--weight); transition: opacity var(--t-1) var(--ease); }       /* (a sign for the eye only) */
+  th.n > .sort { flex-direction: row-reverse; }          /* (so that the word stands over its numbers) */
+  .sort:hover { color: var(--ink); background: none; } .sort:hover::after { opacity: var(--dim); }
+  @media (hover: none) { .sort::after { opacity: var(--dim); } }          /* (where nothing hovers, a finger is shown that the heading sorts, as a list of cards shows it, below) */
+  .sort .dir { color: var(--main-ink); }
+  .sort:has(.dir)::after, [aria-sort] > .sort::after { content: none; }
+  [aria-sort] > .sort { color: var(--ink); font-weight: var(--weight-bold); }
+  [aria-sort=ascending] > .sort[role=button]::before, [aria-sort=descending] > .sort[role=button]::before { order: 1; color: var(--main-ink); }
+  [aria-sort=ascending] > .sort[role=button]::before { content: '↑'; } [aria-sort=descending] > .sort[role=button]::before { content: '↓'; }
+  p.more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-2) var(--s-3); padding: var(--s-2); color: var(--ink-2); font-size: var(--text-sm); }
+  /* while a list is edited its cells are boxes: quieter than boxes standing alone, so the list still reads as a list */
+  table.list.editing td { padding: var(--s-1) var(--s-1); }
+  table.list.editing td:first-child { padding-inline-start: var(--s-2); }
+  table.list.editing td:not(:has(input, select, textarea)) { padding-inline: var(--s-3); }          /* (what is only read in such a row stands under its heading, as it does when nothing is edited) */
+  table.list.editing :where(input:not([type=checkbox], [type=color], [type=file])), table.list.editing :where(select) { border-color: var(--line); border-block-end-color: var(--edge); background: transparent; }       /* (its foot is drawn firmly: an empty box is found by it) */
+  table.list.editing :where(input):hover, table.list.editing :where(select):hover { border-color: var(--edge); }
+  table.list.editing :where(input, select):focus-visible { background: var(--surface); }
+  table.list.editing td > :where(input:not([type=checkbox], [type=color], [type=file])), table.list.editing td > :where(select), table.list.editing td > :where(.fields) { min-inline-size: var(--field-sm); }
+  table.list.editing td > select { min-inline-size: max-content; }          /* (a list to pick from is as wide as its longest choice, which is less than a box to type in needs: what is chosen is never cut short) */
+  table.list.editing td:has(> select) { inline-size: var(--label-wide); }          /* (...and asks for enough to say its choice in full, where the list has it to give) */
+  table.list.editing .what .fields { min-inline-size: var(--label-wide); }
+  table.list.editing td.n > input { min-inline-size: 0; }
+  table.list.editing .what > input:not([type=color]) { min-inline-size: var(--label-wide); }
+  table.list.editing .chips > input:not(.addchip) { min-inline-size: var(--field-sm); }
+  table.list.editing .what > .filename > input, table.list.editing .what .fields > .filename > input { min-inline-size: var(--field-sm); }          /* (a file's name, its ending beside it, alone or over its folder: the room of a box in a list, whatever else the row holds) */
+  table.list.editing td > .fields:not(:has(input, select, textarea)) { min-inline-size: 0; }          /* (words alone one over another, a size or a date: no box in them to keep room for) */
+  /* (In a window of middling width the boxes ask for a little less, and a first and a last name stand one over the
+     other as an email and a phone do, so that a list of people can be edited as a list beside the panel. A list
+     that is still too wide for its room becomes cards, below.) */
+  @media (max-width: 95.99rem) {
+    table.list.editing td > :where(input:not([type=checkbox], [type=color], [type=file])), table.list.editing td > :where(.fields), table.list.editing .chips > input:not(.addchip) { min-inline-size: var(--label); }
+    table.list.editing .what .fields { grid-template-columns: minmax(0, 1fr); min-inline-size: var(--field-sm); }
+    table.list.editing .what > input:not([type=color]) { min-inline-size: var(--field-sm); }
+  }
+  /* Where a list has less room than its table needs (see .tablewrap: ten of its ems), each of its rows is a card.
+     (Asked of the list, not of the window: one answer for each list, which all its cells share. On paper nothing
+     scrolls sideways, so a page too narrow for the columns, an upright one, is printed as cards.) */
+  @container list (max-width: 10em) {
+    table.stack, table.stack tbody { display: block; }
+    table.stack thead { display: none; }
+    /* (A list that is sorted on the page keeps the headings that sort, as a line over its cards: there is no
+       Sort menu to do it instead. They show their arrows always where there is no pointer to hover with.) */
+    table.stack thead:has(.sort[role=button]):not(:has(+ tbody > tr:only-child)) { display: block; }          /* (not over a list of one: there is nothing to sort) */
+    table.stack thead:has(.sort[role=button]) > tr { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); padding: var(--s-2) var(--s-3); border-block-end: var(--hair) solid var(--line); background: var(--sunken); }
+    table.stack thead:has(.sort[role=button]) th { display: none; padding: 0; border: 0; background: none; }
+    table.stack thead:has(.sort[role=button]) th:has(> .sort[role=button]) { display: block; position: static; }
+    table.stack thead .sort[role=button]:not([aria-sort] > *)::after { opacity: var(--dim); }
+    table.stack thead th.n > .sort { flex-direction: row; }
+    @media (pointer: coarse) { table.stack thead .sort[role=button] { min-block-size: var(--control-sm); padding-inline: var(--s-1); } table.stack thead:has(.sort[role=button]) > tr { padding-block: 0; } }          /* (a finger's worth to press, which is room enough round its words: the line adds none) */
+    table.stack [data-row][data-changed] > :where(td):first-child, table.stack [data-row][data-changed] > :where(tr):first-child > td:first-child { box-shadow: none; }
+    table.stack tr[data-row][data-changed] { box-shadow: inset var(--accent-rule) 0 0 var(--highlight); }
+    table.stack tbody tr.part { padding-block: var(--s-1); background: var(--sunken); }
+    table.stack tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); padding: var(--s-3); border-block-start: var(--hair) solid var(--line); }       /* (one column, no wider than the card: a long address in a cell is broken, not cut off) */
+    table.stack tbody tr:first-child { border-block-start: 0; }
+    table.stack tbody.group + tbody.group > tr:first-child { border-block-start: var(--hair) solid var(--line); }
+    table.stack tbody.group + tbody.group > tr:first-child > td { border-block-start: 0; }
+    table.stack tr.under > td[colspan] { padding: 0; }
+    table.stack tr.under > td[colspan] > .listing { justify-self: stretch; }
+    /* (A card's label stands on the first line of what it labels, as a line of the panel's does (.line): beside a box, at its middle.) */
+    table.stack tbody td, table.stack.editing td { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); align-items: baseline; gap: var(--s-2); padding: 0; border: 0; inline-size: auto; text-align: start; overflow-wrap: anywhere; }
+    table.stack tbody td:has(> :is(input, select, textarea)) { align-items: center; }
+    table.stack tbody td > .chips:has(> :first-child:is(.ref, .has))::before { content: '\200b'; inline-size: 0; margin-inline-end: calc(var(--s-3) * -1); }          /* (beside mentions, the words of the first are the line it stands on, not the foot of its mark: see .line) */
+    table.stack tbody td > .chips > .ref { max-inline-size: 100%; }          /* (and a long first one stays on that line, folding within it, rather than going under it, its label left beside nothing) */
+    table.stack tbody td::before { content: attr(data-label); font-size: var(--text-xs); font-weight: var(--weight-mid); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--ink-2); }
+    table.stack tbody td:not([data-label]) { grid-template-columns: minmax(0, 1fr); }
+    table.stack tbody td:not([data-label])::before { content: none; }
+    table.stack tbody td:empty { display: none; }
+    table.list.stack tbody td.end { inline-size: auto; justify-items: end; }
+    table.stack.editing td:first-child { padding-inline-start: 0; }
+    table.stack.editing td:has(> select), table.stack :is(th, td).n { inline-size: auto; }
+    table.stack.editing td:not(:has(input, select, textarea)) { padding-inline: 0; }
+    table.stack tbody td { justify-items: start; }
+    table.stack tbody td > input, table.stack tbody td > select, table.stack tbody td > .fields, table.stack tbody td > .what, table.stack tbody td > .chips, table.stack tbody td > details.fold[open] { justify-self: stretch; }
+    table.stack td > details.fold > .helpbody { inline-size: auto; }
+    table.stack .fields.two:has(> input[type=password]) { grid-template-columns: minmax(0, 1fr); }          /* (a pair of password boxes: one over the other, their words in full) */
+    table.stack td.end label.remove > span:not(.ico) { display: inline; }          /* (alone at the foot of a card, the trash can says what it is) */
+    table.stack .fields > button.hash { justify-self: start; }          /* (under its size, where it starts, and not stretched across the card) */
+    table.stack .what small { inline-size: auto; max-inline-size: none; }          /* (on a card there is no column for the line under a name to keep narrow: it takes the card's width) */
+    table.stack .quietlink { overflow-wrap: anywhere; }          /* (an address longer than the card is narrow folds where it must, not only at its @) */
+  }
+
+  /* ----- label.remove: marks a row to be deleted with the next Save -----
+     <label class="remove" title="Delete"><input type="checkbox" name="…-remove">icon <span>Delete</span></label>; its row is .removable
+     With data-keeps it takes something off that is kept (a device unassigned, a place no longer backed up to): Save does not ask about those. */
+  label.remove { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1); min-inline-size: var(--control-sm); min-block-size: var(--control-sm); padding: 0 var(--s-2); border: var(--hair) solid transparent;
+    border-radius: var(--r-2); color: var(--ink-2); font-size: var(--text-sm); cursor: pointer; transition: background-color var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease); }
+  :is(label.remove, label.drop, .editswitch) input { position: absolute; inset: 0; opacity: 0; pointer-events: none; }       /* (the tick itself is out of sight, within its label: the label is what is pressed) */
+  label.remove > span:not(.ico) { display: none; }
+  @media (hover: hover) { label.remove:hover { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); } }          /* (see .drop: not under a finger) */
+  label.remove:has(input:checked) { border-color: var(--danger); background: var(--danger); color: var(--on-danger); }
+  label.remove:has(input:checked) > span:not(.ico) { display: inline; }
+  label.remove:has(input:checked) > span:not(.ico)::after { content: ' on Save'; }
+  label.remove.wordy { min-block-size: var(--control); border-color: var(--danger-line); color: var(--danger); }        /* where it stands alone, it says what it does */
+  label.remove.wordy > span:not(.ico) { display: inline; }
+  .removable:has(label.remove input:checked) { background: var(--danger-soft); }
+  /* (what a marked row says is struck out, in every cell but the one that holds the mark, and so is what its boxes hold; a card keeps its words readable: they say what deleting does) */
+  tr.removable:has(label.remove input:checked) > td:not(.end), .removable:has(label.remove input:checked) input:not([type=checkbox]),
+  .removable:has(label.remove input:checked) select { text-decoration: line-through; }
+
+  /* .has: a mention with a × that takes it off with the next Save (label.drop), and the box that adds one (input.addchip) */
+  .has { display: inline-flex; align-items: center; gap: var(--s-0); max-inline-size: 100%; }
+  .has:has(.drop input:checked) > .ref, .has:has(.drop input:checked) > b { border-color: var(--danger-line); background: var(--danger-soft); text-decoration: line-through; }
+  label.drop { position: relative; display: inline-grid; place-items: center; flex: none; inline-size: var(--badge); block-size: var(--badge); border-radius: var(--r-full); color: var(--ink-2); font-size: var(--text); line-height: 1; cursor: pointer;
+    transition: background-color var(--t-1) var(--ease), color var(--t-1) var(--ease); }
+  @media (hover: hover) { label.drop:hover { background: var(--danger-soft); color: var(--danger); } }
+  label.drop:has(input:checked) { background: var(--danger); color: var(--on-danger); }
+  input.addchip { flex: none; inline-size: var(--field-xs); block-size: var(--control-sm); border-style: dashed; border-radius: var(--r-full); font-size: var(--text-sm); }
+  @media (pointer: coarse) { label.drop, label.remove { min-inline-size: var(--control); min-block-size: var(--control); } input.addchip { font-size: var(--text-md); } .ref { min-block-size: var(--control-sm); } .tag a { position: relative; } }
+  @media (pointer: coarse) { .tag a::after { content: ''; position: absolute; inset: calc(var(--s-3) * -1); } }          /* (the x of a tag has a finger's worth to be pressed round it, and the tag stays the size of its words: drawn as a box, it looked like one to type in) */
+  @media (pointer: coarse) { table.list .chips { row-gap: 0; } table.list .fields:has(> button.hash) { row-gap: 0; } }          /* (mentions one over another, a size over its SHA-256, already have a finger's height each: no more air between them) */
+
+  /* ----- .find: a box to search in, with a magnifier ----- */
+  .find { position: relative; display: block; }
+  .find > label { display: block; }
+  .find .ico { position: absolute; inset-block: 0; inset-inline-start: var(--s-2); align-items: center; color: var(--ink-3); pointer-events: none; }
+  .find input { padding-inline: var(--s-3); border-radius: var(--r-full); }
+  .find:has(.ico) input { padding-inline-start: calc(var(--s-2) * 2 + var(--icon)); }
+
+  /* what has been changed on a page and is not yet saved: its box, and the row it is in (ui.js marks them) */
+  :where(input, select, textarea)[data-changed] { border-color: var(--highlight); background: var(--highlight-wash); }
+  table.list.editing :where(input, select)[data-changed] { border-color: var(--highlight); background: var(--highlight-wash); }
+  /* (A changed box the browser will not send as it stands, a required one emptied, is wrong before it is changed: Save was stopped by it.) */
+  :where(input, select, textarea)[data-changed]:user-invalid { border-color: var(--danger); background: var(--danger-soft); }
+  table.list.editing :where(input, select)[data-changed]:user-invalid { border-color: var(--danger); background: var(--danger-soft); }
+  /* (So is the box a refused save was about, as far as the server could tell: ui.js, wrong.) */
+  :where(input, select, textarea)[aria-invalid=true], table.list.editing :where(input, select)[aria-invalid=true] { border-color: var(--danger); background: var(--danger-soft); }
+  [data-row][data-changed] > :where(td):first-child, [data-row][data-changed] > :where(tr):first-child > td:first-child, [data-row][data-changed] > :where(header):first-child,
+  [data-row][data-changed] > :where(div):first-child, [data-row][data-changed] > :where(a):first-child { box-shadow: inset var(--accent-rule) 0 0 var(--highlight); }          /* (the first thing in it: a cell, a card's heading or its mark) */
+  /* For whoever has their system draw its own colors: the marks that are colors keep them, and what is chosen is outlined. */
+  @media (forced-colors: active) {
+    .sw, .minidev, .dev, .jack, .tile-icon { forced-color-adjust: none; }
+    [aria-current], [aria-pressed=true], [aria-selected=true], label:has(> input:checked) { outline: var(--rule) solid Highlight; outline-offset: calc(var(--rule) * -1); }
+  }
+  /* what was changed last, pulsing twice in the highlight color (an undo, a change from elsewhere) */
+  .changed { border-radius: var(--r-2); animation: changed var(--t-pulse) ease-in-out 2; }
+  @keyframes changed { 50% { background-color: var(--highlight-soft); box-shadow: var(--ring-highlight); } }
+  @media (prefers-reduced-motion: reduce) {
+    .changed { animation: none; box-shadow: var(--ring-highlight); }
+    a.goto:hover .ico, .layer:hover .up, .model:hover, .model:focus-within { translate: none; }          /* (a nudge on hover is movement too) */
+  }
+  [data-swap] { transition: opacity var(--t-1) linear; }         /* (and back as it arrives, as gently) */
+  .loading { opacity: var(--dim); transition: opacity var(--t-2) linear var(--t-2); }       /* a list being fetched again (only once it has taken a moment) */
+}

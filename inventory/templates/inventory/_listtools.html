@@ -1,0 +1,32 @@
+{% comment %}What can be done with a whole list, at the right of the bar over it (.listbar): Add (for a login that may add here, Edit on or
+not: Edit is for changing and deleting what is there; add2 and adding2, a second thing to add there, Downloads' folders), Sort,
+Cards or List, and Export last (for the roles that may export). Every part is for the lists that have it. add and adding: the template of the list's
+Add form, and what its button says. sorts and sort: what the Sort menu offers, and the order in force. A list with two
+views gives usual (the view shown unless the address asks for the other), view, as_cards and as_list (what each view
+shows, for the tooltips). One that can be exported gives what (a line saying what an export holds); People gives contacts too
+(a line saying what the contact lists are for), for its vCard and its CSVs for Google and Outlook: the vCard is sent by a
+form of the page's own (#asvcard, outside its one form), with the list's filters and the box that puts photos in it. A list
+that may have nothing in it gives listed (how many it lists): with nothing to sort, to switch the view of or to export, only
+Add is offered (and no Sort for a list of one).{% endcomment %}
+{% load assets %}<div class="tools">
+  {% if add and editable %}<details class="menu add"><summary class="primary">{% icon 'plus' %} {{ adding }}</summary>
+    <div class="pop form">{% include add %}</div></details>{% endif %}
+  {% if add2 and editable %}<details class="menu add"><summary>{% icon 'plus' %} {{ adding2 }}</summary>
+    <div class="pop form">{% include add2 %}</div></details>{% endif %}
+  {% if listed != 0 %}{% if sorts and listed != 1 %}<details class="menu"><summary title="Sort">{% icon 'sort' %} <span>Sort{% for key, label in sorts %}{% if key|cut:"-" == sort|cut:"-" %}: {{ label }}{% endif %}{% endfor %}</span> <span class="chev">{% icon 'chevron' %}</span></summary>
+    <div class="pop choices">{% for key, label in sorts %}{% sortlink key label %}{% endfor %}</div></details>{% endif %}
+  {% if usual %}<div class="viewswitch" role="group" aria-label="View">
+    <a href="{% if usual == 'cards' %}{% narrowed view='' %}{% else %}{% narrowed view='cards' %}{% endif %}" data-set="view={% if usual != 'cards' %}cards{% endif %}" data-keep {% if view == 'cards' %}aria-current="true"{% endif %} title="{{ as_cards }}" aria-label="Cards">{% icon 'shapes' %} <span>Cards</span></a>
+    <a href="{% if usual == 'list' %}{% narrowed view='' %}{% else %}{% narrowed view='list' %}{% endif %}" data-set="view={% if usual != 'list' %}list{% endif %}" data-keep {% if view == 'list' %}aria-current="true"{% endif %} title="{{ as_list }}" aria-label="List">{% icon 'list' %} <span>List</span></a></div>{% endif %}
+  {% if what and exports %}<details class="menu"><summary class="icon" title="Export" aria-label="Export">{% icon 'download' %}</summary>
+    <div class="pop choices"><p>{{ what }}</p>
+      <a href="{% narrowed export='xlsx' %}">{% icon 'download' %} Excel</a>
+      <a href="{% narrowed export='csv' %}">{% icon 'download' %} CSV</a>
+      <a href="{% narrowed export='pdf' %}">{% icon 'download' %} PDF</a>
+      {% if contacts %}<hr><p>{{ contacts }}</p>
+      {% for key, value in g.items %}{% if key != 'export' and key != 'photos' %}<input type="hidden" name="{{ key }}" value="{{ value }}" form="asvcard">{% endif %}{% endfor %}<input type="hidden" name="export" value="vcf" form="asvcard">
+      <button type="submit" form="asvcard">{% icon 'download' %} vCard</button>
+      <label class="check"><input type="checkbox" name="photos" value="1" form="asvcard"> Include photos</label>
+      <a href="{% narrowed export='google' %}">{% icon 'download' %} Google CSV</a>
+      <a href="{% narrowed export='outlook' %}">{% icon 'download' %} Outlook CSV</a>{% endif %}</div></details>{% endif %}{% endif %}
+</div>

@@ -1,0 +1,8 @@
+{% comment %}What a person has, as chips: what they carry, then their devices on the map. While editing, each chip has a
+× that takes it off them on Save (a carried line goes; a device stays on the map, theirs no longer). And a box that
+adds something they carry, by its model, for a login that edits People, Edit on or not: adding needs no Edit. With
+Edit off it is saved as soon as a model is picked (data-sends), and only it: the row sends nothing else.
+Wants: r (the person's row) and p (the person).{% endcomment %}
+{% load assets %}{% for i in r.items %}<span class="has">{% if i.quantity != 1 %}<b>{{ i.quantity }}</b> × {% endif %}{% if i.product %}{% ref i.product %}{% else %}<span class="ref">{{ i.label }}</span>{% endif %}{% if editing %}<label class="drop" title="Delete on Save"><input type="checkbox" name="p{{ p.pk }}-drop" value="i:{{ i.pk }}" aria-label="Delete {{ i.label }}">×</label>{% endif %}</span>{% endfor %}
+{% for d in r.devices %}<span class="has">{% ref d %}{% if editing %}<label class="drop" title="Unassign on Save"><input type="checkbox" name="p{{ p.pk }}-drop" value="d:{{ d.pk }}" aria-label="Unassign {{ d.name }}">×</label>{% endif %}</span>{% endfor %}
+{% if editing or editable %}<input type="text" class="addchip" name="p{{ p.pk }}-add" data-pick="model" data-kinds="Laptop,Tablet" readonly placeholder="Add"{% if not editing %} data-sends{% endif %} aria-label="Add a portable device to {{ p.name }} (click to select a model)" title="{% if editing %}Add a portable device{% else %}Add a portable device: it is added as soon as you select a model{% endif %}"><input type="hidden" name="p{{ p.pk }}-add" value="">{% endif %}

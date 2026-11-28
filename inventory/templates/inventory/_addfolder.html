@@ -1,0 +1,5 @@
+{% load assets %}{# Downloads: Add folder (see _listtools.html), in the folder open or at the top of the place open. Part of the page's one form: its button saves the page. #}
+<h3>Add a folder {% if folder %}to {{ folder.name }}{% else %}to {{ place.name }}{% endif %}</h3>
+<label>Name <input type="text" name="new-folder" maxlength="255" placeholder="e.g. Forms" autocomplete="off"></label>
+<p class="hint">Folders go up to ten deep. Drag files onto a folder in the list to move them there, with Edit on.</p>
+<button type="submit" class="primary" name="adding" value="folder">{% icon 'plus' %} Add folder</button>

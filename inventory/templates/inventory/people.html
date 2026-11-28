@@ -1,0 +1,109 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}People – {% endblock %}
+{% block panelname %}People{% endblock %}
+{% block before %}
+{# What is being looked at, kept for the panel's choices and the address; searching is the bar's search box, which leads here with what was typed. #}
+<form method="get" data-live hidden>
+  <input type="hidden" name="q" value="{{ g.q }}"><input type="hidden" name="building" value="{{ g.building }}">
+  <input type="hidden" name="view" value="{% if view == 'cards' %}cards{% endif %}"><input type="hidden" name="sort" value="{{ g.sort }}">
+  <input type="hidden" name="rows" value="{{ g.rows }}">
+</form>
+{# The Export menu's vCard and the Add menu's Import each send a form of their own, whose boxes stand in those menus (form="…"): it cannot stand inside the page's one form. #}
+{% if exports %}<form method="get" id="asvcard" hidden></form>{% endif %}
+{% if editable %}<form method="post" action="{% url 'people_import' %}" enctype="multipart/form-data" id="contactsin" hidden>{% csrf_token %}</form>{% endif %}
+{# While editing, the page is one form: the rows of the list are changed where they stand, and Add is part of it. #}
+{% if editing or editable %}<form method="post" data-track autocomplete="off" data-warns-title="Change links?" data-remove-note="Equipment recorded as carried by a person is deleted with them, and so is any login they have; devices assigned to them stay on the map, unassigned.">{% csrf_token %}
+{# What a room box offers (a row's, while editing; Add person's): a district has thousands of rooms, asked for the first time one is used (names.js), and never carried by the list as it is drawn again in place. #}
+<datalist id="roomnames"></datalist>
+{# What a row's Building box offers, put into it as it is reached (names.js): the buildings, each once for the page, not once in every row. #}
+<template id="buildingnames"><option value="">No building</option>{% for b in buildings %}<option value="{{ b.pk }}">{{ b.name }}</option>{% endfor %}</template>{% endif %}
+{% endblock %}
+{% block after %}{% if editing or editable %}</form><script src="{% asset 'inventory/picker.js' %}" defer></script><script src="{% asset 'inventory/names.js' %}" defer></script>{% endif %}{% endblock %}
+{% block panel %}
+<h1 class="sr">People</h1>
+{# The stack (people_page.py): everyone, or the people of one building, the buildings about it as the map's front has them. #}
+<div id="stack" class="flow" data-swap>{% include 'inventory/_levels.html' with s=stack %}</div>
+{# The page's help, at the foot of the panel as every page's is. #}
+{% help %}<dl>
+  <dt>Who is listed</dt><dd>Everyone, or the people of the building chosen at the top of the panel (or of no building), with their rooms{% if sees.equipment %} and what they carry{% endif %}. Someone is based in one building, in one or more of its rooms; a name opens them, among the others of their building.</dd>
+  <dt>List and Cards</dt><dd><b>List</b> has a row for each person; <b>Cards</b>, a card each. A name opens the person's page{% if admin %}, with their files and their login{% endif %}.</dd>
+  {% if sees.people_email %}<dt>Email</dt><dd>A person with none entered has the default address (first initial and last name) once an email domain is set in Settings → Users.</dd>{% endif %}
+  <dt>Search</dt><dd>The search box at the top of the page: <i>All results … in People</i> lists every match here, rooms{% if sees.equipment %} and what they carry{% endif %} included.</dd>
+  {% if exports %}<dt>Export</dt><dd>The download button beside the view switch saves the list as shown: Excel, CSV or PDF. Or as contacts for an address book, by name: a vCard (Apple Contacts, Google Contacts, Outlook; with their photos if <i>Include photos</i> is checked), or a CSV for Google Contacts or for Outlook. A long list takes a while to make: until it begins to download, its choice in the menu says <i>Making the file…</i></dd>{% endif %}
+  {% if editable %}<dt>Import</dt><dd><b>Add person</b>, then <b>Import contacts</b>: a vCard or CSV file from Apple, Google or Outlook, or a People export. A preview shows who would be added, updated or skipped, and why; nothing changes until you import. Updating the people already here takes Edit on.</dd>
+  <dt>Edit</dt><dd>Add someone with <b>Add person</b>, Edit on or not; with Edit on, change a person in their row or on their card. Deleting a person deletes what they carry and any login they have{% if admin %}, with the files and folders kept for them, and takes them off the buildings whose files they manage (Save names all of it first){% endif %}; devices assigned to them stay on the map, unassigned.{% if not admin %} Only an admin can delete someone who has files.{% endif %}{% if own %} Your own entry has no Delete: it is the login you are using.{% endif %} A device on the map is assigned in its panel there, with <i>Assigned to</i>.</dd>
+  <dt>Building and rooms</dt><dd>Choose the building first: the room boxes offer its rooms. Another building chosen moves the person there, letting go of their rooms in the one before. On the map, someone added to a room of another building moves there too.</dd>{% endif %}
+</dl>{% endhelp %}
+{% endblock %}
+{% block stage %}
+{# (A person's page is a level down from the stack: going there moves it, data-down.) #}
+<section class="listing" id="results" data-swap data-down>
+  <header class="listbar">
+    <p class="count"><b>{{ found|num }}</b> {{ found|pluralize:"person,people" }}
+      {% include 'inventory/_qchip.html' %}
+      {% if filtered %}<a class="clear" href="{% narrowed q='' rows='' %}" data-set="q=" data-clears="rows" data-keep>Clear filters</a>{% endif %}</p>
+    {% include 'inventory/_listtools.html' with listed=found usual='list' as_cards='A card for each person' as_list='One row per person' what='The people listed here, one row each:' contacts='As contacts, for Apple, Google or Outlook:' add='inventory/_addperson.html' adding='Add person' %}
+  </header>
+  {% if not rows %}
+  <div class="empty">{% icon 'people' %}{% if filtered %}<b>No matches</b><span><a href="{% narrowed q='' rows='' %}" data-set="q=" data-clears="rows" data-keep>Clear filters</a> to see everyone.</span>{% else %}<b>No people yet</b>{% if editable %}<span>Add them here with Add person, or as a room's occupants on the map.</span>{% endif %}{% endif %}</div>
+  {% elif view == 'list' %}
+  <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
+    <thead><tr>{% th 'last' 'Name' %}{% th 'role' 'Title' %}{% if sees.people_email and sees.people_phone %}{% th 'email' 'Contact' 'Email' 'phone' 'Phone' %}{% elif sees.people_email %}{% th 'email' 'Email' %}{% elif sees.people_phone %}{% th 'phone' 'Phone' %}{% endif %}{% th 'building' 'Location' 'Building' 'room' 'Room' %}{% if sees.equipment %}<th>Equipment</th>{% endif %}{% if editing %}<th class="end"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for r in rows %}{% with p=r.person %}<tr class="removable" data-row>
+      {# (Their picture and their name lead to the same page: the keyboard is given the name, and while the name is boxes, the picture.) #}
+      <td><div class="what"><a href="{% url 'person' p.pk %}" title="Open {{ p.name }}" {% if editing %}aria-label="Open {{ p.name }}"{% else %}tabindex="-1" aria-hidden="true"{% endif %}>{% include 'inventory/_avatar.html' %}</a>
+        {% if editing %}<div class="fields two"><input type="text" name="p{{ p.pk }}-first" value="{{ p.first_name }}" maxlength="60" placeholder="First name" aria-label="First name of {{ p.name }}"{% if r.warns %} data-warns="{{ r.warns }}"{% endif %}>
+          <input type="text" name="p{{ p.pk }}-last" value="{{ p.last_name }}" maxlength="60" required placeholder="Last name" aria-label="Last name of {{ p.name }}"{% if r.warns %} data-warns="{{ r.warns }}"{% endif %}></div>
+        {% else %}<div><a href="{% url 'person' p.pk %}">{{ p.name }}</a></div>{% endif %}</div></td>
+      <td data-label="Title">{% if editing %}<input type="text" name="p{{ p.pk }}-role" value="{{ p.role }}" maxlength="100" aria-label="Title of {{ p.name }}">{% else %}{{ p.role }}{% endif %}</td>
+      {% if sees.people_email or sees.people_phone %}<td data-label="Contact">{% if editing %}<div class="fields">{% if sees.people_email %}<input type="text" inputmode="email" name="p{{ p.pk }}-email" value="{{ p.email }}" placeholder="{{ r.usual|default:'Email' }}" aria-label="Email of {{ p.name }}">{% endif %}
+        {% if sees.people_phone %}<input type="text" inputmode="tel" name="p{{ p.pk }}-phone" value="{{ p.phone }}" maxlength="40" placeholder="Phone" aria-label="Phone of {{ p.name }}">{% endif %}</div>{% else %}<div class="fields">{% if sees.people_email and r.email %}<a class="quietlink" href="mailto:{{ r.email|urlencode:'@' }}">{{ r.email|breakable }}</a>{% endif %}
+        {% if sees.people_phone and p.phone %}<a class="quietlink" href="tel:{{ p.phone|dial }}">{{ p.phone }}</a>{% endif %}</div>{% endif %}</td>{% endif %}
+      {# Where they are based: their building, then their rooms in it (one column: side by side, the two left no room for the rest in a window of middling width). While editing, the building's box, then a box for each room, which offers that building's (a second room is added on the person's page). #}
+      <td data-label="Location">{% if editing %}<div class="fields">{% include 'inventory/_buildingbox.html' with fill=1 %}{% include 'inventory/_roomboxes.html' %}</div>{% else %}<div class="chips">{% if r.building %}{% ref r.building %}{% endif %}{% for room in r.rooms %}{% ref room %}{% endfor %}</div>{% endif %}</td>
+      {% if sees.equipment %}<td data-label="Equipment"><div class="chips">{% include 'inventory/_equipment.html' %}</div></td>{% endif %}
+      {# (What goes with them is said before Save: r.says, to an admin. The login's own entry has no Delete: the login it is using would go with it.) #}
+      {% if editing %}<td class="end">{% if p.pk != own %}<label class="remove" title="Delete this person"{% if r.says %} data-says="{{ r.says }}"{% endif %}><input type="checkbox" name="p{{ p.pk }}-remove" aria-label="Delete {{ p.name }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</td>{% endif %}
+    </tr>{% endwith %}{% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="cards small">
+    {% for r in rows %}{% with p=r.person %}
+    {% if editing %}
+    {# (Laid out as it is read: its name and title are boxes where they stand, under the picture that opens the person; Delete is at its foot, as a row's is on a phone.) #}
+    <article class="card removable" data-row>
+      <div class="what"><a href="{% url 'person' p.pk %}" title="Open {{ p.name }}" aria-label="Open {{ p.name }}">{% include 'inventory/_avatar.html' %}</a>
+        <div class="fields"><div class="fields two"><input type="text" name="p{{ p.pk }}-first" value="{{ p.first_name }}" maxlength="60" placeholder="First name" aria-label="First name of {{ p.name }}"{% if r.warns %} data-warns="{{ r.warns }}"{% endif %}>
+          <input type="text" name="p{{ p.pk }}-last" value="{{ p.last_name }}" maxlength="60" required placeholder="Last name" aria-label="Last name of {{ p.name }}"{% if r.warns %} data-warns="{{ r.warns }}"{% endif %}></div>
+          <input type="text" name="p{{ p.pk }}-role" value="{{ p.role }}" maxlength="100" placeholder="Title" aria-label="Title of {{ p.name }}"></div></div>
+      <div class="lines">
+        {% if sees.people_email %}<label class="line"><span>Email</span><input type="text" inputmode="email" name="p{{ p.pk }}-email" value="{{ p.email }}" placeholder="{{ r.usual|default:'Email' }}" aria-label="Email of {{ p.name }}"></label>{% endif %}
+        {% if sees.people_phone %}<label class="line"><span>Phone</span><input type="text" inputmode="tel" name="p{{ p.pk }}-phone" value="{{ p.phone }}" maxlength="40" aria-label="Phone of {{ p.name }}"></label>{% endif %}
+        <label class="line"><span>Building</span>{% include 'inventory/_buildingbox.html' with fill=1 %}</label>
+        <div class="line"><span>Room</span><div class="v chips">{% include 'inventory/_roomboxes.html' %}</div></div>
+        {% if sees.equipment %}<div class="line"><span>Equipment</span><div class="v chips">{% include 'inventory/_equipment.html' %}</div></div>{% endif %}
+      </div>
+      {% if p.pk != own %}<p class="end"><label class="remove" title="Delete this person"{% if r.says %} data-says="{{ r.says }}"{% endif %}><input type="checkbox" name="p{{ p.pk }}-remove" aria-label="Delete {{ p.name }}">{% icon 'trash' %} <span>Delete</span></label></p>{% endif %}
+    </article>
+    {% else %}
+    <article class="card" data-row>
+      <a class="what" href="{% url 'person' p.pk %}" title="Open {{ p.name }}">{% include 'inventory/_avatar.html' %}
+        <div><b>{{ p.name }}</b>{% if p.role %}<small>{{ p.role }}</small>{% endif %}</div></a>
+      <div class="lines">
+        {% if sees.people_email and r.email %}<div class="line"><span>Email</span><div class="v"><a class="quietlink" href="mailto:{{ r.email|urlencode:'@' }}">{{ r.email|breakable }}</a></div></div>{% endif %}
+        {% if sees.people_phone and p.phone %}<div class="line"><span>Phone</span><div class="v"><a class="quietlink" href="tel:{{ p.phone|dial }}">{{ p.phone }}</a></div></div>{% endif %}
+        <div class="line"><span>Building</span><div class="v chips">{% if r.building %}{% ref r.building %}{% else %}<span class="quiet">None</span>{% endif %}</div></div>
+        <div class="line"><span>Room</span><div class="v chips">{% for room in r.rooms %}{% ref room %}{% empty %}<span class="quiet">None</span>{% endfor %}</div></div>
+        {% if r.items or r.devices or editable and sees.equipment %}<div class="line"><span>Equipment</span><div class="v chips">{% include 'inventory/_equipment.html' %}</div></div>{% endif %}
+      </div>
+    </article>
+    {% endif %}
+    {% endwith %}{% endfor %}
+  </div>
+  {% endif %}
+  {% include 'inventory/_more.html' %}
+</section>
+{% endblock %}

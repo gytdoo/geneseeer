@@ -1,0 +1,117 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}Inventory – {% endblock %}
+{% block panelname %}Inventory{% endblock %}
+{% block before %}
+{# What is being looked at, kept for the panel's choices and the address; searching is the bar's search box. #}
+<form method="get" data-live hidden>
+  <input type="hidden" name="q" value="{{ g.q }}"><input type="hidden" name="building" value="{{ g.building }}"><input type="hidden" name="in" value="{% if by_kind %}{{ building.pk }}{% endif %}">
+  <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="where" value="{{ where }}">
+  <input type="hidden" name="view" value="{% if view == 'list' %}list{% endif %}"><input type="hidden" name="show" value="{{ g.show }}">
+  <input type="hidden" name="sort" value="{{ g.sort }}"><input type="hidden" name="rows" value="{{ g.rows }}"><input type="hidden" name="switch" value="{{ switch.pk|default:'' }}">
+</form>
+{# While editing, the page is one form: models are changed on their cards, devices and held lines in their rows, and Add is part of it. #}
+{% if editing or editable %}<form method="post" enctype="multipart/form-data" data-track autocomplete="off">{% csrf_token %}
+{% include 'inventory/_itemlists.html' %}{# (The names Assigned to offers are asked for the first time it is used, names.js: neither the page nor a list drawn again in place carries them.) #}
+<datalist id="peoplenames"></datalist><script src="{% asset 'inventory/names.js' %}" defer></script>{% endif %}
+{% endblock %}
+{% block after %}{% if editing or editable %}</form>{% endif %}{% endblock %}
+{% block panel %}
+<h1 class="sr">Inventory</h1>
+{# The stack (inventory_page.py): every building's inventory or one building's at the top, the buildings about it; a type, or what is on a switch, a level down. Under it the types, until one is opened, and where things are kept, a filter: on a phone, in a sheet. #}
+<div id="stack" class="flow" data-swap>
+  {% include 'inventory/_levels.html' with s=stack %}
+  {% if types or kind_homes or locations or catalog or g.show %}
+  <button type="button" class="sheetbtn" popovertarget="narrow" data-fixture="sheet">{% icon 'filter' %} <span class="grow">{% if types %}Types and filters{% elif kind_homes %}Buildings and filters{% else %}Filters{% endif %}</span> {% if filtered %}<span class="tag warn">On</span>{% endif %} <span class="chev">{% icon 'chevron' %}</span></button>
+  <div class="sheet flow" id="narrow" popover role="group" aria-label="{% if types %}Types and filters{% elif kind_homes %}Buildings and filters{% else %}Filters{% endif %}">
+    <div class="sheethead"><b>{% if types %}Types and filters{% elif kind_homes %}Buildings and filters{% else %}Filters{% endif %}</b><button type="button" class="primary" popovertarget="narrow" popovertargetaction="hide">Show {{ total|num }} item{{ total|pluralize }}</button></div>
+    {% if types %}{% include 'inventory/_rows.html' with r=types %}{% endif %}
+    {% if kind_homes %}{% include 'inventory/_rows.html' with r=kind_homes %}{% endif %}
+    {% if locations %}{% include 'inventory/_rows.html' with r=locations %}{% endif %}
+    {% if catalog or g.show %}<h3>Catalog</h3>
+    <div class="levels"><a class="layer pick" href="{% if g.show == 'all' %}{% narrowed show='' %}{% else %}{% narrowed show='all' %}{% endif %}" data-set="show=all" role="button" aria-pressed="{% if g.show == 'all' %}true{% else %}false{% endif %}" title="In Cards view, also show catalog models with none recorded"><span class="grow"><b>Unused models</b></span><span class="n">{{ catalog|num }}</span></a></div>{% endif %}
+  </div>{% endif %}
+</div>
+{# The page's help, at the foot of the panel as every page's is. #}
+{% help %}<dl>
+  <dt>What is listed</dt><dd>Devices placed on the map, and what carts and storage hold and what people carry.</dd>
+  <dt>Cards and List</dt><dd><b>Cards</b> groups the items by model, with pictures; <b>List</b> has a row for each. A model's name opens its page: where each one is, its guides and manuals{% if sees.device_files %} and its files{% endif %}.</dd>
+  <dt>The panel</dt><dd>All buildings, or one, at the top. A type filters the list to that type, and its line leads back; opened for all buildings, it lists the buildings that have it. <b>Location</b> filters to what is on the map, in carts, with people or in storage.</dd>
+  <dt>Unused models</dt><dd>In Cards, also shows the catalog's models with none recorded, and their kinds among Types, at zero.</dd>
+  <dt>Search</dt><dd>The search box at the top of the page: <i>All results … in Inventory</i> lists every match here, notes, specs and rooms included.</dd>
+  {% if exports %}<dt>Export</dt><dd>The download button beside the view switch saves what is shown, a row for each item: Excel, CSV or PDF. A long list takes a while to make: until it begins to download, its choice in the menu says <i>Making the file…</i></dd>{% endif %}
+  {% if editable %}<dt>Edit</dt><dd>With Edit on, rename a model on its card, and change a device or a held item (in a cart, in storage or carried) in its row; the trash icon deletes a held item's row. <b>Add model</b> adds a new model to the catalog. A device is moved on the map.</dd>{% endif %}
+</dl>{% endhelp %}
+{% endblock %}
+{% block stage %}
+{# (A model's page is a level down from the stack: going there moves it, data-down.) #}
+<section class="listing" id="results" data-swap data-down>
+  <header class="listbar">
+    <p class="count"><b>{{ total|num }}</b> item{{ total|pluralize }}{% if where %} <span class="tag">{% for p in places %}{% if p.key == where %}{{ p.label }}{% endif %}{% endfor %}</span>{% endif %}
+      {% if g.show == 'all' %}<span class="tag">Unused models</span>{% endif %}{% include 'inventory/_qchip.html' %}
+      {% if filtered %}<a class="clear" href="{% narrowed q='' where='' show='' rows='' %}" data-set="q=" data-clears="where show rows" data-keep>Clear filters</a>{% endif %}</p>
+    {% include 'inventory/_listtools.html' with usual='cards' as_cards='Grouped by model, with pictures' as_list='One row per item' what='The items listed here, one row each:' add='inventory/_addmodel.html' adding='Add model' %}
+  </header>
+
+  {% if view == 'cards' and not sections or view != 'cards' and not rows %}
+  <div class="empty">{% icon 'box' %}{% if filtered %}<b>No matches</b><span><a href="{% narrowed q='' where='' show='' rows='' %}" data-set="q=" data-clears="where show rows" data-keep>Clear filters</a> to see everything.</span>{% else %}<b>Nothing recorded yet</b>
+    <span>Devices placed on the map are listed here, along with what carts and storage hold and what people carry.{% if catalog %}
+    The catalog has {{ catalog|num }} model{{ catalog|pluralize }} with none recorded: <a href="{% narrowed show='all' view='' rows='' %}" data-set="show=all" data-clears="view rows" data-keep>Unused models</a> shows {{ catalog|pluralize:"it,them" }}.{% endif %}{% if editable %}
+    Models come from the catalog: add one with Add model{% if admin %}, or import a catalog file in <a href="{% url 'map_files' %}">Settings → Files</a>{% endif %}.{% endif %}</span>{% endif %}</div>
+  {% elif view == 'cards' %}
+  {% for sec in sections %}
+  <section class="kind" style="--tint:{{ sec.color }}">
+    <h3>{{ sec.kind }} <em>{{ sec.n|num }}</em></h3>
+    <div class="models">
+      {% for c in sec.cards %}{% if c.p %}{% with p=c.p %}
+      {# (While its name is boxes, its picture is what leads to the model's page, for the keyboard as for the pointer.) #}
+      <article class="model {% if not c.n %}unused{% endif %}" {% if editing and c.first %}data-row{% endif %}>
+        <a class="shot" href="{% url 'model' p.pk %}{% if building %}?{% if by_kind %}in{% else %}building{% endif %}={{ building.pk }}{% endif %}" title="Open {{ p.label }}" {% if editing and c.first %}aria-label="Open {{ p.label }}"{% else %}tabindex="-1" aria-hidden="true"{% endif %}>{% if p.picture %}<img src="{{ p.picture.url }}" alt=""{% if forloop.parentloop.counter > 1 or forloop.counter > 8 %} loading="lazy"{% endif %}>{% else %}<span class="noshot">{% icon 'computer' %}</span>{% endif %}
+          {% if c.n %}<span class="tag" title="Number recorded">{{ c.n|num }}</span>{% endif %}</a>
+        <div class="about">{% if editing and c.first %}<input type="text" name="m{{ p.pk }}-maker" value="{{ p.maker }}" maxlength="40" placeholder="Manufacturer" aria-label="Manufacturer of {{ p.label }}">
+          <input type="text" name="m{{ p.pk }}-name" value="{{ p.name }}" maxlength="100" required aria-label="Name of {{ p.label }}">
+          {% else %}<small>{{ p.maker }}</small>
+          <a class="name" href="{% url 'model' p.pk %}{% if building %}?{% if by_kind %}in{% else %}building{% endif %}={{ building.pk }}{% endif %}"><b>{{ p.family }}</b>{% if p.detail %} <span>{{ p.detail }}</span>{% endif %}</a>{% endif %}
+          <small>{% if c.n %}{{ c.places }}{% else %}None recorded{% endif %}</small></div>
+      </article>
+      {% endwith %}{% else %}
+      <article class="model">
+        <a class="shot" href="{% narrowed kind=c.kind view='list' %}" title="View as a list" tabindex="-1" aria-hidden="true"><span class="noshot tinted">{% icon c.icon %}</span>
+          <span class="tag" title="Number recorded">{{ c.n|num }}</span></a>
+        <div class="about"><small>No model assigned</small>
+          <a class="name" href="{% narrowed kind=c.kind view='list' %}"><b>{{ c.kind }}</b></a>
+          <small>{{ c.places }}</small></div>
+      </article>
+      {% endif %}{% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  {% include 'inventory/_more.html' with rows=cards things='cards' %}
+  {% else %}
+  <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
+    {# (The headings say what the Sort menu says: the first sorts by type, then by name, and says which.) #}
+    <thead><tr>{% th 'type' 'Name' 'Type' 'name' 'Name' %}{% th '-qty' 'Quantity' cls='n' %}{% th 'location' 'Location' %}{% if sees.equipment %}{% th 'person' 'Assigned to' %}{% endif %}{% if sees.details %}<th>Specs</th>{% endif %}{% if addresses %}{% th 'ip' 'IP address' %}{% endif %}{% if sees.details %}<th>Notes</th>{% endif %}{% if editing %}<th class="end"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {# A row is a device on the map (r.device) or a line held somewhere (r.item). While editing, what can be changed here is a box; where a device stands is changed on the map. #}
+    {% for r in rows %}<tr class="removable" data-row>
+      <td><div class="what">{% if r.picture %}<img class="thumb" src="{{ r.picture }}" alt=""{% if forloop.counter > 20 %} loading="lazy"{% endif %}>{% else %}<span class="minidev big wide" style="--tint:{{ r.color }}">{% icon r.icon %}</span>{% endif %}
+        {% if editing and r.device %}<div class="fields"><input type="text" name="d{{ r.device.pk }}-name" value="{{ r.name }}" maxlength="100" placeholder="Name (empty: its model's name)" aria-label="Name of {{ r.name }}">
+          <input type="text" name="d{{ r.device.pk }}-model" value="{{ r.product.label }}" data-pick="model" data-new="1" readonly placeholder="Select a model" aria-label="Model of {{ r.name }} (click to select)"><input type="hidden" name="d{{ r.device.pk }}-model" value="{{ r.model_id|default:'' }}"></div>
+        {% elif editing %}<div class="fields"><input type="text" name="i{{ r.item.pk }}-what" value="{{ r.name }}" data-pick="model" readonly aria-label="Model of {{ r.name }} (click to select)"><input type="hidden" name="i{{ r.item.pk }}-what" value="{{ r.model_id|default:'' }}"><small>{{ r.sub }}</small></div>
+        {% else %}<div>{% if r.device and sees_map %}<a href="{% url 'map' %}?floor={{ r.device.floor_id }}&device={{ r.device.pk }}" title="Show on the map">{{ r.name }}</a>{% elif r.device %}<b>{{ r.name }}</b>{% elif r.product %}<a href="{% url 'model' r.model_id %}{% if g.building %}?building={{ g.building }}{% endif %}" title="Model details">{{ r.name }}</a>{% else %}<b>{{ r.name }}</b>{% endif %}
+          {% if r.status %}<span class="tag">{{ r.status }}</span>{% endif %}<small>{{ r.sub }}{% if r.device and r.product %} · <a class="quietlink" href="{% url 'model' r.model_id %}{% if g.building %}?building={{ g.building }}{% endif %}">{{ r.product.label }}</a>{% endif %}</small></div>{% endif %}</div></td>
+      <td class="n" data-label="Quantity">{% if editing and r.item %}<input type="text" inputmode="numeric" name="i{{ r.item.pk }}-qty" value="{{ r.qty }}" aria-label="Quantity of {{ r.name }}">{% else %}{{ r.qty }}{% endif %}</td>
+      <td data-label="Location"><div class="chips">{% ref r.holder %}{% ref r.room %}{% if r.in and not r.room or r.in and buildings|length > 1 %}{% ref r.in %}{% endif %}{% if r.place == 'person' and not r.in %}<span class="quiet">Carried</span>{% endif %}</div></td>
+      {% if sees.equipment %}<td data-label="Assigned to">{% if editing and r.device %}<input type="text" name="d{{ r.device.pk }}-person" value="{{ r.who }}" list="peoplenames" placeholder="Unassigned" aria-label="Who {{ r.name }} is assigned to">{% else %}{% ref r.person %}{% endif %}</td>{% endif %}
+      {% if sees.details %}<td data-label="Specs">{% if editing and r.item %}<div class="fields two"><input type="text" name="i{{ r.item.pk }}-mem" value="{{ r.item.memory }}" list="memsizes" placeholder="Memory" aria-label="Memory of {{ r.name }}"><input type="text" name="i{{ r.item.pk }}-sto" value="{{ r.item.storage }}" list="stosizes" placeholder="Storage" aria-label="Storage of {{ r.name }}"></div>{% elif editing and r.specced %}<div class="fields two"><input type="text" name="d{{ r.device.pk }}-memory" value="{{ r.device.memory }}" list="memsizes" placeholder="Memory" aria-label="Memory of {{ r.name }}"><input type="text" name="d{{ r.device.pk }}-storage" value="{{ r.device.storage }}" list="stosizes" placeholder="Storage" aria-label="Storage of {{ r.name }}"></div>{% else %}{{ r.specs|parts }}{% endif %}</td>{% endif %}
+      {% if addresses %}<td class="mono" data-label="IP address">{% if editing and r.device %}<input type="text" name="d{{ r.device.pk }}-ip" value="{{ r.device.ip|default:'' }}" aria-label="IP address of {{ r.name }}">{% elif r.page %}<a href="{{ r.page }}" target="_blank" rel="noopener noreferrer" title="Open its web interface">{{ r.ip }}</a>{% else %}{{ r.ip }}{% endif %}</td>{% endif %}
+      {% if sees.details %}<td data-label="Notes">{% if editing and r.device %}<input type="text" name="d{{ r.device.pk }}-notes" value="{{ r.notes|oneline }}" aria-label="Notes on {{ r.name }}">{% elif editing %}<input type="text" name="i{{ r.item.pk }}-inote" value="{{ r.notes|oneline }}" maxlength="200" aria-label="Notes on {{ r.name }}">{% else %}{{ r.notes }}{% endif %}</td>{% endif %}
+      {% if editing %}<td class="end">{% if r.item %}<label class="remove" title="Delete this item"><input type="checkbox" name="i{{ r.item.pk }}-remove" aria-label="Delete {{ r.name }}">{% icon 'trash' %} <span>Delete</span></label>
+        {% elif r.device and edits_map %}<a class="btn icon small quiet" href="{% url 'map' %}?floor={{ r.device.floor_id }}&device={{ r.device.pk }}&move=1" title="Move {{ r.name }} on the map" aria-label="Move {{ r.name }} on the map">{% icon 'move' %}</a>{% endif %}</td>{% endif %}
+    </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% include 'inventory/_more.html' with things='rows' %}
+  {% endif %}
+</section>
+{% endblock %}

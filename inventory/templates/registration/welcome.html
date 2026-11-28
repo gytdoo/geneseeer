@@ -1,0 +1,49 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% comment %}A new copy's setup link (security.welcome): its first admin account is made here, or a backup is restored in
+its place, an installation moved from another server (restored_here). Once there is an admin, the link is spent, and
+says so to whoever opens it again.{% endcomment %}
+{% block title %}Welcome – {% endblock %}
+{% block bar %}{% endblock %}
+{% block content %}
+<main class="center" id="stage" tabindex="-1">
+  <section class="card">
+    <h1 class="loginbrand">{% logo %}<span class="wordmark">{% site_name %}</span></h1>
+    {% if spent %}
+    {% if set_up %}<p><b>This setup link is no longer valid.</b> This server is already set up: log in with an account it has.</p>
+    <p><a class="btn primary wide" href="{% url 'login' %}">{% icon 'key' %} Go to the login page</a></p>
+    {% else %}<p><b>This setup link is not valid.</b> Use the link exactly as given: it is in <code>geneseeer.log</code> in the data folder, on the tray icon's menu, and in the terminal the server was started from.</p>{% endif %}
+    {% else %}
+    {# (What a backup restored here said, where it had no admin account: one is made here still.) #}
+    {% include 'inventory/_messages.html' %}
+    {# (Said alike of a new installation and of one restored from a backup with no admin account in it.) #}
+    <p><b>Welcome.</b> Nobody can log in here yet. Create the admin account to get started. More accounts can be added later in Settings → Users.</p>
+    {% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" class="flow">
+      {% csrf_token %}
+      <label>Username <input type="text" name="username" value="{{ username }}" required maxlength="150" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label>Password <input type="password" name="password1" required autocomplete="new-password" autofocus><small>At least 6 characters.</small></label>
+      <label>Confirm password <input type="password" name="password2" required autocomplete="new-password"></label>
+      <button type="submit" class="primary wide">{% icon 'key' %} <span>Create account</span></button>
+    </form>
+    {% endif %}
+  </section>
+  {% if not spent %}
+  <section class="card">
+    <header><h2>{% icon 'upload' %} Moving from another server?</h2></header>
+    <p>Restore a backup downloaded from Settings → Backups. Its buildings, people, files and accounts come back, with its name, look and Users settings, and you log in with an account from it.</p>
+    {% if restore_error %}<p class="notice bad" role="alert"><strong>Not restored.</strong> {{ restore_error }}</p>{% endif %}
+    {# (Dropped on its box or chosen, the backup goes up at once, and the box says how far it has got: welcome.js. Without the script, its button sends it.) #}
+    <form method="post" enctype="multipart/form-data" class="flow" data-restore>
+      {% csrf_token %}<input type="hidden" name="step" value="restore">
+      <label class="filepick dropzone">{% icon 'upload' %} <span>Drop a backup file here, or choose one</span><input type="file" name="backup" accept=".zip,.sqlite3" required data-most="{{ most }}"
+          data-most-said="{{ too_large }}"></label>
+      <noscript><button type="submit" class="wide">{% icon 'upload' %} <span>Restore</span></button></noscript>
+      <span class="sr" role="status"></span>
+      <p class="hint">Up to {{ most_said }}. A larger backup is restored with <code>./geneseeer restore FILE</code> on the server.</p>
+    </form>
+  </section>
+  {% endif %}
+</main>
+{% if not spent %}<script src="{% asset 'inventory/welcome.js' %}" defer></script>{% endif %}
+{% endblock %}

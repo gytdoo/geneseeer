@@ -1,0 +1,2 @@
+{# "Search: ...": what was typed into the search, with a way to let go of it. #}
+{% load assets %}{% if g.q %}<span class="tag">Search: "{{ g.q }}" <a href="{% narrowed q='' %}" data-set="q=" data-keep title="Clear search" aria-label="Clear search">×</a></span>{% endif %}

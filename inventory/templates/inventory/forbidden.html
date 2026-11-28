@@ -1,0 +1,20 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% comment %}A page this login may not have: Settings (no part: admins only), a part of the app its role does not open, or
+(change) one it may look at but not change. home: where this login can go instead, if anywhere.{% endcomment %}
+{% block title %}{% if not part %}Admins only{% elif change %}View only{% else %}No access{% endif %} – {% endblock %}
+{% block content %}
+<main class="center" id="stage" tabindex="-1">
+  <section class="card">
+    <div class="head neutral"><div class="tile-icon">{% icon 'lock' %}</div><div class="grow"><h1>{% if not part %}Admins only{% elif change %}View only{% else %}No access{% endif %}</h1></div></div>
+    {% if not part %}<p>This page is restricted to admins.</p>
+    {% elif change %}<p>Your account can look at {{ part }} here but not change it. An admin can change that under Settings → Users.</p>
+    {% elif guest %}<p>{{ part|capfirst }} needs an account. Log in to see it.</p>
+    {% else %}<p>What your account can open does not include {{ part }}. An admin can change that under Settings → Users.</p>{% endif %}
+    {# (A guest logs in by leaving the guest's login first, and comes back here once logged in: next.) #}
+    {% if guest %}<form method="post" action="{% url 'logout' %}" class="actions">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button type="submit" class="primary">{% icon 'key' %} Log in</button>{% if home %}<a class="btn" href="{{ home.url }}">{% icon home.icon %} Back to {{ home.label }}</a>{% endif %}</form>
+    {% elif home %}<p><a class="btn primary" href="{{ home.url }}">{% icon home.icon %} Back to {{ home.label }}</a></p>{% endif %}
+  </section>
+</main>
+{% endblock %}

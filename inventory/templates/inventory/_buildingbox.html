@@ -1,0 +1,7 @@
+{% comment %}A person's building while editing: each building this login is shown (buildings), and No building. r: the person's row,
+with the building they are based in as this login is told it; p: the person. In a list's rows (fill), only that one is drawn,
+and the rest are put in as the box is reached (names.js, from the page's #buildingnames): a district's buildings in every row
+of a long list would make it slow to draw. Another chosen empties the room boxes beside it (data-rooms: their name), as
+Save would let those rooms go (names.js). Its title is the name chosen, in full: over a person's rooms in a list, the box
+may be narrower than a long name (the list, opened, shows it whole).{% endcomment %}
+<select name="p{{ p.pk }}-building" data-rooms="p{{ p.pk }}-room"{% if fill %} data-fill="buildingnames"{% endif %} aria-label="Building of {{ p.name }}" title="{{ r.building.name|default:'No building' }}">{% if fill %}<option value="{{ r.building.pk|default:'' }}" selected>{{ r.building.name|default:'No building' }}</option>{% else %}<option value=""{% if not r.building %} selected{% endif %}>No building</option>{% for b in buildings %}<option value="{{ b.pk }}"{% if b.pk == r.building.pk %} selected{% endif %}>{{ b.name }}</option>{% endfor %}{% endif %}</select>

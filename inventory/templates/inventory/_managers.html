@@ -1,0 +1,19 @@
+{% load assets %}{% comment %}Who manages a building's directory (downloads_page: managers_of), besides the admins, titled
+as the panel's lists are: the people an admin chose (each through their email login) and the local accounts, each a chip of
+their face, initials or the account icon and their name, the same for both; its title says how they stand where there is
+something to say (not set up yet, say), and a disabled login is said as such, the two kept together where the line folds.
+Shown to the admins and to those managers. With Edit on, an admin takes one off with its × (on Save), and adds any number
+with Add a manager at the end of the line, which finds anyone as a name is typed (names.js: anyone in People while email
+logins are on, else the local accounts alone, as its words say): each one picked stands in the line at once, marked as added
+until Save, and its × takes it away again (files.js). b: the building.{% endcomment %}
+<div class="managers flow">
+  <h3>Managers</h3>
+  <div class="chips"{% if editing and admin %} data-adds="b{{ b.pk }}-add"{% endif %}>
+    {% for m in managers %}{% if editing and admin %}<span class="has">{% ref m.thing says=m.says %}{% if m.off %}<span class="tag off">Disabled</span>{% endif %}<label class="drop" title="No longer a manager"><input type="checkbox" name="b{{ b.pk }}-unmanage" value="{{ m.key }}" aria-label="{{ m.name }} no longer manages {{ b.name }}'s files">×</label></span>
+    {% elif m.off %}<span class="chips">{% ref m.thing says=m.says %}<span class="tag off">Disabled</span></span>{% else %}{% ref m.thing says=m.says %}{% endif %}{% endfor %}
+    {% if not managers %}<span class="quiet">Only the admins</span>{% endif %}
+    {% if editing and admin %}<input type="text" class="addchip" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="foundmanagers" data-finds="/api/managers/" data-has="b{{ b.pk }}-unmanage b{{ b.pk }}-add"
+      placeholder="{% if logins_on %}Add a manager{% else %}Add a local account{% endif %}" aria-label="{% if logins_on %}Add a manager of {{ b.name }}'s files: type a name{% else %}Add a local account that manages {{ b.name }}'s files: type its username{% endif %}"
+      maxlength="80" autocomplete="off" spellcheck="false">
+    <div class="pop choices finds" id="foundmanagers" popover="manual" role="listbox" aria-label="{% if logins_on %}People and local accounts found{% else %}Local accounts found{% endif %}"></div>{% endif %}</div>
+</div>

@@ -1,0 +1,23 @@
+{% load assets %}{% comment %}The panel's stack (stack.py) as one block: the lines that lead back up, then the heading of what is open with the other
+choices at its level about it, in their own order (on a phone folded away behind it, until it is pressed: data-compact; unfolded: not
+where the stack stands in a sheet, which is folded away as a whole); or, for a long level, folded away behind the heading, which unfolds
+them under it when pressed and folds them again when pressed again; or listed open under it (on a phone, folded away
+behind it until it is pressed: data-compact, ui.js). Of more than a hundred (stack.capped), the box finds the rest on the server,
+as _rows.html's does. A heading that is no row of the stack before it is opened (Downloads' folders, opened from the list
+on the stage: opens_out) opens out where it stands, and closes up as it goes (stack.js); while editing, it takes what is carried onto it
+where the list holds something not in it already (drops: a search's, from the folders in it). A heading drawn its own way (inner:
+the template of what it holds, a person at the head of their own page; tall: as tall as such a heading is) is drawn so. s: the stack.{% endcomment %}
+<div class="levels"{% if s.listed or not unfolded and s.before or not unfolded and s.after %} data-compact{% endif %}>
+  {% for l in s.up %}{% include 'inventory/_line.html' %}{% endfor %}
+  {% if s.folds %}<details class="folds"{% kept s.head.key %}>
+    <summary class="head{% if s.head.tall %} tall{% endif %}" data-layer="{{ s.head.key }}" title="Show the others" {% if s.head.drops %}data-drop="{{ s.head.drop }}" {% endif %}{% if s.head.tint %}style="--tint:{{ s.head.tint }}"{% endif %}>{% include s.head.inner|default:'inventory/_headname.html' %}<span class="chev">{% icon 'chevron' %}</span></summary>
+    <div class="picks">{% if s.finds %}<input type="search" class="pickfind" id="{{ s.finds }}" name="{{ s.finds }}" form="live" value="{{ s.found }}" placeholder="{{ s.find }}" aria-label="{{ s.find }}" autocomplete="off">
+      {% elif s.find %}<input type="search" class="pickfind" placeholder="{{ s.find }}" aria-label="{{ s.find }}" autocomplete="off">{% endif %}
+      {% for c in s.others %}{% include 'inventory/_pick.html' %}{% endfor %}{% if s.left %}<p class="left">{{ s.left|num }} more: type to find one</p>{% elif s.finds and s.found and not s.others %}<p class="left">No matches</p>{% endif %}</div></details>
+  {% elif s.listed %}<div class="head" data-layer="{{ s.head.key }}" {% if s.head.tint %}style="--tint:{{ s.head.tint }}"{% endif %}>{% include 'inventory/_headname.html' %}<span class="chev">{% icon 'chevron' %}</span></div>
+  <div class="picks">{% if s.find %}<input type="search" class="pickfind" placeholder="{{ s.find }}" aria-label="{{ s.find }}" autocomplete="off">{% endif %}
+    {% for c in s.others %}{% include 'inventory/_pick.html' %}{% endfor %}</div>
+  {% else %}{% for c in s.before %}{% include 'inventory/_pick.html' %}{% endfor %}
+  <div class="head{% if s.head.tall %} tall{% endif %}" data-layer="{{ s.head.key }}" {% if s.head.opens_out %}data-opens-out {% endif %}{% if s.head.drops %}data-drop="{{ s.head.drop }}" {% endif %}{% if s.head.tint %}style="--tint:{{ s.head.tint }}"{% endif %}>{% include s.head.inner|default:'inventory/_headname.html' %}{% if not unfolded %}{% if s.before or s.after %}<span class="chev">{% icon 'chevron' %}</span>{% endif %}{% endif %}</div>
+  {% for c in s.after %}{% include 'inventory/_pick.html' %}{% endfor %}{% endif %}
+</div>

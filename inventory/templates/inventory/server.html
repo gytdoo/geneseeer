@@ -1,0 +1,338 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}{% if section == 'backups' %}Backups{% else %}Server{% endif %} – Settings – {% endblock %}
+{% block panelname %}Settings{% endblock %}
+{% block panel %}{% include 'inventory/_settingspanel.html' %}
+{# The section's help, at the foot of the panel as every page's is. #}
+{% help %}{% if section == 'backups' %}
+      <p>Snapshots of this server's data, taken on a schedule or manually and stored in one or more locations.</p>
+      <dl>
+        <dt>What one holds</dt><dd>A folder laid out like the data folder: <code>db.sqlite3</code>, <code>media/</code>, <code>files/</code>, <code>hosting.json</code>, the activity log (<code>geneseeer.log</code>, <code>downloads.log</code>), and <code>backup.json</code> (when and why it was taken). All of it by default: uncheck what to leave out under Contents. Copied into an empty data folder, it starts a new server.</dd>
+        <dt>Space</dt><dd>Unchanged pictures and files are shared between backups, so they take little extra space. Some network shares cannot share them; Activity says so. The activity log is copied into each backup: up to about 10 MB.</dd>
+        <dt>Locations</dt><dd><b>Add location</b> adds one, Edit on or not, with your password, and copies every backup to it. An unreachable location is skipped and brought up to date next time.</dd>
+        <dt>Restoring</dt><dd>Replaces the database, the name and look, the Users settings and the time zone, and adds missing pictures and files. Server settings (port, names, HTTPS, update address) only if you choose, and never one that would cut this server off from how it is reached now; Listen on, Proxy address and backup settings never, nor the activity log: this server's goes on. Everyone else is logged out, and you too unless your account and password are the same in the backup.</dd>
+        <dt>Sealed</dt><dd>Every backup this server makes is sealed with its secret key. One in another location without the seal (<b>Not sealed</b>: made elsewhere, or changed since) is never restored with its settings. A file whose contents no longer match its recorded SHA-256 is not restored.</dd>
+        <dt>Downloading</dt><dd>Only from inside the network, with your password: a backup holds every file, the ones in the network only among them.</dd>
+        <dt>Large backups</dt><dd>Over 250 MB: copy the file to the server and run <code>./geneseeer restore FILE</code>.</dd>
+        <dt>Moving</dt><dd>To move to another server, download a backup here and drop it on the new server's setup page.</dd>
+        <dt>Privacy</dt><dd>A backup holds the accounts, with their passwords hashed, and by default the activity log: who logged in, from where, and the names typed at failed logins. It holds no login sessions or secret key, so it logs nobody in. Keep it private anyway.</dd>
+      </dl>
+{% else %}<p>How Geneseeer runs on this server. Each setting is marked <span class="tag good">Applies immediately</span> or <span class="tag warn">Applies after restart</span>. A restart takes a few seconds, and no work is lost.</p>
+    <h3>HTTPS setup</h3>
+      <p><b>First:</b> choose the name people will use, under your organization's own domain so a trusted certificate can be issued for it.
+        Add a DNS record for the name, and add it to <b>Extra names</b> under Network.</p>
+      <p><b>Option 1: a certificate on this server</b> (nothing else to install)</p>
+      <ol>
+        <li>Copy the certificate (with its chain) and its private key to this server as PEM files Geneseeer can read, and enter their paths under HTTPS.
+          For example, for <code>{{ account }}</code>, the account Geneseeer runs as (the key readable by it alone):
+          <pre>sudo install -d -o {{ account }} -m 700 /etc/geneseeer
+sudo install -o {{ account }} -m 644 certificate.pem /etc/geneseeer/certificate.pem
+sudo install -o {{ account }} -m 600 key.pem /etc/geneseeer/key.pem</pre></li>
+        <li>Set <b>Port</b> to 443 (the system service from <code>./geneseeer service</code> may use ports below 1024). Port 80 then redirects browsers to HTTPS.</li>
+        <li>Restart. If the certificate cannot be loaded, Activity says why, and until it is fixed the server answers only on its own machine, over plain HTTP:
+          <code>http://localhost:{{ fallback }}/</code> still opens this page. A server rarely has a browser: from your computer, run
+          <code>ssh -L 8443:localhost:{{ fallback }} SERVER</code> and open <code>http://localhost:8443/</code>.</li>
+        <li>After each renewal, replace both files and restart. From 14 days before the certificate expires, a warning is logged daily.</li>
+      </ol>
+      <p><b>Option 2: a reverse proxy</b> (nginx or Caddy, as set out here)</p>
+      <ol>
+        {% if behind != fallback %}<li>The proxy takes ports 80 and 443: first move Geneseeer off them (<b>Port</b> 8000, the certificate files cleared, then Restart).</li>{% endif %}
+        <li>Forward requests for the name to <code>http://127.0.0.1:{{ behind }}</code> from a proxy on this server, or to <code>http://{{ facing }}:{{ behind }}</code> from one on another server (and enter that server's address as <b>Proxy address</b>).</li>
+        <li>Pass on the <code>Host</code> header as the browser sent it, with its port, and add <code>X-Forwarded-Proto</code> and <code>X-Forwarded-For</code>: nginx needs the lines below.</li>
+        <li>Set no upload size limit at the proxy: Geneseeer holds each user to their own limits (an admin's max file size is 100 GB unless changed). By default, nginx limits uploads to 1 MB; the lines below lift that.</li>
+        <li>Have the proxy receive each request whole and pass it on with its length, so that slow senders tie up the proxy, not Geneseeer: a body passed on in pieces, its length not said, is refused. nginx does both by default (keep its request buffering on; it needs disk space for the largest uploads at once).</li>
+        <li>Have the proxy pass each download on as the browser takes it. By default, nginx reads up to 1 GB ahead and then stops, which can cut a larger file short; the lines below prevent that. A browser that stops taking a file has five minutes to take more; past that it is cut, and starts over.</li>
+        <li>Once it works, if the proxy is on this server, set <b>Listen on</b> to <i>This server only</i>.</li>
+      </ol>
+      <p><b>nginx</b>:</p>
+      <pre>server {
+    listen 443 ssl;
+    server_name {{ extra_names.0.name|default:"maps.example.org" }};
+    ssl_certificate     /path/to/certificate.pem;
+    ssl_certificate_key /path/to/key.pem;
+    client_max_body_size 0;
+    location / {
+        proxy_pass http://127.0.0.1:{{ behind }};
+        proxy_read_timeout 600s;
+        proxy_buffering off;
+        send_timeout 300s;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+}</pre>
+      <p><b>Caddy</b> needs only this. Where it cannot get a certificate for the name itself, add the line <code>tls /path/to/certificate.pem /path/to/key.pem</code> inside the site. A browser that stops taking a download has about a minute before Caddy cuts it, not five.</p>
+      <pre>{{ extra_names.0.name|default:"maps.example.org" }} {
+    reverse_proxy 127.0.0.1:{{ behind }}
+}</pre>
+      <p><b>HTTPS only</b> tells browsers to use HTTPS for this name, on every port, for a year; turned off again, it takes up to a year to reach every browser.</p>
+      <p><b>To check:</b> open this page at the HTTPS address. The tag beside HTTPS should read <i>In use</i>, and Settings → Users → <i>Active in the last 15 minutes</i> should show your own address.
+        If it shows the proxy's address instead, the proxy is not passing on <code>X-Forwarded-For</code>, and every visitor shares one address and one limit on failed logins.</p>
+      <p><b>In the network only</b> (a file's link kept to the network: Settings → Users, File access) knows a visitor only by this: the proxy entered here, sending <code>X-Forwarded-For</code>. A request with a proxy's headers from any other address counts as from outside (a web filter that adds them inside the network too: its users are then shut out of such files); a proxy that sends no forwarding headers at all makes every visitor look like this server, inside.</p>
+    <h3>Updates</h3>
+      <p>An update replaces only the program; the data stays in the data folder. If the new version stores data differently, the data is backed up first (<b>Before update</b>).</p>
+      <ol>
+        <li><b>Check for updates</b> reads the latest release from the update address and verifies its signature.</li>
+        <li><b>Update</b> downloads it, checks its size and SHA-256, test-runs it once, and installs it. The old version is kept as <code>geneseeer.previous</code>.</li>
+        <li>The server restarts as the new version.</li>
+      </ol>
+      <dl>
+        <dt>Update address</dt><dd>A GitHub repository, another HTTPS address laid out the same way, or a folder on this server. New copies start with <code>{{ fields.update_source.default }}</code>.</dd>
+        <dt>Signatures</dt><dd>Only releases signed by this program's publisher are installed, wherever they come from.</dd>
+        <dt>Command line</dt><dd><code>./geneseeer update</code>, or <code>./geneseeer update --check</code> to check only.{% if starts_itself %} As a system service, Geneseeer can update itself only if the service allows it (<code>./geneseeer service</code> explains how).{% endif %}</dd>
+        <dt>Rolling back</dt><dd>On the server: stop Geneseeer and rename <code>geneseeer.previous</code> to <code>geneseeer</code>. If the data was converted, restore the <b>Before update</b> backup next, with <code>./geneseeer restore NAME</code>: an older version does not start on converted data, and says which backup. Then start it.</dd>
+      </dl>
+    <h3>Command line</h3>
+      <p>On the server, the <code>geneseeer</code> command does what this page's buttons do: <code>status</code>, <code>restart</code>, <code>stop</code>, <code>backup</code>, <code>restore</code>, <code>service</code>. If a setting makes this page unreachable, fix the settings file (its path is under Health) in a text editor and restart.</p>
+{% endif %}{% endhelp %}
+{% endblock %}
+{% block messages %}{% include 'inventory/_messages.html' with failed='Failed.' %}{% endblock %}
+{% block stage %}
+  {# What the buttons of this page do is sent by this form (each button says which: name="action"); what is set on it, by the one below. #}
+  <form method="post" id="actions" hidden>{% csrf_token %}</form>
+  {% if settings_problem %}<p class="notice bad"><strong>The settings file {{ settings_problem }}.</strong> Until it is corrected, the settings in use are the last ones that could be read,
+    no file is public by its collection's default, and no old backups are deleted. Saving any setting on this page writes a fresh file; the unreadable one is kept beside it.</p>{% endif %}
+  {% if unfinished %}<p class="notice bad"><strong>The restore of {{ unfinished }} did not finish.</strong> The server stopped while it was under way: its data is in place,
+    but its pictures, files and settings may not be. Restore it again on Settings → Backups.</p>{% endif %}
+  {% if section == 'server' %}
+  {# The page's bar: how the server stands (where another page has its count), and Restart. #}
+  <header class="listbar"><p class="count">{% if mode == 'dev' %}<b>Developer mode</b> local only{% else %}<b>Running</b> {% if mode == 'server' %}up {{ up }}{% else %}started manually{% endif %}{% endif %}</p>
+    {% if mode %}<div class="tools"><button type="submit" form="actions" name="action" value="restart" {% if not editing %}disabled title="Turn on Edit to restart"{% else %}title="A restart takes a few seconds, and no work is lost"{% endif %}>{% icon 'rotate' %} Restart</button></div>{% endif %}</header>
+  {% if waiting %}
+  <div class="notice warn">
+    <div><strong>{{ waiting|length }} saved setting{{ waiting|length|pluralize }} take{{ waiting|length|pluralize:"s," }} effect after a restart.</strong>
+      The server is still using the previous value{{ waiting|length|pluralize }}:
+      <ul>{% for label, now, saved in waiting %}<li><b>{{ label }}</b>: now <code>{{ now|default:"none" }}</code>, will be <code>{{ saved|default:"none" }}</code></li>{% endfor %}</ul></div>
+    {% if mode %}<button type="submit" form="actions" name="action" value="restart" class="primary" {% if not editing %}disabled title="Turn on Edit to restart"{% endif %}>{% icon 'rotate' %} Restart now</button>{% endif %}
+  </div>
+  {% endif %}
+
+  <section class="card" id="status">
+    <header><h2>{% icon 'pulse' %} Status</h2></header>
+    <div class="tiles wide">
+      <div><span>Version</span> <b>{{ version }}</b><small>{% if frozen %}Standalone binary{% if build %}, build {{ build }}{% endif %}{% else %}Running from source{% endif %} · <a href="#updates">Updates</a></small></div>
+      <div><span>Contents</span> <b>{% for c in counts %}<span class="keep">{{ c }}{% if not forloop.last %},{% endif %}</span> {% endfor %}</b><small>{{ db_size }} database</small></div>
+      <div><span>Active</span> <b>{{ people_active }} {{ people_active|pluralize:"person,people" }}</b><small>in the last 15 minutes</small></div>
+    </div>
+    <h3>Addresses</h3>
+    <p class="chips">{% for a in addresses %}<a class="btn small mono" href="{{ a }}">{{ a }}</a>{% endfor %}</p>
+    <p class="hint">{% if fields.listen.running == 'local' and mode != 'dev' %}The server is listening on this computer only (<a href="#network">Listen on</a>), so these open only from the server itself.{% else %}These work from any computer that can reach this server. If one cannot connect, check that the server's firewall allows the port.{% endif %}</p>
+    {% if mode == 'dev' %}<p class="hint">Started with <code>./geneseeer dev</code>: local only, on that command's port, and no scheduled backups.
+      The network settings below apply when it is started with plain <code>./geneseeer</code>.</p>{% endif %}
+    <div class="actions">
+      {% if mode %}
+      <button type="submit" form="actions" name="action" value="stop" class="danger" {% if not editing %}disabled title="Turn on Edit to shut down"{% endif %}
+        data-ask-title="Shut down Geneseeer?" data-ask="Nobody can use it until it is started again, and that is done on the server itself.">{% icon 'power' %} Shut down</button>
+      <span class="hint">After a shutdown, Geneseeer must be started again on the server itself.</span>
+      {% endif %}
+      <a class="goto" href="{% url 'settings_users' %}#sessions">Active sessions {% icon 'arrow' %}</a>
+    </div>
+  </section>
+
+  {% endif %}
+  {% if section == 'backups' %}
+  {# The page's bar: how many backups there are, and the newest; Back up now. Then the list of them, then how they are taken. #}
+  <section class="listing" id="taken">
+    <header class="listbar"><p class="count"><b>{{ backups|length }}</b> backup{{ backups|length|pluralize }}{% if backups %} · newest {{ backups.0.when|date:"M j, Y, g:i A" }}{% endif %}</p>
+      <div class="tools"><button type="submit" form="actions" name="action" value="backup_take" class="primary">{% icon 'clock' %} Back up now</button></div></header>
+    {% if backups %}
+    <div class="tablewrap scrolls"><table class="list stack">
+      <thead><tr>{% sorter 'Taken' %}{% sorter 'Type' %}{% sorter 'Contents' %}{% sorter 'Size' 'n' %}{% sorter 'Locations' %}<th class="end"><span class="sr">Actions</span></th></tr></thead>
+      <tbody>
+      {% for b in backups %}
+      <tr><td class="when" data-value="{{ b.when|date:'c' }}"><b>{{ b.when|date:"M j, Y, g:i A" }}</b></td><td class="quiet" data-label="Type"><span><span class="keep">{{ b.why }}</span>{% if b.unsealed %} <span class="tag warn" title="It does not carry this server's seal: it was made elsewhere, or by a version before seals, or changed after it was made.">Not sealed</span>{% endif %}{% if b.earlier %} <span class="tag warn" title="This version cannot restore it. Restore it with {{ b.earlier }}, then update to 1.0.">From an earlier beta</span> (restore it with {{ b.earlier }}){% endif %}</span></td><td class="quiet" data-label="Contents">{{ b.holds|join:", " }}</td>
+        <td class="n quiet" data-label="Size" data-value="{{ b.bytes }}">{{ b.size }}</td>
+        <td data-label="Locations"><div class="chips">{% for place in b.where %}<span class="tag" title="{{ place }}">{{ place }}</span>{% endfor %}</div></td>
+        <td class="end"><div class="actions"><button type="submit" form="actions" name="action" value="backup_download:{{ b.name }}" class="small" {% if away %}disabled title="{{ away }}"{% else %}title="Download this backup as a single .zip file"{% endif %}
+            data-ask-title="Download this backup?" data-ask-ok="Download" data-ask-password data-ask="The file holds every account with its (hashed) password, the pictures and the files in Downloads, device configurations among them{% if b.log %}, and the activity log: who logged in, from where, and the names typed at failed logins{% endif %}. Keep it somewhere private.">{% icon 'download' %} Download</button>
+          {% if not b.earlier %}<button type="submit" form="actions" name="action" value="backup_restore:{{ b.name }}" class="small" {% if not editing %}disabled title="Turn on Edit to restore"{% else %}title="Replace the current data with this backup. The current data is backed up first."{% endif %}
+            data-ask-title="Restore this backup?" data-ask-password data-ask="{% if not b.own %}This backup is not sealed by this server: restore it only if you know where it came from. Its server settings are not restored. {% endif %}The current data and settings are replaced by those in the backup from {{ b.when|date:'M j, Y, g:i A' }}{% if b.own %} (server settings only if chosen below){% endif %}. They are backed up first, so this can be undone. Everyone else is logged out, and you too unless your account and password are the same in the backup.">{% icon 'rotate' %} Restore</button>{% endif %}
+          <button type="submit" form="actions" name="action" value="backup_delete:{{ b.name }}" class="danger small icon" {% if not editing %}disabled title="Turn on Edit to delete"{% else %}title="Delete from all locations"{% endif %} aria-label="Delete this backup from all locations"
+            data-ask-title="Delete this backup?" data-ask-ok="Delete" data-ask-password data-ask="The backup from {{ b.when|date:'M j, Y, g:i A' }} is deleted from every backup location. This cannot be undone.">{% icon 'trash' %}</button></div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p><label class="check" title="{% if editing %}By default, Restore brings the backup's data and settings, and keeps this server's port, names, HTTPS and update address{% else %}Turn on Edit to restore{% endif %}">
+      <input type="checkbox" name="with_settings" form="actions" {% if not editing %}disabled{% endif %}> When restoring, also restore server settings (port, names, HTTPS, update address)</label></p>
+    {% else %}<div class="empty">{% icon 'clock' %}<b>No backups yet</b><span>Back up now takes the first one.</span></div>{% endif %}
+  </section>
+  {% endif %}
+  {# The tab's settings, saved whole. While Edit is off they are only read (each part in a disabled fieldset), and Add location alone takes anything: with what the tab's Save sends then, it adds that location and changes nothing else. #}
+  <form method="post" id="serverform" data-track autocomplete="off">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="settings_save"><input type="hidden" name="seen" value="{{ seen }}">
+  {% if section == 'server' %}
+  <fieldset class="flow" {% if not editing %}disabled{% endif %}>
+  <section class="card" id="network">
+    <header><h2>{% icon 'net' %} Network</h2> <span class="tag warn">Applies after restart</span></header>
+    <p class="hint">The port and names the server answers on.</p>
+      <div class="lines wide">
+        <label class="line"><span>Port</span><div><input type="number" name="port" value="{{ fields.port.saved }}" min="1" max="65535" class="inline">
+          <small>The number after the colon in the address. Ports below 1024 require elevated privileges on Linux.</small>
+          {% if fields.port.waits %}<small class="waits">Currently: {{ fields.port.running }}</small>{% endif %}
+          {% if port_flag %}<small class="waits">Started with <code>--port {{ port_flag }}</code>, which overrides the saved port for this run.</small>{% endif %}</div></label>
+        <label class="line"><span>Listen on</span><div><select name="listen">
+            <option value="all" {% if fields.listen.saved == 'all' %}selected{% endif %}>All addresses</option>
+            <option value="local" {% if fields.listen.saved == 'local' %}selected{% endif %}>This server only</option></select>
+          <small>All addresses: reachable from other computers. This server only: for a reverse proxy on this server, or for testing.</small>
+          {% if fields.listen.waits %}<small class="waits">Currently: {% if fields.listen.running == 'all' %}all addresses{% else %}this server only{% endif %}{% if held_local %}, as the certificate could not be used (see HTTPS){% endif %}</small>{% endif %}</div></label>
+        <label class="line"><span>Extra names</span><div><input type="text" name="hosts" value="{{ fields.hosts.saved }}" placeholder="{% if editing %}maps.example.org{% else %}Not set{% endif %}">
+          <small>Other names people use to reach the server, separated by spaces. DNS must also point them at this server. <span class="tag good">Applies immediately</span></small>
+          {% for n in extra_names %}<small><code>{{ n.name }}</code>
+            {% if n.state == 'here' %}<span class="tag good">Resolves to this server</span>
+            {% elif n.state == 'elsewhere' %}<span class="tag warn">Resolves to {{ n.addresses|join:", " }}</span> Not this server. This is expected if that address is a reverse proxy.
+            {% else %}<span class="tag off">Not in DNS</span> This name does not resolve yet. Add a DNS record pointing it at <code>{{ facing }}</code>.{% endif %}</small>{% endfor %}
+          <small>The server's own names and addresses are always accepted: {{ own_names }}.</small></div></label>
+        <label class="line"><span>Address for links</span><div><input type="text" name="link_address" value="{{ fields.link_address.saved }}" placeholder="{% if editing %}https://maps.example.org{% else %}Not set{% endif %}" maxlength="200" autocomplete="off" spellcheck="false" autocapitalize="off">
+          <small>What <b>Copy link</b> puts before a file's address, for links sent out of the network: how people reach this server from there. Empty: the address the page is open at. Where the server listens stays as it is. Changing it asks for your password. <span class="tag good">Applies immediately</span></small></div></label>
+        <label class="line"><span>Time zone</span><div><input type="text" name="timezone" value="{{ fields.timezone.saved }}" list="zones" autocomplete="off"{% if not editing %} placeholder="Not set"{% endif %}>
+          <datalist id="zones">{% for z in zones %}<option value="{{ z }}">{% endfor %}</datalist>
+          <small>Used for the times shown on pages and in backup names.</small>
+          {% if fields.timezone.waits %}<small class="waits">Currently: {{ fields.timezone.running }}</small>{% endif %}</div></label>
+      </div>
+  </section>
+
+  <section class="card" id="https">
+    <header><h2>{% icon 'lock' %} HTTPS</h2> {% if serves_https %}<span class="tag good">In use (served by Geneseeer)</span>{% elif over_https %}<span class="tag good">In use (through a reverse proxy)</span>{% else %}<span class="tag">Not in use</span>{% endif %}
+      <span class="tag warn">Applies after restart</span></header>
+    <p class="hint">HTTPS encrypts traffic between browsers and the server, and needs a certificate for the name people use. Install one here (Option 1) or run a reverse proxy in front (Option 2).</p>
+    {% if over_https %}<p class="notice good">This page was loaded over HTTPS at <code>{{ here }}</code>.</p>
+    {% else %}<p class="notice bad" data-if-browser-https>Your browser loaded this page over HTTPS, but the reverse proxy did not report it. The proxy must send the
+      <code>X-Forwarded-Proto</code> header (see Help, under HTTPS setup){% if not proxy %}. If the proxy runs on another server, enter its address below{% endif %}.</p>{% endif %}
+
+    <h3>Option 1: Certificate on this server</h3>
+    <div class="lines wide">
+      <label class="line"><span>Certificate file</span><div><input type="text" name="certificate" value="{{ fields.certificate.saved }}" placeholder="{% if editing %}/etc/geneseeer/certificate.pem{% else %}Not set{% endif %}" maxlength="300" autocomplete="off">
+        <small>Path to the certificate in PEM format, including its chain. Geneseeer then serves HTTPS on the port above.</small>
+        {% if certificate.names %}<small>Valid for <b>{{ certificate.names|join:", " }}</b> until <b>{{ certificate.until|date:"M j, Y" }}</b>{% if certificate.days < 30 %}
+          <span class="tag off">{% if certificate.days < 0 %}Expired{% else %}{{ certificate.days }} day{{ certificate.days|pluralize }} left{% endif %}</span>{% endif %}.
+          To renew, replace both files and restart.</small>{% endif %}
+        {% if certificate_problem %}<small class="waits">Cannot be used: {{ certificate_problem }}. Until it is fixed, the server answers only on its own machine (http://localhost:{{ fallback }}/), not on the network.</small>{% endif %}
+        {% if fields.certificate.waits %}<small class="waits">Currently: {{ fields.certificate.running|default:"none" }}</small>{% endif %}</div></label>
+      <label class="line"><span>Private key file</span><div><input type="text" name="certificate_key" value="{{ fields.certificate_key.saved }}" placeholder="{% if editing %}/etc/geneseeer/key.pem{% else %}Not set{% endif %}" maxlength="300" autocomplete="off">
+        <small>Path to the certificate's private key. Only Geneseeer's account should be able to read it.</small>
+        {% if fields.certificate_key.waits %}<small class="waits">Currently: {{ fields.certificate_key.running|default:"none" }}</small>{% endif %}</div></label>
+    </div>
+
+    <h3>Option 2: Reverse proxy</h3>
+    <div class="lines wide">
+      <label class="line"><span>Proxy address</span><div><input type="text" name="proxy" value="{{ fields.proxy.saved }}" placeholder="This server" maxlength="45" autocomplete="off">
+        <small>Leave empty if the proxy runs on this server; otherwise enter its IP address.</small>
+        {% if fields.proxy.waits %}<small class="waits">Currently: {{ fields.proxy.running|default:"this server" }}</small>{% endif %}</div></label>
+    </div>
+    <h3>With either option</h3>
+    <input type="hidden" name="hsts-shown" value="1">
+    <div class="lines wide">
+      <div class="line"><span>HTTPS only</span><div><label class="check"><input type="checkbox" name="hsts" {% if fields.hsts.saved %}checked{% endif %}> Tell browsers to use HTTPS only for this name</label>
+        <small>Slow to undo: turn it on only when everything served under the name is HTTPS (see Help, under HTTPS setup). <span class="tag good">Applies immediately</span></small></div></div>
+    </div>
+  </section>
+  </fieldset>
+  {% endif %}
+
+  {% if section == 'backups' %}
+  <section class="card" id="backups">
+    <header><h2>{% icon 'clock' %} Backup settings</h2> <span class="tag good">Applies immediately</span></header>
+    <input type="hidden" name="places-shown" value="1">
+    <fieldset class="flow" {% if not editing %}disabled{% endif %}><input type="hidden" name="holds-shown" value="1">
+      <div class="lines wide">
+        <div class="line"><span>Contents</span><div>
+          <label class="check"><input type="checkbox" checked disabled> <span><b>Database</b> (always included): buildings, rooms, devices, wiring, people, models, accounts and roles</span></label>
+          {% for key, label, on in holds %}<label class="check"><input type="checkbox" name="holds" value="{{ key }}" {% if on %}checked{% endif %}> <span><b>{{ label }}</b>{% if key == 'pictures' %}: tracing images, model pictures, photos, and the files in Downloads{% elif key == 'settings' %}: name and look, Users settings, time zone, server and backup settings{% else %}: logins, changes and server events{% endif %}</span></label>{% endfor %}</div></div>
+        <div class="line"><span>Schedule</span><div><p>Every {% if editing %}<input type="number" name="backup_hours" value="{{ fields.backup_hours.saved }}" min="1" max="720" class="inline" aria-label="Hours between backups">{% else %}<b>{{ fields.backup_hours.saved }}</b>{% endif %} hours, keeping <span class="keep">the newest
+          {% if editing %}<input type="number" name="backup_keep" value="{{ fields.backup_keep.saved }}" min="1" max="1000" class="inline" aria-label="Scheduled backups to keep">{% else %}<b>{{ fields.backup_keep.saved }}</b>{% endif %}</span></p>
+          <small>Older scheduled backups are deleted automatically. Manual, uploaded and pre-restore backups are kept until you delete them.</small>
+          {% if mode != 'server' %}<small class="waits">Scheduled backups run under <code>./geneseeer</code>, not in developer mode.</small>{% endif %}</div></div>
+      </div></fieldset>
+    <div class="listing" id="places">
+      <header class="listbar"><h3>Locations <em>{{ places|length }}</em></h3>
+        <div class="tools"><details class="menu add"><summary class="small">{% icon 'plus' %} Add location</summary>
+          <div class="pop form"><h3>Add a backup location</h3>
+            <label>Folder <input type="text" name="place-new" maxlength="300" placeholder="e.g. /mnt/backups/geneseeer" aria-label="New backup location"></label>
+            <p class="hint">Any folder this server can write to, such as another disk or a mounted network share. Every backup is copied to every location.</p>
+            <button type="submit" class="primary">{% icon 'plus' %} Add location</button></div></details></div></header>
+      <div class="tablewrap"><table class="list stack">
+        <thead><tr>{% sorter 'Folder' %}{% sorter 'Backups' %}<th class="end"><span class="sr">Actions</span></th></tr></thead>
+        <tbody>
+          {% for p in places %}<tr class="removable">
+            <td><div class="what">{% icon 'disk' %}<div><code>{{ p.path }}</code>{% if p.own %} <span class="tag">This server (always)</span>{% endif %}</div></div></td>
+            <td data-label="Backups" data-value="{{ p.n|default:0 }}">{% if p.reachable %}<span class="quiet"><span class="keep">{{ p.n }} backup{{ p.n|pluralize }}</span>{% if p.free %} · <span class="keep">{{ p.free }} free</span>{% endif %}</span>{% else %}<span class="tag off">Unreachable</span>{% endif %}</td>
+            <td class="end">{% if not p.own and editing %}<label class="remove" data-keeps title="Stop backing up to this location. Existing backups there are kept."><input type="checkbox" name="place-remove" value="{{ p.path }}" aria-label="Remove {{ p.path }}">{% icon 'trash' %} <span>Remove</span></label>{% endif %}</td>
+          </tr>{% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+  {% endif %}
+  </form>
+
+  {% if section == 'backups' %}
+  <form method="post" enctype="multipart/form-data" class="card">
+      {% csrf_token %}<header><h2>{% icon 'upload' %} Restore from a file</h2></header>
+      <fieldset class="flow" {% if not editing %}disabled{% endif %}>
+      <p class="hint">A backup .zip downloaded earlier, from this installation or another. The current data is backed up first, so the restore can be undone from the list above.</p>
+      <div class="actions"><label class="filepick">{% icon 'file' %} Choose a backup file<input type="file" name="file" accept=".zip,.sqlite3" required data-most="262144000"
+          data-most-said="This file is larger than 250 MB. Copy it to the server and run: ./geneseeer restore FILE"></label>
+        <button type="submit" name="action" value="backup_upload" {% if not editing %}title="Turn on Edit to restore"{% endif %} data-ask-title="Restore from this file?" data-ask-password
+          data-ask="The current data and settings are replaced by those in the file, but for the server settings. They are backed up first, so this can be undone. Everyone else is logged out, and you too unless your account and password are the same in the file.">{% icon 'upload' %} Upload and restore</button></div>
+      </fieldset>
+  </form>
+  {% endif %}
+
+  {% if section == 'server' %}
+  <section class="card" id="updates">
+    <header><h2>{% icon 'upload' %} Updates</h2></header>
+    <div class="tiles wide">
+      <div><span>Installed</span> <b>{{ version }}</b><small>{% if frozen %}Standalone binary{% if build %}, build {{ build }}{% endif %}{% else %}Running from source{% endif %}</small></div>
+      {% if update.none %}<div><span>Latest release</span> <b>None published yet</b><small>Nothing to update to</small></div>
+      {% elif update %}<div class="{% if update.newer %}warn{% elif update.version == version %}good{% endif %}"><span>Latest release</span> <b>{{ update.version }}</b>
+        <small>{% if update.version == version %}Up to date{% if update.released %} · released {{ update.released|date:"M j, Y" }}{% endif %}{% elif not update.newer %}Older than the installed version: the address may be out of date{% elif update.released %}Released {{ update.released|date:"M j, Y" }}{% else %}Not installed{% endif %}</small></div>
+      {% else %}<div><span>Latest release</span> <b>Not checked</b><small>{% if fields.update_source.saved %}Click Check for updates{% else %}No update address is set{% endif %}</small></div>{% endif %}
+    </div>
+    {% if update.newer and update.notes %}<p><b>New in {{ update.version }}:</b> {{ update.notes }}</p>{% endif %}
+    {% if update.newer and update_unable %}<p class="notice">{{ update_unable }}</p>{% endif %}
+    {% if editing %}
+    {# This belongs to the page's settings form (above), and is saved with it. #}
+    <div class="lines wide">
+      <label class="line"><span>Update address</span><div><input type="text" name="update_source" form="serverform" value="{{ fields.update_source.saved }}" placeholder="https://github.com/…/geneseeer" maxlength="300"
+          autocomplete="off" autocapitalize="off" spellcheck="false">
+        <small>Where new versions are published. Enter only an address you trust: changing it asks for your password. <span class="tag good">Applies immediately</span></small></div></label>
+    </div>
+    {% else %}
+    {# (Read as the page's other settings are: what is set, and the same note under it.) #}
+    <div class="lines wide"><div class="line"><span>Update address</span><div><p class="v{% if not fields.update_source.saved %} quiet{% endif %}">{{ fields.update_source.saved|default:"Not set. Turn on Edit to enter one." }}</p>
+        <small>Where new versions are published. Enter only an address you trust: changing it asks for your password. <span class="tag good">Applies immediately</span></small></div></div></div>
+    {% endif %}
+    <div class="actions">
+      <button type="submit" form="actions" name="action" value="update_check" {% if not fields.update_source.saved %}disabled title="Set an update address first"{% endif %}>{% icon 'rotate' %} Check for updates</button>
+      {% if update.newer and not update_unable %}
+      <button type="submit" form="actions" name="action" value="update_install:{{ update.version }}" class="primary" {% if not editing %}disabled title="Turn on Edit to update"{% endif %}
+        data-ask-title="Update to version {{ update.version }}?" data-ask-ok="Update" data-ask-password
+        data-ask="Version {{ update.version }} is downloaded from {{ fields.update_source.saved }}, verified, and installed in place of version {{ version }}, which is kept beside it. The server then restarts; this takes under a minute and no work is lost. If the update changes how the data is stored, the data is backed up first.">{% icon 'upload' %} Update to {{ update.version }}</button>
+      {% endif %}
+      <span class="hint">The update address is contacted only when you click Check for updates or Update.</span>
+    </div>
+  </section>
+  <section class="card" id="health">
+    <header><h2>{% icon 'shield' %} Health</h2></header>
+    <div class="tiles wide">
+      <div class="{% if disk.low %}warn{% else %}good{% endif %}"><span>Disk space</span> <b>{{ disk.free }} free</b>
+        <small>{% if disk.low %}Low: backups and uploads may fail{% else %}of {{ disk.total }}{% endif %}</small></div>
+      <div class="{% if not newest_backup or backups_overdue or places_away %}warn{% endif %}"><span>Newest backup</span> <b>{{ newest_backup|default:"None yet" }}</b>
+        {% if backups_overdue %}<small>Overdue: scheduled backups are failing. See Activity.</small>{% endif %}
+        {% if places_away %}<small>{{ places_away|length }} backup location{{ places_away|length|pluralize }} unreachable: nothing is copied there.</small>{% endif %}
+        <small><a href="{% url 'settings_backups' %}">Backups</a></small></div>
+      <div class="{% if starts_itself %}good{% endif %}"><span>System service</span>
+        {% if starts_itself %}<b>Yes</b><small>Started by the system (systemd), and restarted if it stops</small>
+        {% else %}<b>No</b><small>Run <code>./geneseeer service</code> on the server for setup steps</small>{% endif %}</div>
+      <div><span>Running on</span> <b>{{ software_os }}</b><small>{{ software }} · <a href="?licenses" target="_blank" rel="noopener">Licenses</a></small></div>
+    </div>
+    <div class="lines wide"><div class="line"><span>Data folder</span><div class="v mono">{{ data }}</div></div>
+      <div class="line"><span>Settings file</span><div class="v mono">{{ data }}/hosting.json</div></div></div>
+    <div class="actions">
+      <button type="submit" form="actions" name="action" value="db_check">{% icon 'shield' %} Check database integrity</button>
+      <a class="goto" href="{% url 'activity' %}">Activity log {% icon 'arrow' %}</a>
+    </div>
+  </section>
+  {% endif %}
+{% endblock %}

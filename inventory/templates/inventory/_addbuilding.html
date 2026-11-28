@@ -1,0 +1,5 @@
+{# Settings → Buildings: the Add form (see _listtools.html). It is part of the page's one form: its button saves the page. #}
+{% load assets %}<h3>Add a building</h3>
+<p class="hint">It starts with one floor. Its rooms, devices and wiring are then drawn on the map.</p>
+<label>Name <input type="text" name="newbuilding" maxlength="100" placeholder="e.g. Main Office"></label>
+<button type="submit" class="primary" name="adding" value="building">{% icon 'plus' %} Add building</button>

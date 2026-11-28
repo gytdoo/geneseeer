@@ -1,0 +1,6 @@
+{% comment %}Under a long list: how much of it is drawn, and a way to draw more. Wants rows (those drawn), found (how many
+there are in all) and more (how many "Show more" would draw; nothing when these are all); things says what is counted
+("rows", where the page's own count at the top is of something else: items, by their quantities). See pages.some.{% endcomment %}
+{% load assets %}{% if more %}<p class="more"><span>Showing the first {{ rows|length|num }} of {{ found|num }}{% if things %} {{ things }}{% endif %}.</span>
+  <a class="btn small" href="{% narrowed rows=more %}" data-set="rows={{ more }}" data-keep>Show more</a>
+  <a class="btn small" href="{% narrowed rows=found %}" data-set="rows={{ found }}" data-keep>Show all {{ found|num }}</a></p>{% endif %}

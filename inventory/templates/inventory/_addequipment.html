@@ -1,0 +1,10 @@
+{# A person's page's Add form (see _listtools.html): something they carry, by its model. With Edit on it is part of the page's one form, which sends the lines they have with it: its button saves the page. With Edit off its boxes name a form of their own (#addequipment, person.html), which adds this line and nothing else. #}
+{% load assets %}<h3>Add equipment</h3>
+<p class="hint">A laptop, a tablet or another portable device. Devices placed on the map are assigned there, using <i>Assigned to</i>.</p>
+<input type="hidden" name="{{ prefix }}-id" value=""{% if not editing %} form="addequipment"{% endif %}>
+<div class="row"><label class="narrow">Qty <input type="text" inputmode="numeric" name="{{ prefix }}-qty" placeholder="1"{% if not editing %} form="addequipment"{% endif %}></label>
+  <label>Model <input type="text" name="{{ prefix }}-what" data-pick="model" data-kinds="Laptop,Tablet" readonly placeholder="Select a model" maxlength="140"{% if not editing %} form="addequipment"{% endif %}><input type="hidden" name="{{ prefix }}-what" value=""{% if not editing %} form="addequipment"{% endif %}></label></div>
+{% if sees.details %}<div class="row"><label>Memory <input type="text" name="{{ prefix }}-mem" list="memsizes" maxlength="20"{% if not editing %} form="addequipment"{% endif %}></label>
+  <label>Storage <input type="text" name="{{ prefix }}-sto" list="stosizes" maxlength="20"{% if not editing %} form="addequipment"{% endif %}></label></div>
+<label>Notes <input type="text" name="{{ prefix }}-inote" maxlength="200"{% if not editing %} form="addequipment"{% endif %}></label>{% endif %}
+<button type="submit" class="primary"{% if not editing %} form="addequipment"{% endif %}>{% icon 'plus' %} Add equipment</button>

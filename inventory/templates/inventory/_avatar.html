@@ -1,0 +1,1 @@
+{# A person's photo, where this login is sent it (access.may_be_sent: with People, or its own); else their initials. #}<span class="avatar">{% if p.photo and sees_people or p.photo and p.pk == me.person %}<img src="{{ p.photo.url }}" alt="">{% else %}{{ p.initials }}{% endif %}</span>

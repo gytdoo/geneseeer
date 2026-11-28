@@ -1,0 +1,52 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{% block title %}Import – People – {% endblock %}
+{% block panelname %}Import{% endblock %}
+{% block panel %}
+{# A level down from People's stack (people_page.people_import): the line back up to it, and the file being imported as the heading. #}
+<div class="levels">{% for l in up %}{% include 'inventory/_line.html' %}{% endfor %}
+  <div class="head tall" data-layer="import"><span class="tile-icon">{% icon 'upload' %}</span>
+    <div class="grow"><h1>Import</h1><p class="sub">{{ filename }}</p></div></div></div>
+<div class="lines"><div class="line"><span>File</span><div class="v">{{ kind }}</div></div></div>
+{% if updates and not editing %}<p class="notice">{% icon 'lock' %} <span><b>Editing is off.</b> The people already here are left as they are. <button type="button" class="link" data-edit-on>Turn on Edit</button> to update them too.</span></p>{% endif %}
+{% for line in said %}<p class="hint">{{ line }}</p>{% endfor %}
+{% if logins %}<p class="hint">{{ logins|num }} will get an email login, which they set up on the login page.</p>{% endif %}
+{% help %}<dl>
+  <dt>Preview</dt><dd>What importing the file would do: those it would add first, then those it would update, then the rest. Nothing changes until you press <b>Import</b>.</dd>
+  <dt>Add</dt><dd>Someone not in People yet, with what the file says of them.</dd>
+  <dt>Update</dt><dd>Someone already here, found by any email address the file gives for them{% if not shows_email %} (for a login shown addresses){% endif %}, or else by their name, however it is capitalized. What the file says differently is changed; what it leaves empty stays as it is. With Edit on.</dd>
+  <dt>Skip</dt><dd>A contact with no name, one listed twice, a name two people share, or nothing new{% if not everyone %}; or one with no building your account is shown (nor a room of one), as you would not see them{% endif %}.</dd>
+  <dt>Addresses</dt><dd>An address in the file that is in use here is left out.{% if logins_on %} A usual address (first initial and last name) that someone's email login holds stays theirs: someone added or renamed into it gets none.{% endif %} One two people would be given{% if logins_on %}, with no login holding it,{% endif %} is neither's. The notes say where.{% if logins_on %} Each person given an address of their own gets an email login.{% endif %}</dd>
+  <dt>Import</dt><dd>Made once, a few hundred at a time, while others keep working. What someone else changes meanwhile is left as they made it, and the result says so.</dd>
+  <dt>Leave out</dt><dd>Clear a contact's box to leave it out of the import. <b>Show more</b> keeps the boxes as they are.</dd>
+  <dt>What is imported</dt><dd>Name, title (job title: a column called Title, Role or Job Title){% if shows_email %}, email{% endif %}{% if shows_phone %}, phone{% endif %}, building and rooms; a photo for someone who has none. Rooms are found by their names with their building's, as in "22 – Lab (Main Building)", or within the building named beside them, else theirs.</dd>
+  <dt>Building</dt><dd>Someone is based in one building: the one a Building column names (as People's own export has it), else the one their department names (as the vCard, Google and Outlook exports have it), else the building of their first room. Rooms in another are left out, and said; where none is in the building they stay in, their rooms stay as they are.</dd>
+</dl>{% endhelp %}
+{% endblock %}
+{% block messages %}{% include 'inventory/_messages.html' with failed='Not imported.' %}{% endblock %}
+{% block stage %}
+{# One form, sent once (data-once, ui.js): the boxes of the contacts drawn (drawn: which those were, so that a box cleared is told from one not drawn), and Import, or Show more, which keeps the boxes as they are and draws more (people_page.import_confirmed). #}
+<form method="post" action="{% url 'people_import' %}" data-once>{% csrf_token %}<input type="hidden" name="file" value="{{ token }}"><input type="hidden" name="seen" value="{{ seen }}"><input type="hidden" name="drawn" value="{{ drawn }}">
+<section class="listing" id="results">
+  <header class="listbar"><p class="count"><b>{{ found|num }}</b> contact{{ found|pluralize }}
+      {% if adds %}<span class="tag good">{{ adds|num }} to add</span>{% endif %}{% if updates %}<span class="tag info">{{ updates|num }} to update</span>{% endif %}{% if skips %}<span class="tag">{{ skips|num }} skipped</span>{% endif %}</p>
+    <div class="tools"><a class="btn quiet" href="{% url 'people' %}">Cancel</a>
+      <button type="submit" class="primary" {% if not offered %}disabled title="Nothing here can be imported"{% endif %}>{% icon 'upload' %} Import</button></div></header>
+  {# The contacts of the file as the file has them, those it would add first, then those it would update, then the rest, a hundred at a time; what importing each would do at the end of its row. A row that cannot be imported has its box cleared and off. #}
+  <div class="tablewrap"><table class="list stack">
+    <thead><tr><th>Name</th><th>Title</th>{% if shows_email or shows_phone %}<th>Contact</th>{% endif %}<th>Location</th><th>Import</th></tr></thead>
+    <tbody>{% for w in rows %}{% with c=w.contact %}<tr>
+      <td><label class="check"><input type="checkbox" name="take" value="{{ c.n }}"{% if w.ticked %} checked{% endif %}{% if not w.offered %} disabled{% endif %}> <span><b>{{ c.name|default:'No name'|truncatechars:80 }}</b></span></label></td>
+      <td data-label="Title">{{ c.role|truncatechars:80 }}</td>
+      {% if shows_email or shows_phone %}<td data-label="Contact">{% if shows_email and c.email or shows_phone and c.phone %}<div class="fields">{% if shows_email and c.email %}<span>{{ c.email|truncatechars:80|breakable }}</span>{% endif %}{% if shows_phone and c.phone %}<span>{{ c.phone|truncatechars:40 }}</span>{% endif %}</div>{% endif %}</td>{% endif %}
+      <td data-label="Location">{% if w.where %}{{ w.where|join:', '|truncatechars:160 }}{% elif w.based %}{{ w.based }}{% else %}{{ c.rooms|join:', '|truncatechars:160 }}{% endif %}</td>
+      <td data-label="Import"><div class="fields">
+        <div class="chips">{% if w.kind == 'add' %}<span class="tag good">Add</span>{% elif w.kind == 'update' %}<span class="tag info">Update</span>{% else %}<span class="tag">Skip</span>{% endif %}{% if w.who %}{% ref w.who %}{% endif %}</div>
+        {% for what, was, now in w.changes %}<small>{% if was %}{{ what }}: {{ was|truncatechars:80 }} → {{ now|truncatechars:80 }}{% else %}{{ what }}: {{ now|truncatechars:80 }}{% endif %}</small>{% endfor %}
+        {% if w.why %}<small>{{ w.why }}</small>{% endif %}{% for note in w.notes %}<small>{{ note }}</small>{% endfor %}</div></td>
+    </tr>{% endwith %}{% endfor %}</tbody>
+  </table></div>
+  {% if more %}<p class="more"><span>Showing the first {{ rows|length|num }} of {{ found|num }}.</span><button type="submit" class="small" name="more" value="{{ more }}">Show more</button></p>{% endif %}
+</section>
+</form>
+{% endblock %}

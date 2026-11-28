@@ -1,0 +1,6 @@
+{% load assets %}{% comment %}The one mark of who a link lets in (links.mark): an icon and a short word, a globe and "Public", a lock and "Password", in
+the main color for what anyone with the link may open, the others plainly (a person and "Signed in", a shield and "Admins only"),
+and "· in the network" after one kept to it; or, worn by one kept in the network listed to a login outside it, that it is not
+available there (links.AWAY_MARK: data-away). Its title says what the link does. Worn by a file or a folder, by a collection or a
+place at its heading, and by Settings' defaults. r: the mark.{% endcomment %}
+<span class="tag reach"{% if r.open %} data-open{% endif %}{% if r.away %} data-away{% endif %} title="{{ r.does }}">{% icon r.icon %}<span>{{ r.said }}</span></span>

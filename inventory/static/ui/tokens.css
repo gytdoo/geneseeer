@@ -1,0 +1,302 @@
+/* The design core, part one: the values.
+
+   Everything the interface is drawn with is named here, once: every color, every size of type, every space,
+   corner, shadow, layer and movement. No other stylesheet, template or script holds a color, a size or a timing
+   of its own: a rule elsewhere asks for one of these by name. (What is still written elsewhere is proportion: how
+   far a thing fades or grows, the stroke of an icon, a share of a mix; and the map's script tells the map library
+   its lines and markers in that library's pixels.) Change a value here and the whole interface follows; need one
+   that is not here, and the question is which of these it should have been.
+   (testing/automated/test_design.py holds every stylesheet and template to that, and every script to its colors
+   and timings.)
+
+   An installation chooses two colors of its own, in Settings → Appearance: --main and --highlight. Every tint
+   below is mixed from those two and from the surface it sits on, so any pair gives a whole, consistent look.
+
+   The stylesheets are layered, and this is their order: a later layer wins over an earlier one whatever the
+   selectors say, so a page never has to out-shout the core to place one of its pieces.
+     tokens  these values
+     base    plain elements: text, links, buttons, boxes to type in, tables (core.css)
+     vendor  the map library's own stylesheets (map.html brings them in here)
+     parts   the components everything is built from (core.css)
+     frame   the bar across the top, the panel, the stage (frame.css)
+     pages   what one page needs beyond the parts (pages.css)
+     map     what is drawn on the map and floats over it (map.css) */
+
+@layer tokens, base, vendor, parts, frame, pages, map;
+
+/* The typeface of this copy's name (--font-display), which comes with the program. Fetched with the page's first
+   requests (base.html: preload), it is there before the name is drawn; where it is not in time, the name stays in
+   the fallback for that page rather than being drawn again before the reader's eyes (optional: never swapped in). */
+@font-face { font-family: 'EB Garamond'; src: url(../inventory/vendor/fonts/ebgaramond.woff2) format('woff2'); font-weight: 400 800; font-display: optional; }
+
+@layer tokens {
+  :root, ::backdrop {          /* (what dims the page behind a dialog is told too: browsers of before 2024 hand nothing down to it) */
+    color-scheme: light;
+
+    /* ---------- color: the two an installation chooses ---------- */
+    --main: #047857;                 /* the color of the place: what is pressed, chosen, linked (green, until a place chooses its own) */
+    --highlight: #d9a521;            /* the color of work in hand: editing, not yet saved, look here (gold) */
+
+    /* ---------- color: surfaces, from the back forward ----------
+       (Each gray, here and below, is a neutral gray with a little of the main color in it, and no hue of its own.) */
+    --ground: color-mix(in oklab, var(--main) 7%, #fafafa);          /* the page itself */
+    --surface: #ffffff;                                               /* what content sits on: cards, the panel, the bar */
+    --sunken: color-mix(in oklab, var(--main) 8%, #fefefe);          /* a well in a surface: a heading row, a quiet box */
+    --raised: #ffffff;                                                /* what floats over the rest: menus, dialogs */
+    --scrim: color-mix(in oklab, var(--ink) 45%, transparent);        /* what dims the page behind a dialog or a sheet */
+    --glass: color-mix(in oklab, var(--surface) 92%, transparent);    /* a surface the map shows through a little */
+
+    /* ---------- color: writing and lines ---------- */
+    --ink: color-mix(in oklab, var(--main) 14%, #14181a);            /* text */
+    --ink-2: color-mix(in oklab, var(--main) 10%, #4a5458);          /* text that steps back: a label, a note */
+    --ink-3: color-mix(in oklab, var(--main) 8%, #606b70);           /* the quietest text that may still be read (4.5 to 1 on every pale ground) */
+    --line: color-mix(in oklab, var(--main) 13%, #e7e7e7);           /* a division between things */
+    --line-2: color-mix(in oklab, var(--main) 11%, #f5f5f5);         /* the faintest division: between rows */
+    --line-strong: color-mix(in oklab, var(--main) 18%, #d2d2d2);    /* the edge of a button */
+    --edge: color-mix(in oklab, var(--main) 22%, #939393);           /* the edge of a box to type in: an empty one is known only by its edge (3 to 1) */
+
+    /* ---------- color: the main color at work ---------- */
+    --main-ink: color-mix(in oklab, var(--main) 88%, black);         /* the main color as text and links */
+    --main-deep: color-mix(in oklab, var(--main) 72%, black);        /* hovered or pressed: the darkest it goes */
+    --main-soft: color-mix(in oklab, var(--main) 12%, var(--surface));   /* a tint behind what is chosen */
+    --main-wash: color-mix(in oklab, var(--main) 6%, var(--surface));    /* the faintest tint: something hovered */
+    --main-line: color-mix(in oklab, var(--main) 35%, var(--surface));   /* an edge in the main color */
+    --on-main: #ffffff;                                                /* writing on the main color */
+
+    /* ---------- color: the highlight at work ---------- */
+    --highlight-soft: color-mix(in oklab, var(--highlight) 20%, var(--surface));
+    --highlight-wash: color-mix(in oklab, var(--highlight) 9%, var(--surface));
+    --highlight-line: color-mix(in oklab, var(--highlight) 55%, var(--surface));
+    --highlight-ink: color-mix(in oklab, var(--highlight) 50%, black);   /* the highlight as text */
+    --on-highlight: #192128;                                             /* writing on the highlight itself: dark on the gold, as on any highlight it reads better on (on a chosen one, what reads: appearance.shades) */
+
+    /* ---------- color: what things mean ---------- */
+    --danger: #b42318;
+    --danger-deep: color-mix(in oklab, var(--danger) 80%, black);
+    --danger-soft: color-mix(in oklab, var(--danger) 10%, var(--surface));
+    --danger-line: color-mix(in oklab, var(--danger) 36%, var(--surface));
+    --on-danger: #ffffff;
+    --good: #137a4b;
+    --good-soft: color-mix(in oklab, var(--good) 12%, var(--surface));
+    --good-line: color-mix(in oklab, var(--good) 34%, var(--surface));
+    --info: #1c62c4;
+    --info-soft: color-mix(in oklab, var(--info) 10%, var(--surface));
+    --info-line: color-mix(in oklab, var(--info) 32%, var(--surface));
+
+    /* ---------- color: what a thing is, wherever it is mentioned ---------- */
+    --of-room: color-mix(in oklab, var(--highlight) 87%, black);     /* (a room and what is held are drawn in the highlight's own hue, darkened) */
+    --of-building: #1f6feb;
+    --of-held: color-mix(in oklab, var(--highlight) 68%, #060606);   /* held (in a cart, on a shelf, by a person) rather than placed on the map */
+    --of-nothing: #d6d9de;           /* a room of no type; a swatch with no color */
+    --of-device: #5b6670;            /* a device whose type has no color of its own */
+    --of-jack: color-mix(in oklab, var(--main) 15%, #818181);        /* a wall jack whose port is not known to be on or off */
+    --of-off: color-mix(in oklab, var(--main) 17%, #232323);         /* a wall jack that is switched off at the panel */
+    --of-route: #d6336c;             /* a cable's route while it is being drawn */
+    --of-outline: #33415a;           /* the outline of a room */
+    --of-north: #b42318;             /* the end of a compass needle that points north */
+    --of-south: color-mix(in oklab, var(--main) 13%, #ababab);       /* ...and its other end */
+    --of-pattern: #1c2530;           /* the marks a room's fill is patterned with */
+    --of-measure: #111111;           /* a distance being measured */
+    --of-draft: #3388ff;             /* a room while it is being drawn */
+    /* ---------- color: a file's tags, as a Mac's are (models.TAG_COLORS): each a dot of its color ---------- */
+    --tag-red: #e5484d;
+    --tag-orange: #ef6c1a;
+    --tag-yellow: #e3b008;
+    --tag-green: #2f9e66;
+    --tag-blue: #1677d9;
+    --tag-purple: #8e4ec6;
+    --tag-gray: #8b8d98;
+    --tag-edge: color-mix(in oklab, var(--ink) 28%, transparent);       /* round a dot, so that a pale one is seen on white */
+    --map-ground: color-mix(in oklab, var(--main) 7%, #f7f7f7);      /* the map where nothing is drawn */
+    --map-paper: #ffffff;            /* the map on paper, and the ring round what stands on it */
+
+    /* ---------- type ---------- */
+    --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --font-display: 'EB Garamond', Garamond, Georgia, 'Times New Roman', serif;      /* this copy's name, in the bar and at the door */
+    --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;      /* addresses and serials */
+    /* sizes: everything written is one of these six (the map's own labels, below, apart) */
+    --text-xs: 0.75rem;              /* 12: a label in small capitals, a count in a badge */
+    --text-sm: 0.8125rem;            /* 13: a note, a hint, the cells of a dense list */
+    --text: 0.875rem;                /* 14: the text */
+    --text-md: 1rem;                 /* 16: a heading within a card; a value that matters */
+    --text-lg: 1.25rem;              /* 20: the name of the thing that is open */
+    --text-xl: 1.5rem;               /* 24: a number that sums something up; a heading at the door */
+    --leading: 1.43;                 /* lines of text */
+    --leading-tight: 1.2;            /* headings, names, anything of one line */
+    --weight: 400;
+    --weight-mid: 500;               /* a label, a button, a link in a bar (a typeface without this weight sets it plain, not bold) */
+    --weight-bold: 650;              /* a heading, a name */
+    --tracking-caps: 0.05em;         /* small capitals are spaced apart */
+
+    /* ---------- space: one scale ---------- */
+    --s-0: 0.125rem;                 /*  2 */
+    --s-1: 0.25rem;                  /*  4: inside a small piece */
+    --s-2: 0.5rem;                   /*  8: between a label and its control; inside a button */
+    --s-3: 0.75rem;                  /* 12: between the pieces of a group; inside a box */
+    --s-4: 1rem;                     /* 16: inside a card; between cards */
+    --s-5: 1.5rem;                   /* 24: between the regions of a page */
+    --s-6: 2rem;                     /* 32: around a page */
+    --s-7: 3rem;                     /* 48: an empty place, breathing */
+
+    /* ---------- sizes of things ---------- */
+    --control: 2.25rem;              /* 36: the height of a button, a box to type in */
+    --control-sm: 1.75rem;           /* 28: the same where many sit together: in a row of a list, in a toolbar */
+    --touch: 2.75rem;                /* 44: the least a finger should have to hit */
+    --badge: 1.25rem;                /* 20: the small mark of a thing in a line of text: a device's badge, a face */
+    --tile: 2.25rem;                 /* 36: the mark of the thing that is open, at its heading */
+    --thumb: 2.5rem;                 /* 40: a small picture in a row */
+    --portrait: 5.5rem;              /* 88: a face or a picture at the head of its own page */
+    --bar: 3.25rem;                  /* 52: the bar across the top */
+    --editline: calc(var(--control) - 2 * var(--s-0) + 2 * var(--s-1) + var(--rule));      /* the line Undo and Save take under it on a phone, its foot drawn with the bar's */
+    --side: 21.5rem;                 /* 344: the panel beside the stage, until its edge is dragged: then the width it was left at (stack.js) */
+    --side-least: 17.5rem;           /* 280: the narrowest the panel is made, which everything in it is drawn to fit, */
+    --side-most: min(50vw, 40rem);   /* ...and the widest: half the window, and 640 at the most */
+    --sheet-least: 10rem;            /* 160: the least a phone's sheet stands open at: let go lower, it folds to its top line */
+    --sheet-gap: calc(var(--control) + var(--s-2) + 2 * var(--touch));      /* what the sheet leaves of the map, pulled up all the way: the map's tools and a strip under them */
+    --menu: 15rem;                   /* 240: a menu */
+    --form: 22rem;                   /* 352: a form that pops open */
+    --preview: min(60dvh, 28rem);    /* the room a file's preview takes, opened in Downloads */
+    --field: 14rem;                  /* 224: a box to type in that stands in a row with others; the least room the search is given */
+    --field-sm: 7.5rem;              /* 120: the least a box in a row of a list is given */
+    --field-xs: 5rem;                /*  80: a box for a number */
+    --label: 6.5rem;                 /* 104: the label beside a value, in a line of the panel */
+    --tool: 7rem;                    /* 112: the same for a tool of the map's: Measure, which says Stop while it measures */
+    --label-wide: 11rem;             /* 176: the same, on a page of settings */
+    --chip: 16rem;                   /* 256: the longest a mention of a thing grows before its name is cut short */
+    --model: 11rem;                  /* 176: the least width of a model's card */
+    --dialog: 26rem;                 /* 416: a dialog that asks or says; the card at the door */
+    --picker: 58rem;                 /* 928: a dialog to pick one of many from... */
+    --picker-tall: 44rem;            /* 704: ...and how tall it may stand */
+    --pop-tall: 34rem;               /* 544: the tallest a menu grows before it scrolls */
+    --pop-form: 40rem;               /* 640: ...and one that holds a form, a finger's larger boxes and all: its button stays in view */
+    --scroll: 24rem;                 /* 384: the tallest a list within a card grows before it scrolls */
+    --search: 34rem;                 /* 544: the widest the search in the bar grows */
+    --name: 20rem;                   /* 320: the room this copy's name is given in the bar */
+    --measure: 44rem;                /* 704: the widest a column of reading or a form grows */
+    --page: 84rem;                   /* 1344: the widest a stage of lists grows */
+    --card: 15rem;                   /* 240: the least width of a card in a grid of them */
+    /* Sizes that follow the text they stand in, so that they grow with it, and the most of a window something takes. */
+    --icon: 1.25em;                  /* an icon beside its word */
+    --icon-sm: 1em;                  /* one the height of its text: in a small mark, the tick before a label, a swatch */
+    --icon-lg: 1.4em;                /* the compass; the least width of a count on a mark */
+    --tick: 1.15em;                  /* a checkbox */
+    --tick-drop: calc((var(--leading) * 1em - var(--tick)) / 2);     /* how far one is let down to stand at the middle of the first line beside it */
+    --label-drop: calc((var(--leading) * var(--text) - var(--leading-tight) * var(--text-xs)) / 2);     /* how far a label in small capitals is let down to stand at the middle of the line of text beside it */
+    --label-drop-box: calc((var(--control) - var(--leading-tight) * var(--text-xs)) / 2);     /* ...and of the box beside it */
+    --figures: 4.4em;                /* room for a few figures: a number in a head, a size, a tile */
+    --code: 0.93em;                  /* code and addresses beside text */
+    --underline: 0.18em;             /* how far under a link its line stands */
+    --most-pop: 70dvh;               /* the tallest a menu grows before it scrolls, */
+    --most-form: 82dvh;              /* one that holds a form, */
+    --most-sheet: 82dvh;             /* a phone's sheet, */
+    --most-box: 56dvh;               /* and the Layers box over a phone's map */
+    --hair: 1px;                     /* a line */
+    --gutter: 0px;                   /* the room this browser keeps for a scrollbar beside the panel (none, where scrollbars lie over the page): measured by stack.js, and told to the panel */
+    --page-gutter: 0px;              /* the same room beside the page, which every page but the map keeps (stack.js): the map's bar keeps it too */
+    --rule: 2px;                     /* a line that means something: under the bar, round what the keyboard is on */
+    --accent-rule: 3px;              /* the colored edge of a box, the tick before a label */
+
+    /* ---------- corners ---------- */
+    --r-1: 0.25rem;                  /*  4: a tag, a swatch, a small mark */
+    --r-2: 0.375rem;                 /*  6: a control */
+    --r-3: 0.625rem;                 /* 10: a box, a card, a menu */
+    --r-4: 0.875rem;                 /* 14: a dialog, a sheet */
+    --r-full: 999px;
+
+    /* ---------- depth: three steps off the page ---------- */
+    --shadow-1: 0 1px 2px color-mix(in oklab, var(--ink) 8%, transparent);
+    --shadow-2: 0 6px 20px color-mix(in oklab, var(--ink) 14%, transparent), 0 1px 3px color-mix(in oklab, var(--ink) 10%, transparent);
+    --shadow-3: 0 20px 56px color-mix(in oklab, var(--ink) 26%, transparent), 0 4px 12px color-mix(in oklab, var(--ink) 10%, transparent);
+    --shadow-up: 0 -4px 16px color-mix(in oklab, var(--ink) 12%, transparent);     /* under a sheet drawn up from the bottom */
+    --shadow-more: inset -14px 0 12px -12px color-mix(in oklab, var(--ink) 28%, transparent);      /* inside the edge a list runs on under: there is more to the side */
+    --shadow-marker: 0 1px 3px color-mix(in oklab, black 45%, transparent);        /* under what stands on the map */
+    --ring: 0 0 0 3px color-mix(in oklab, var(--main) 30%, transparent);           /* round a card the address points to */
+    --ring-highlight: 0 0 0 3px var(--highlight);                                  /* round what is selected on the map, what an undo put back */
+    --halo: 0 0 2px var(--map-paper), 0 0 2px var(--map-paper), 0 0 3px var(--map-paper);      /* behind words written on the map */
+    --struck: linear-gradient(to top right, transparent calc(50% - var(--hair)), var(--map-paper) calc(50% - var(--hair)), var(--map-paper) calc(50% + var(--hair)), transparent calc(50% + var(--hair)));
+                                     /* a line through what is switched off: it is not told from on by its color alone */
+
+    /* ---------- how much of a thing shows ---------- */
+    --dim: 0.5;                      /* something that cannot be used just now */
+    --press: 0.97;                   /* how far a button gives under a press */
+
+    /* ---------- layers, from the page up ---------- */
+    --z-raised: 1;                   /* stuck to its place while the rest scrolls */
+    /* (What stands over the map is stacked above the map library's own layers, which it numbers from 200 to 1000.
+       Giving the map a layer of its own to keep those in reads better and costs every frame on the map page two
+       milliseconds more: its two hundred markers are then sorted through again each time anything moves.) */
+    --z-fan: 700;                    /* inside the map, over its markers and words (the library's 600 and 650): what an open holder holds */
+    --z-panel: 1050;                 /* the panel and its edge: over the stage (and the map's layers) where it runs on under the panel while the edge is dragged */
+    --z-float: 1100;                 /* what floats over the stage: the map's tools */
+    --z-bar: 1200;                   /* the bar across the top */
+    --z-over: 1300;                  /* menus and what else pops open */
+    --z-carried: 1400;               /* what is being dragged, over everything else on the page: the map's tools, the panel */
+
+    /* ---------- movement ----------
+       Things arrive gently and leave quickly; the further something travels, the longer it takes. What is
+       opened comes from where it was asked for. Nothing pressed many times a day takes longer than --t-2.
+       Going from one page to another is not a movement: the new page is simply there, as soon as it can be. (Its
+       panel's stack alone moves, from what it was, when one of its choices led there: one stack, wherever it goes.)
+       What stands still whatever is open (the panel's help, a notice of how things stand) never moves; news (what a
+       save just did) arrives.
+       Nothing that has to be laid out again at every step is moved: what a movement would carry with it holds still
+       until it is over, and is laid out once then (the map, beside a panel whose edge is dragged: map.js, hold). A
+       movement is over before it is noticed as a wait. */
+    --t-1: 80ms;                     /* a state changing under the pointer: a color, an edge */
+    --t-2: 120ms;                    /* something small opening: a menu, a tag, a row */
+    --t-3: 200ms;                    /* a surface moving: the panel's next level, a dialog, a sheet */
+    --t-slide: 200ms;                /* a few controls sliding out from the one that brings them: Undo and Save from the Edit switch */
+    --t-slide-back: 120ms;           /* ...and back in: what leaves goes quickly */
+    --t-pulse: 700ms;                /* one beat of what draws the eye: what an undo put back */
+    --t-loop: 1400ms;                /* one round of what waits to be answered */
+    --t-hold: 450ms;                 /* how long a finger rests on something in a list before it is taken up to be dragged */
+    --t-dwell: 350ms;                /* how long what is carried rests on a device's marker before it would be stacked there */
+    --t-typing: 350ms;               /* how long typing in a list's search box rests before the list is asked for again */
+    --ease: cubic-bezier(.2, 0, 0, 1);            /* moving or changing size, in sight throughout */
+    --ease-enter: cubic-bezier(0, 0, 0, 1);       /* arriving: fast at first, settling at the end */
+    --ease-spring: cubic-bezier(.3, 1.4, .5, 1);  /* a small overshoot, for what answers a press */
+    --travel: 0.5rem;                /* how far something slides as it arrives */
+
+    /* ---------- the map's own: what stands on it, and the words written on it ---------- */
+    --marker: 1.75rem;               /* 28: a device */
+    --marker-holder: 1.5625rem;      /* 25: a rack, a cart, a shelf or a stack, a square: as heavy on the map as a device's disc */
+    --marker-fan: 1.375rem;          /* 22: a device spread out of the stack or the rack that is open: a little smaller than a marker */
+    --fan-name: 11.25rem;            /* 180: the longest a name beside one is written whole */
+    --marker-icon: 1rem;
+    --marker-sm: 1.25rem;            /* 20: a wall jack; a device in a list */
+    --marker-sm-icon: 0.75rem;
+    --marker-far: 0.62;              /* how much smaller a device is drawn when the map is zoomed far out... */
+    --marker-far-sm: 0.7;            /* ...and a wall jack */
+    --marker-print: 0.643;           /* ...and on paper */
+    --handle: 1.125rem;              /* 18: what is dragged to aim a camera or move a wall */
+    --handle-sm: 0.75rem;            /* 12: what is dragged to shift a stretch of cable */
+    --marker-wave: 0.625rem;         /* 10: the waves on the corner of a device that is on Wi-Fi */
+    --rack-u: 2.75rem;               /* 44: one unit (U) of a rack, as its front is drawn in the panel: a finger's height */
+    --pulse: 3.25rem;                /* 52: the ring that shows what an undo put back */
+    --map-text: 0.6875rem;           /* 11: a room's name */
+    --map-text-sm: 0.59375rem;       /* 9.5: what kind of room; a device's label */
+    --map-text-xs: 0.53125rem;       /* 8.5: the same, in a small room */
+  }
+
+  /* A finger does the pressing: everything pressed is as tall as a finger needs, the small ones too. */
+  @media (pointer: coarse) {
+    :root { --control: 2.75rem; --control-sm: 2.75rem; }
+  }
+  /* A window narrower than a desk's: the panel gives the stage more of it (until its edge is dragged). */
+  @media (max-width: 74.99rem) {
+    :root { --side: 17.5rem; --name: 13rem; }
+  }
+  /* A phone: less air round the page. */
+  @media (max-width: 47.99rem) {
+    :root { --bar: 3rem; --s-6: 1rem; --s-5: 1rem; }
+  }
+  /* The narrowest phones (under 360px): everything pressed a little smaller, 40px, still a finger wide, so that the
+     bar's pieces stand on one line. */
+  @media (max-width: 22.49rem) {
+    :root { --control: 2.5rem; --control-sm: 2.5rem; }
+  }
+  /* Whoever has asked their system for less movement gets changes without travel: things appear in place. */
+  @media (prefers-reduced-motion: reduce) {
+    :root, ::backdrop { --travel: 0rem; --press: 1; --t-3: 120ms; --t-slide: 0ms; --t-slide-back: 0ms; --ease-spring: linear; }          /* (what dims the page arrives as quickly: it holds these values itself, see the top) */
+  }
+}

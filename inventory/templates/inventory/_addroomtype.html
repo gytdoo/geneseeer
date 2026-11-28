@@ -1,0 +1,6 @@
+{# Settings → Room types: the Add form (see _listtools.html). It is part of the page's one form: its button saves the page. #}
+{% load assets %}<h3>Add a room type</h3>
+<label>Name <input type="text" name="newroomtype-name" maxlength="40" placeholder="e.g. Library"></label>
+<div class="row"><label>Behaves as <select name="newroomtype-role">{% for v, label in room_roles %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label>
+  <label class="narrow">Color <input type="color" name="newroomtype-color" value="#d6d9de"></label></div>
+<button type="submit" class="primary" name="adding" value="roomtype">{% icon 'plus' %} Add room type</button>

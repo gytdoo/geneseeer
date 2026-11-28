@@ -1,0 +1,18 @@
+{% load assets %}{% comment %}A folder open in Downloads, under its heading (downloads_page): where it is, its tags, what it holds, who its link
+lets in and when it was added, a line each, as a file's own level has them (_file.html). With Edit on, the folder it is in is a box
+(its heading dragged onto another folder does the same, as the Help says), its tags are changed as a file's are, its access as a
+file's is (what is in it with none of its own follows it), and Delete at the foot says what goes with it (less what is carried out
+of it before Save: files.js). Copy link copies its address: opened by someone not logged in, a page of what it shares, where it is
+public or has a password. Each line of it that holds a box is a row to the page's Save (data-row, ui.js), as a file's are
+(_file.html): only what was changed here is sent. folder: the folder.{% endcomment %}
+<div class="lines">
+  {% if editing %}<label class="line" data-row><span>In</span><input type="text" name="o{{ folder.pk }}-in" value="{{ folder.box }}" list="folderpaths" placeholder="{{ place.name }}" autocomplete="off" spellcheck="false" aria-label="The folder {{ folder.name }} is in"{% if folder.warns %} data-warns="{{ folder.warns }}"{% endif %}></label>
+  {% else %}<div class="line"><span>In</span><div class="v oneline" title="{{ folder.in_said }}">{{ folder.in_said }}</div></div>{% endif %}
+  <div class="line" data-row><span>Tags</span><div class="v fields">{% include 'inventory/_filetags.html' with x=folder p='o' called=folder.name quiet_none=True %}</div></div>
+  <div class="line"><span>Holds</span><div class="v{% if not folder.contents %} quiet{% endif %}">{{ folder.contents|default:"Nothing yet" }}</div></div>
+  <div class="line" data-row><span>Access</span><div>{% if folder.reach_choices %}{% include 'inventory/_access.html' with x=folder p='o' %}{% else %}<p>{% include 'inventory/_reach.html' with r=folder.mark %}</p>{% endif %}
+    <small>{{ folder.mark.does }}{% if not folder.own_reach %} {{ folder.default_said }}{% endif %}</small>
+    {% if not editing %}<div class="actions">{% include 'inventory/_copylink.html' with x=folder link=folder.link %}</div>{% endif %}</div></div>
+  <div class="line"><span>Added</span><div class="v">{{ folder.added|date:"M j, Y" }}{% if folder.added_by and details %} by {{ folder.added_by }}{% endif %}</div></div>
+</div>
+{% if editing %}<p data-row><label class="remove wordy" title="Delete this folder and everything in it" data-path="{{ folder.path }}" data-name="{{ folder.name }}" {% if folder.says %}data-says="{{ folder.says }}"{% endif %} {% if not folder.holds %}data-fileless{% endif %}><input type="checkbox" name="o{{ folder.pk }}-remove" value="{{ folder.counted }}" aria-label="Delete {{ folder.name }}">{% icon 'trash' %} <span>Delete this folder</span></label></p>{% endif %}
