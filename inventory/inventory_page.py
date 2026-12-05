@@ -163,12 +163,13 @@ def by_address(text):
 # A name with a - in front starts with the largest.
 LIST_SORTS = {
     'type': lambda r: by_text(r['kind'], r['name'], r['building']), 'name': lambda r: by_text(r['name']), 'qty': lambda r: r['n'],
-    'location': lambda r: by_text(r['building'] or r['where'], r['where']), 'person': lambda r: by_text(r['who']), 'ip': lambda r: by_address(r['ip'])}
+    'location': lambda r: by_text(r['building'] or r['where'], r['where']), 'person': lambda r: by_text(*r['whose']), 'ip': lambda r: by_address(r['ip'])}
 CARD_SORTS = {         # (a card's model as bare columns, c['about']: kind, maker, name)
     'qty': lambda c: c['n'], 'name': lambda c: by_text(c['about'][2] if c['about'] else c['kind']),
     'maker': lambda c: by_text(c['about'][1], c['about'][2]) if c['about'] else ()}
 SORT_MENU = [('type', 'Type'), ('name', 'Name'), ('-qty', 'Quantity'), ('maker', 'Manufacturer'), ('location', 'Location'),
              ('person', 'Assigned to'), ('ip', 'IP address')]
+NOBODY = ('', '')           # whose a row is, as it is put in order by ('whose': last name, first name, as People lists them): nobody's, or of nobody this login is told of
 
 
 def listed_by(user):
@@ -263,7 +264,7 @@ def device_keys(devices, sort, several, admin, named=None):
         return [{'id': pk, 'building': building, 'where': exports.location(Room.label_of(number, room), floor, building_id, several), **one}
                 for pk, building, building_id, floor, number, room in devices.values_list('pk', 'floor__building__name', 'floor__building_id', 'floor__name', 'room__number', 'room__name')]
     if sort == 'person':
-        return [{'id': pk, 'who': f'{first or ""} {last or ""}'.strip() if named is None or who in named else '', **one}
+        return [{'id': pk, 'whose': (last or '', first or '') if named is None or who in named else NOBODY, **one}
                 for pk, who, first, last in devices.values_list('pk', 'person_id', 'person__first_name', 'person__last_name')]
     if sort == 'ip':
         return [{'id': pk, 'ip': exports.address(ip, dhcp) if admin else '', **one} for pk, ip, dhcp in devices.values_list('pk', 'ip', 'dhcp')]
@@ -280,7 +281,7 @@ def device_line(d, admin, sees=access.EVERYTHING, named=None, seen=None):
             'name': d.name, 'sub': d.type.name, 'product': d.product if d.product_id else None, 'model_id': d.product_id, 'qty': '',
             'in': d.floor.building, 'room': d.room, 'device': d, 'place': 'map',
             'holder': d.holder if d.holder_id and (seen is None or d.holder.type_id in seen) else None,       # (in a rack, a cart or a shelf, or under a stack's top, where this login may see it)
-            'who': d.person.name if told else '', 'person': d.person if told else None,
+            'who': d.person.name if told else '', 'whose': (d.person.last_name, d.person.first_name) if told else NOBODY, 'person': d.person if told else None,
             'specs': d.specs if sees.details else '',
             'ip': exports.address(d.ip, d.dhcp) if admin else '', 'page': d.own_page() if admin else '',
             'notes': d.notes if sees.details else ''}
@@ -294,7 +295,8 @@ def item_line(i, building, spot, place, sees=access.EVERYTHING):
             'name': i.label, 'sub': kind, 'product': i.product if i.product_id else None, 'model_id': i.product_id, 'qty': i.quantity, 'n': i.quantity,
             'kind': kind or 'Other items', 'building': building.name if building else '', 'in': building,
             'room': i.device.room if i.device_id else None, 'holder': i.device if i.device_id else None, 'where': spot, 'place': place,
-            'who': i.person.name if i.person_id and sees.equipment else '', 'person': i.person if i.person_id and sees.equipment else None,
+            'who': i.person.name if i.person_id and sees.equipment else '', 'whose': (i.person.last_name, i.person.first_name) if i.person_id and sees.equipment else NOBODY,
+            'person': i.person if i.person_id and sees.equipment else None,
             'specs': i.specs if sees.details else '', 'ip': '', 'status': 'In storage' if place == 'store' else '', 'notes': i.notes if sees.details else ''}
 
 

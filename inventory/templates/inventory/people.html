@@ -49,7 +49,7 @@
   <div class="empty">{% icon 'people' %}{% if filtered %}<b>No matches</b><span><a href="{% narrowed q='' rows='' %}" data-set="q=" data-clears="rows" data-keep>Clear filters</a> to see everyone.</span>{% else %}<b>No people yet</b>{% if editable %}<span>Add them here with Add person, or as a room's occupants on the map.</span>{% endif %}{% endif %}</div>
   {% elif view == 'list' %}
   <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
-    <thead><tr>{% th 'last' 'Name' %}{% th 'role' 'Title' %}{% if sees.people_email and sees.people_phone %}{% th 'email' 'Contact' 'Email' 'phone' 'Phone' %}{% elif sees.people_email %}{% th 'email' 'Email' %}{% elif sees.people_phone %}{% th 'phone' 'Phone' %}{% endif %}{% th 'building' 'Location' 'Building' 'room' 'Room' %}{% if sees.equipment %}<th>Equipment</th>{% endif %}{% if editing %}<th class="end"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
+    <thead><tr>{% th 'last' 'Name' 'Last name' 'first' 'First name' %}{% th 'role' 'Title' %}{% if sees.people_email and sees.people_phone %}{% th 'email' 'Contact' 'Email' 'phone' 'Phone' %}{% elif sees.people_email %}{% th 'email' 'Email' %}{% elif sees.people_phone %}{% th 'phone' 'Phone' %}{% endif %}{% th 'building' 'Location' 'Building' 'room' 'Room' %}{% if sees.equipment %}<th>Equipment</th>{% endif %}{% if editing %}<th class="end"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
     <tbody>
     {% for r in rows %}{% with p=r.person %}<tr class="removable" data-row>
       {# (Their picture and their name lead to the same page: the keyboard is given the name, and while the name is boxes, the picture.) #}

@@ -237,8 +237,8 @@ class ReadingTests(ContactsBase):
         self.assertEqual((kim.first, kim.last, kim.phone, kim.email, self.photo(kim)), ('Kim', 'Park', '+1-309-555-0101 ext. 42', 'kpark@school.example', png()))
 
     def test_a_card_with_only_a_formatted_name_or_only_one_name(self):
-        found = self.read(vcard(['FN:Mary Ann Smith'], ['N:;Cher;;;', 'FN:Cher'], ['ORG:Acme Supply'])).contacts
-        self.assertEqual([(c.first, c.last) for c in found], [('Mary', 'Ann Smith'), ('', 'Cher'), ('', '')])
+        found = self.read(vcard(['FN:Mary Ann Stone'], ['N:;Cher;;;', 'FN:Cher'], ['ORG:Acme Supply'])).contacts
+        self.assertEqual([(c.first, c.last) for c in found], [('Mary', 'Ann Stone'), ('', 'Cher'), ('', '')])
 
     def test_text_however_it_is_written(self):
         card = vcard(['N:Ruiz;José;;;', 'TITLE:Señor €uro'])
@@ -285,9 +285,9 @@ class ReadingTests(ContactsBase):
         self.assertEqual((ann.first, ann.last, ann.role, ann.phone, ann.rooms, ann.buildings), ('Mary Ann', 'Lee, Jr.', '=SUM(1)', '+1 555 0100', ['22 – Lab, 23'], ['Northgate']))
 
     def test_one_name_column_written_last_first_is_read_so(self):
-        found = self.read('Name,Email\r\n"Smith, John",jsmith@school.example\r\n"Garcia Lopez, Maria Jose",\r\n"Garner, Jr.",\r\n"Lee, Ann, PhD",\r\nPat Kim,\r\n"de Vries,  Jan ",\r\n",Nobody",\r\n')
+        found = self.read('Name,Email\r\n"Stone, John",jstone@school.example\r\n"Garcia Lopez, Maria Jose",\r\n"Garner, Jr.",\r\n"Lee, Ann, PhD",\r\nPat Kim,\r\n"de Vries,  Jan ",\r\n",Nobody",\r\n')
         self.assertEqual([(c.first, c.last) for c in found.contacts],
-                         [('John', 'Smith'), ('Maria Jose', 'Garcia Lopez'), ('Garner,', 'Jr.'), ('Lee,', 'Ann, PhD'), ('Pat', 'Kim'), ('Jan', 'de Vries'), ('', ',Nobody')])
+                         [('John', 'Stone'), ('Maria Jose', 'Garcia Lopez'), ('Garner,', 'Jr.'), ('Lee,', 'Ann, PhD'), ('Pat', 'Kim'), ('Jan', 'de Vries'), ('', ',Nobody')])
         page = self.preview('Full Name,Job Title\r\n"Bob, Big",Principal\r\n"Stone, Vera",\r\n', 'staff.csv')          # (and so found among those here)
         self.assertEqual([(w.contact.name, w.kind, w.how) for w in self.in_file(page)], [('Big Bob', 'update', 'name'), ('Vera Stone', 'skip', 'name')])
 
@@ -916,7 +916,7 @@ class RoundTripTests(ContactsBase):
     def setUp(self):
         super().setUp()
         Person.objects.filter(pk=self.garner.pk).update(first_name='Ann, the second', role='=SUM(1)', phone='-5', email='garner@school.example')
-        Person.objects.create(first_name='Mary Ann', last_name='Smith', role="'+1 is a role", phone='ext. 12').rooms.add(self.room)
+        Person.objects.create(first_name='Mary Ann', last_name='Stone', role="'+1 is a role", phone='ext. 12').rooms.add(self.room)
         self.client.post('/people/', {f'p{self.bob.pk}-photo': picture()})
 
     def test_every_export_imports_back_changing_nothing(self):

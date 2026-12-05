@@ -25,8 +25,8 @@ Inventory lists every device on the map together with the contents of carts, sto
   count. Filters apply immediately. A type opened for every building lists the buildings it is in, each with how much
   of it is there; one of them, opened, is a level down from the type.
 - **Sort** orders the results. Cards sort by quantity, name or manufacturer; the list sorts by type, name, quantity,
-  location, assigned person or IP address. In the list, column headings also sort, and say what the menu says (the
-  first sorts by type, then by name). Select the same option again to reverse the order.
+  location, assigned person (by last name, as People is) or IP address. In the list, column headings also sort, and
+  say what the menu says (the first sorts by type, then by name). Select the same option again to reverse the order.
 - **Cards** shows a section for each type with a card for each model, its count and where the items are. Devices with
   no model assigned share one card per type. **List** shows one row per item, with links to its room, building and
   assigned person.
@@ -99,7 +99,9 @@ name. Nothing is guessed from part of a name.
   from the model. It stays in hand from one visit to the next, under its current name if it is renamed meanwhile; one
   deleted or merged since says so when it would be placed. A name entered as text is placed as a new model the first
   time, which is then the model in hand. A type with no model can still be placed from the same menu. In a device's
-  panel the model stands first, under its name, and picking another brings the type with it. A model added by entering
+  panel the model stands first, under its name, and picking another brings the type with it. The type is the device's
+  icon beside them: with Edit on it is a button that opens the types, each by its marker and name. Who the device is
+  assigned to stands under the model. A model added by entering
   its name, here or in a device's panel, is noted in the activity log with the device it was entered for.
 - A device has no status of its own: how it is used is where it stands (on the map, in a room, it is there to be used;
   in storage, it is a spare).

@@ -2,6 +2,27 @@
 
 What each release of Geneseeer changed, newest first. `./geneseeer version` says which one a copy runs.
 
+## 1.0.1: the floor's lists, and a device's type and person at the head of its panel
+
+Released 2026-12-05.
+
+Changes to the interface, from using it. Nothing in the data changes, and no setting.
+
+- **The map's front panel:** the counts of rooms and devices are buttons. Rooms lists the floor's room types, and a
+  type its rooms with who is based in each; Devices lists the device types, and a type its devices with their
+  rooms, wall plates among them for those who edit the map. A type opened is ringed on the map, and what is opened
+  from a list has a line back to it. The devices still to trace are listed from **Wiring traced**, no longer on
+  the front panel.
+- **A device's panel:** with Edit on, its icon is the button that chooses its type, and **Assigned to** stands
+  under the model at the head of the panel, where it is also shown with Edit off.
+- **A click on the map** on a room, a device or a wall plate brings the map in on it, as its row in the panel
+  does. Already that close, the map stays where it is.
+- **People:** the Name heading sorts by last name, then by first name, each both ways. With Edit on, the list's
+  boxes have room for an address, a building's name and a room's.
+- **Inventory:** sorted by Assigned to, the list goes by last name, as People does.
+- **Fixed:** with the system set to reduce motion, in a building with several floors, a room or a device opened
+  from the floor ended in a script error, and its panel was left half set up.
+
 ## 1.0.0: the first public release
 
 Released 2026-11-28.

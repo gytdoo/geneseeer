@@ -871,19 +871,19 @@ class PeopleAndLoginTests(Base):
     # --- namesakes on the map ---
 
     def test_two_namesakes_of_one_role_are_offered_under_one_label(self):
-        a = Person.objects.create(first_name='John', last_name='Smith', role='Teacher', email='jsmith1@school.example')
-        b = Person.objects.create(first_name='John', last_name='Smith', role='Teacher', email='jsmith2@school.example')
+        a = Person.objects.create(first_name='John', last_name='Stone', role='Teacher', email='jstone1@school.example')
+        b = Person.objects.create(first_name='John', last_name='Stone', role='Teacher', email='jstone2@school.example')
         labels = {p['id']: p.get('label') for p in listed_people(self.it)}
-        # map.js finds the person by label: picking the second "John Smith (Teacher)" moves the first one in, unasked.
+        # map.js finds the person by label: picking the second "John Stone (Teacher)" moves the first one in, unasked.
         self.assertNotEqual(labels[a.pk], labels[b.pk], 'both are offered as the same words')
 
     def test_a_map_editor_not_given_email_addresses_is_sent_one_in_a_label(self):
-        Person.objects.create(first_name='John', last_name='Smith', role='Teacher').rooms.add(self.room)
-        Person.objects.create(first_name='John', last_name='Smith', email='jsmith.private@home.example').rooms.add(self.room)
+        Person.objects.create(first_name='John', last_name='Stone', role='Teacher').rooms.add(self.room)
+        Person.objects.create(first_name='John', last_name='Stone', email='jstone.private@home.example').rooms.add(self.room)
         _, mapper = self.role('Mapper', map='edit', people='view', hidden_buildings=True, all_types=True, people_email=False)
         self.client.force_login(mapper)
         sent = self.client.get(f'/api/floors/{self.floor.id}/').content.decode()
-        self.assertNotIn('jsmith.private@home.example', sent, 'an address this login is not given, sent as the label that tells two apart')
+        self.assertNotIn('jstone.private@home.example', sent, 'an address this login is not given, sent as the label that tells two apart')
 
     # --- nothing unseen goes with a delete ---
 

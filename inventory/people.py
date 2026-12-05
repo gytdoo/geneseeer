@@ -207,7 +207,7 @@ def drop_if_forgotten(person):
 
 def named(name, among=None):
     """Everyone here under exactly this name ('Bob Bobson'). The name is matched whole, as it is shown, however it is
-    divided between first and last ('Mary Ann' Smith, or the one name 'Van Dyke'). among: the people to look in
+    divided between first and last ('Mary Ann' Stone, or the one name 'Van Dyke'). among: the people to look in
     (shown_to: those the login is shown); everyone, without. However it is capitalized: the database tells A from a
     alike and no other letter, so a name with one (José, typed JOSÉ) is looked for here, as names are told apart
     (models.same); a district's people are read in a moment."""

@@ -116,11 +116,13 @@ that keeps drawing itself when nothing is happening (a movement that never ends)
 else. It types into one person's role, saves it and puts it back; where it presses Add, what would be sent is
 caught on its way and looked at instead.
 
-The second works the map: a room and a device picked with the pointer, a cable under it, the wheel, the panel's
+The second works the map: a room and a device picked with the pointer (each come in on when clicked from afar, as
+from the panel; a double-click taken as one click; from close by, the map left where it stands), the floor's lists
+of its rooms and devices by type, a cable under it, the wheel, the panel's
 edge dragged, keyed and put back (the map holding still under it), each switch of the Layers box, measuring, printing, another building and floor (a building's
-floors from their row in its heading, by pointer and keyboard, the stack standing as it stood; a building opening on the floor last looked at there; a
+floors from their row in its heading, by pointer and keyboard, the stack standing as it stood; a room opened there with less movement asked for; a building opening on the floor last looked at there; a
 device found on another floor), the search with the keyboard, and then,
-with Edit on, a device, a wall jack and a room placed and deleted again, the room moved, reshaped, turned and
+with Edit on, a device, a wall jack and a room placed and deleted again (the device's type chosen at its mark), the room moved, reshaped, turned and
 slid by a wall where it stands, a second room drawn corner by corner against it (a corner more and a corner
 fewer, the wall they share with its neighbor and, Alt held, without, Esc half way through a drag, the first
 press with the outdoor areas switched off), every form of the panel typed into and let go of, a cable's
@@ -361,3 +363,17 @@ meet, or was something only a browser shows:
   the paint hold and the stylesheets after it into the page. No check looked for text outside anything; the map
   check failed instead, its clicks landing a row off. Longer comments are `{% comment %}`; test_design refuses a
   comment left open at the end of its line, test_access text in the head, and the crawl text drawn outside anything.
+- the same `?.` again, where only some people go: `const row = was && !calm.matches && panel.querySelector(...)`
+  is `false` for whoever has asked their system for less movement, and `row?.querySelector` then throws. In a
+  building with several floors, whatever was opened from its floor was drawn and then left unwired. It went out in
+  1.0.0: no check was ever run with less movement asked for. The map check now opens a room that way;
+- a listener that takes by an attribute's name what is another thing's: the floor's lists were first asked for by
+  `data-kind`, which a photo box and a box with a model picked carry too, so a click on Add a photo left for the
+  floor. A reviewer saw it; the map check then failed at its photo step. What a new listener listens for is
+  searched for first, and has a name of its own (`data-listed`).
+- something added to what a click does, tried only on the clicks it was meant for: a click on a room, a device or a
+  wall jack was made to bring the map in on it, and a click with a tool in hand is such a click too. A room drawn
+  against another had the map zoom in under its first corner. The map check found it, in its room steps, and not
+  where it looked: the steps before had failed first, because they took the map to stay where a click left it.
+  When many steps fail at once, the first is read to its cause before the rest are believed; and whatever a
+  handler is given to do is tried with each tool in hand.

@@ -242,7 +242,7 @@ and Deny answer one, Approve all every one, each with your password, in the dial
       <tr class="under" id="permsemail" hidden><td colspan="3"><div class="listing"><fieldset class="flow" {% if not editing %}disabled{% endif %}>
         <div class="lines wide">
           <label class="line"><span>Email domain</span><div><input type="text" name="email_domain" value="{{ hosted.email_domain }}" placeholder="{% if editing %}example.org{% else %}Not set{% endif %}">
-            <small>The default address of a person with none entered: first initial and last name (<b>jsmith@{{ hosted.email_domain|default:"…" }}</b>). An address two people would share goes to neither.</small></div></label>
+            <small>The default address of a person with none entered: first initial and last name (<b>jdoe@{{ hosted.email_domain|default:"…" }}</b>). An address two people would share goes to neither.</small></div></label>
           {# (While anyone waits, turned off it approves nobody: they wait on, in the list above, until an admin decides.) #}
           <div class="line"><span>Approval</span><div>{% if editing %}<label class="check"><input type="checkbox" name="email_approval" {% if hosted.email_approval %}checked{% endif %}> <span>New accounts wait for approval</span></label>
             {% else %}<p><span class="permflag {% if hosted.email_approval %}on{% endif %}">{% if hosted.email_approval %}{% icon 'check' %}{% else %}{% icon 'minus' %}{% endif %} <span>New accounts wait for approval</span><span class="sr">{% if hosted.email_approval %}: yes{% else %}: no{% endif %}</span></span></p>{% endif %}

@@ -161,6 +161,7 @@
   let wanted = 0;                   // counts what the panel was asked to show, so a slow answer never paints over a newer one
   let loading = 0;                  // likewise for floors
   let reopen = () => showFloorSummary();          // draws again whatever the panel is showing
+  let came = null;                  // the list what is open was opened from (showKind), while it is one of that list: its line stands in the trail
   let aimHandle = null;             // the handle that aims the camera open in the panel (see showAimHandle)
   let previewed = null;             // the device whose cone is drawn from boxes not yet saved
   let aimFollow = null;             // draws that cone again from the boxes, when something under it has moved
@@ -959,7 +960,7 @@
     seen.forEach((el) => el.classList.add('changed'));
     setTimeout(() => seen.forEach((el) => el.classList.remove('changed')), 2 * ms('--t-pulse') + 100);
   }
-  const showsOf = (box) => (box.type === 'checkbox' ? box.closest('label') || box : box);
+  const showsOf = (box) => (box.type === 'checkbox' ? box.closest('label') || box : box.hidden && box.name === 'type' ? $('typemark') || box : box);          // (a device's type is shown by its mark)
   function showGlow(form) {
     const was = glow;
     glow = null;
@@ -1515,7 +1516,7 @@
     if (named) nameRoom(room, layer);
     layer.on('click', () => {
       if (inHand && inHand.room === room) return;                           // (it is open already, and in hand: there is nothing to leave)
-      if (!placing && !measuring && !routing) guard(() => showRoom(room.id));
+      if (!placing && !measuring && !routing) guard(() => { comeToRoom(room.id); showRoom(room.id); });
     });
     byKeyboard(layer, () => `${[room.number, room.name].filter(Boolean).join(' ') || 'A room'}, ${(KINDS.get(kindOf(room)) || {}).name || 'room'}`, true);
     // While it is being moved, reshaped or turned: red where it would not be allowed to stay.
@@ -1976,7 +1977,7 @@
       // (A stack's square opens its face, the top unless the top is hidden; a member open, it goes up to that; and the
       // face open, clicked again, it goes up to the room.)
       const face = faceOf(device) || device;
-      if (!routing) { if (clickedAgain(e, face.key)) guard(() => upToRoom(face)); else guard(() => showDevice(face.id)); return; }
+      if (!routing) { if (clickedAgain(e, face.key)) guard(() => upToRoom(face)); else guard(() => { comeTo(device); showDevice(face.id); }); return; }
       if (routing.owner !== device) routeAdd(L.latLng(device.y, device.x));
     });
     carriable(marker, () => ({ device, from: 'map', marker }));
@@ -2893,7 +2894,7 @@
       marker.on('click', (e) => {
         if (measuring) { measureClick({ latlng: marker.getLatLng() }); return; }
         if (placingClick(e, false)) return;          // (a device's marker under the click, as drawn: what is in hand goes in it)
-        if (!routing) { const chosen = group.find((j) => clickedAgain(e, j.key)); if (chosen) stepUp(chosen); else guard(open); return; }
+        if (!routing) { const chosen = group.find((j) => clickedAgain(e, j.key)); if (chosen) stepUp(chosen); else guard(() => { comeTo(group[0]); open(); }); return; }
         if (!group.includes(routing.owner)) routeAdd(L.latLng(group[0].y, group[0].x));
       });
       carriable(marker, () => ({ plate: group, from: 'map', marker }));         // (dragged with Edit on: see takeUp)
@@ -3695,6 +3696,7 @@
       if (measuring) setMeasuring(false); else measureGroup.clearLayers();
       endZoom();
       fanOut(null);                                 // (a holder's column goes with its floor)
+      if (floor?.id !== fetched.id) came = null;    // (and so does the list something was opened from: the next floor's is another list)
       floor = fetched;
       roomsMoved();
       undoSteps.length = 0;
@@ -3797,6 +3799,33 @@
   // under the buttons along the top). now: at once, as when the page or the floor has just opened on it.
   const centerOn = (latlng, zoom) => map.unproject(map.project(latlng, zoom).add(clear.br.subtract(clear.tl).divideBy(2)), zoom);
   const goTo = (latlng, now) => { const zoom = closeUp(); map.setView(centerOn(latlng, zoom), zoom, now ? { animate: false } : {}); };
+  // A room likewise: all of it, with as much again around it, and no closer than that.
+  const roomView = (layer) => ({ around: layer.getBounds().pad(1.5), fit: { maxZoom: 3, paddingTopLeft: clear.tl, paddingBottomRight: clear.br } });
+  // Clicked on the map itself, a device, a wall plate or a room is come in on as its row in the panel comes in on it,
+  // where the map shows it from farther off than that. As close already, or closer, the map stays where it is: a click
+  // brings what is clicked nearer, and never takes it from under the pointer. Nor with a tool in hand: a room drawn
+  // against the one clicked, a cable routed past it, a distance measured, what is being placed, each is set out on
+  // the map as it stands, and the click is the tool's too.
+  const SAME = 0.01;            // (zooms no further apart than this are the one zoom)
+  let nearedAt = -Infinity;     // when a click last brought the map in (performance.now())
+  const nearing = () => { nearedAt = performance.now(); };
+  const comeTo = (o) => { if (!toolInHand() && closeUp() > map.getZoom() + SAME) { nearing(); goTo([o.y, o.x]); } };
+  const comeToRoom = (id) => {
+    const layer = roomLayers.get(id);
+    if (!layer || toolInHand()) return;
+    const { around, fit } = roomView(layer);
+    if (Math.min(fit.maxZoom, map.getBoundsZoom(around, false, clear.tl.add(clear.br))) > map.getZoom() + SAME) { nearing(); map.fitBounds(around, fit); }
+  };
+  // A double-click that begins with such a click is that click, and no more: the map has moved under the pointer, so
+  // its second click would open whatever has come to lie there, and its step in would be taken from there too. (Caught
+  // on the way down to the map, before it or anything on it hears of them.) A finger's second tap likewise, where
+  // the browser counts its taps one at a time: each is then a click like the first (detail 1) with no dblclick of
+  // the browser's own, and Leaflet makes the double-click of two such clicks itself, from anything but a mouse.
+  const DOUBLE = 500;           // ms: no system takes two clicks further apart than this for a double-click
+  const byMouse = (e) => e.pointerType === 'mouse' || Boolean(e.sourceCapabilities && !e.sourceCapabilities.firesTouchEvents);
+  ['click', 'dblclick'].forEach((kind) => map.getContainer().addEventListener(kind, (e) => {
+    if (performance.now() - nearedAt < DOUBLE && (kind === 'dblclick' || e.detail > 1 || (e.detail === 1 && !byMouse(e)))) e.stopPropagation();
+  }, true));
   function focus(deviceId, now = false) {
     const d = floor.devices.find((x) => x.id === deviceId);
     if (!d) return;
@@ -4055,11 +4084,18 @@
   // The place's line, one for the building and its floor ("High School · 2nd floor"; a building with one floor is its
   // floor, by its own name): back to the floor's summary, its heading grown out of the line.
   const placeLine = (here, several) => layer(`b${here.building_id}`, 'data-home', 'building', several ? `${here.building} · ${here.name}` : here.building);
-  const trail = (roomId, holder = null) => {
+  // (opened: what the trail leads to, by its key. Something opened from a list of the floor's, "Devices: Camera", has
+  // that list's line over it, under the place's: back to the list, for the next of them. via: lines of a list's own.)
+  const trail = (roomId, holder = null, opened = '', via = '') => {
     const { here, floorsHere } = whereNow();
     const room = floor.rooms.find((r) => r.id === roomId);
     const ht = holder && (types.get(holder.type) || {});
-    return `<nav class="trail" aria-label="Location">${placeLine(here, floorsHere.length > 1)}${room
+    if (came) {          // (the list as it now is: something else is open, or what is open has left it, by a type changed or a cable traced)
+      const kind = kindsOf(came.list).find((k) => k.key === came.key);
+      const now = kind && cameFrom(kind);
+      came = now && now.keys.has(opened) ? now : null;
+    }
+    return `<nav class="trail" aria-label="Location">${placeLine(here, floorsHere.length > 1)}${via}${came ? layer(came.key, `data-listed="${came.key}"`, came.icon, came.name, came.of, came.tint) : ''}${room
       ? layer(`r${room.id}`, `data-room="${room.id}"`, 'door', room.label || 'Room', (KINDS.get(room.kind) || {}).name || '', (KINDS.get(kindOf(room)) || {}).color || tone('of-nothing')) : ''}${holder
       ? layer(`d${holder.id}`, `data-device="${holder.id}"`, ht.icon || 'other', holder.name, ht.name || '', safeColor(ht.color, tone('of-device'))) : ''}</nav>`;
   };
@@ -4077,7 +4113,9 @@
         ${STOREYS ? `<dt>Floors</dt><dd>A building's floors are the buttons under its name. From the keyboard, Tab to them: <kbd>←</kbd> <kbd>→</kbd> move between them,
           <kbd>Home</kbd> and <kbd>End</kbd> go to the first and the last, and <kbd>Enter</kbd> or <kbd>Space</kbd> opens one.</dd>` : ''}
         <dt>Select</dt><dd>Click a room${wiring ? ', device, wall jack or cable' : floor.types.length ? ' or device' : ''} to show it here. The lines above its name lead back up to its ${floor.types.length || wiring ? 'room and floor' : 'floor'}.
-          Click what is selected again to go up a level.</dd>
+          Click what is selected again to go up a level. Clicked from farther out, the map comes in on it.</dd>
+        <dt>Lists</dt><dd><b>Rooms</b>${floor.types.length ? ' and <b>Devices</b>' : ''}, under the building's name, list this floor's by type${floor.types.length && editor ? ', wall plates among the devices' : ''}. A type
+          opened is ringed on the map, and what is opened from its list has a line back to the list.${editor ? ' <b>Wiring traced</b> lists the devices still to trace.' : ''}</dd>
         <dt>Pan and zoom</dt><dd>Drag, or swipe with two fingers on a trackpad, to pan. Zoom with the mouse wheel, a pinch, or the + and − buttons.
           Double-click zooms in and <kbd>Shift</kbd>+double-click zooms out; <kbd>Shift</kbd>+drag zooms to an area. The compass rotates the map 90°.</dd>
         <dt>Panel</dt><dd>Drag its edge to make it wider or narrower; double-click the edge to reset it. On a phone, drag the sheet by its grip
@@ -4128,7 +4166,8 @@
         <dt>Photos</dt><dd>A room, device or wall jack can have a reference photo, added in its panel.</dd>
         <dt>Cameras</dt><dd>Turn on <b>Show a view cone on the map</b> in a camera's panel, then drag the handle at the end of the cone to aim it. Views stop at walls,
           except between hallways, entrances and rooms marked <b>Open area</b> (a kitchen's stations, a dining room). <b>Camera views</b> in Layers hides them all.</dd>
-        <dt>Wiring</dt><dd>Device → wall jack → patch panel port → switch port. Anything incomplete is listed under <b>Untraced</b>. Where the network enters
+        <dt>Type</dt><dd>With Edit on, a device's icon at the head of its panel is its type: click it to choose another. Who it is assigned to is the box under its model.</dd>
+        <dt>Wiring</dt><dd>Device → wall jack → patch panel port → switch port. Anything incomplete is listed under <b>Wiring traced</b>, in the floor's panel. Where the network enters
           the building (a modem, for example), set that device's connection to <b>Not networked</b>.</dd>
         <dt>Other cables</dt><dd>HDMI, phone, USB and other cables are added under <b>Other cables</b> in a device's panel, to another device or to a wall jack
           of that type (a jack's type is set in its own panel).</dd>
@@ -4181,7 +4220,7 @@
   // the one it was on to this one (each taking the other's look as it gives up its own, as a chosen tab's does), rather
   // than leaping there. (A movement the stack waits for, as for its own: showComing.)
   function markMoves(was) {
-    const row = was && !calm.matches && panel.querySelector(`.floors[data-layer="${CSS.escape(was.row)}"]`);
+    const row = was && !calm.matches ? panel.querySelector(`.floors[data-layer="${CSS.escape(was.row)}"]`) : null;
     const [to, from] = [row?.querySelector('[aria-current]'), row?.querySelector(`[data-floor="${CSS.escape(was.floor)}"]`)];
     if (!to || !from || to === from) return;
     const look = (a) => { const s = getComputedStyle(a); return { backgroundColor: s.backgroundColor, boxShadow: s.boxShadow, color: s.color }; };
@@ -4229,16 +4268,19 @@
   // not between the two (stack.js, by the block a part stands in). (Folded, the others are listed after what is under
   // the heading, not in the heading's fold, whose content is out of sight while it is shut, as the floors are not: the
   // fold opens and shuts them all the same, map.css, and its box to find one in behaves as a fold's own, below.)
-  function level(choices, key, what, under = '') {
+  // (row: how a choice is drawn where the choices are not buildings: the floor's lists and their kinds, kindRow. A
+  // choice with a color of its own, tint, heads the level in it.)
+  function level(choices, key, what, under = '', row = choiceRow) {
     const chosen = choices.find((c) => c.key === key) || choices[0];
-    const title = `<div class="tile-icon">${ui(chosen.icon)}</div><div class="grow"><h2>${esc(chosen.name)}</h2></div>`;
+    const tint = chosen.tint ? ` style="--tint:${chosen.tint}"` : '';
+    const title = `<div class="tile-icon${chosen.tint ? ' tinted' : ''}">${ui(chosen.icon)}</div><div class="grow"><h2>${esc(chosen.name)}</h2></div>`;
     if (choices.length > FOLD) {
-      return `<div class="levels"><div class="place"><details class="folds"><summary class="head" data-layer="${chosen.key}" title="Show the other ${what}s">${title}<span class="chev">${ui('chevron')}</span></summary></details>${under}
-        <div class="picks">${choices.length > FIND ? `<input type="search" class="pickfind" placeholder="Find a ${what}" aria-label="Find a ${what}" autocomplete="off">` : ''}${choices.filter((c) => c !== chosen).map(choiceRow).join('')}</div></div></div>`;
+      return `<div class="levels"><div class="place"${tint}><details class="folds"><summary class="head" data-layer="${chosen.key}"${tint} title="Show the other ${what}s">${title}<span class="chev">${ui('chevron')}</span></summary></details>${under}
+        <div class="picks">${choices.length > FIND ? `<input type="search" class="pickfind" placeholder="Find a ${what}" aria-label="Find a ${what}" autocomplete="off">` : ''}${choices.filter((c) => c !== chosen).map(row).join('')}</div></div></div>`;
     }
     const at = choices.indexOf(chosen);
-    const head = `<div class="head" data-layer="${chosen.key}">${title}</div>`;
-    return choices.length > 1 || under ? `<div class="levels">${choices.slice(0, at).map(choiceRow).join('')}<div class="place">${head}${under}</div>${choices.slice(at + 1).map(choiceRow).join('')}</div>` : head;
+    const head = `<div class="head" data-layer="${chosen.key}"${tint}>${title}</div>`;
+    return choices.length > 1 || under ? `<div class="levels">${choices.slice(0, at).map(row).join('')}<div class="place"${tint}>${head}${under}</div>${choices.slice(at + 1).map(row).join('')}</div>` : head;
   }
   function placeHead(id = floor.id) {
     const { here, floorsHere } = whereNow(id);
@@ -4409,18 +4451,21 @@
     // all of the floor's unless Layers leaves some off, and then the tile says that it counts those shown.)
     const indoors = floor.rooms.filter((r) => !outdoor(r)).length;
     const shown = floor.devices.filter(deviceShown).length;
+    // Each count opens what it counts, a level down (showList): the rooms by their types, the devices by theirs, the
+    // wall plates among them. One that counts nothing there is to list is a figure only. The wiring's count opens the
+    // devices still to trace (showKind) while there are any.
+    came = null;
+    const tile = (list, n, said) => (kindsOf(list).length ? `<button type="button" data-listed="${list}" title="List the ${LISTS[list].name.toLowerCase()}"><b>${n}</b><span>${said}</span></button>` : `<div><b>${n}</b><span>${said}</span></div>`);
+    const traced = `<div><span>Wiring traced</span> <b>${done} of ${cabled.length}</b></div><div class="bar"><i style="--part:${cabled.length ? Math.round((done / cabled.length) * 100) : 0}%"></i></div>`;
     fill(`${placeHead()}
-      <div class="tiles"><div><b>${indoors}</b><span>room${indoors === 1 ? '' : 's'}</span></div>
-        ${floor.types.length ? `<div><b>${shown}</b><span>device${shown === 1 ? '' : 's'}${shown < floor.devices.length ? ' shown' : ''}</span></div>` : ''}
-        ${editor ? `<div><b>${plates().length}</b><span>wall plates</span></div>` : ''}</div>
-      ${cabled.length && editor ? `<div class="progress ${todo.length ? '' : 'full'}"><div><span>Wiring traced</span> <b>${done} of ${cabled.length}</b></div>
-        <div class="bar"><i style="--part:${Math.round((done / cabled.length) * 100)}%"></i></div></div>` : ''}
+      <div class="tiles">${tile('rooms', indoors, `room${indoors === 1 ? '' : 's'}`)}
+        ${floor.types.length ? tile('devices', shown, `device${shown === 1 ? '' : 's'}${shown < floor.devices.length ? ' shown' : ''}`) : ''}</div>
+      ${!cabled.length || !editor ? '' : todo.length ? `<a href="#" class="progress" data-listed="k-untraced" data-layer="k-untraced" title="List the devices not traced yet">${traced}</a>` : `<div class="progress full">${traced}</div>`}
       ${editing && uncabled ? `<p><button type="button" id="autoall">${ui('wand')} Auto-route ${howMany(uncabled, 'cable')}</button></p>
         <p class="hint">Draws a typical route for every recorded cable not drawn yet: out of the room, along the hallways, to the
         wiring closet (straight across within one room). Redraw any that run another way.</p>` : ''}
       <p class="hint" id="autodone"></p>
       ${gear.length ? `<h3>Network equipment <em>${gear.length}</em></h3>${deviceLinks(byName(gear), 'Network equipment')}` : ''}
-      ${todo.length && editor ? `<h3>Untraced <em>${todo.length}</em></h3>${deviceLinks(byName(todo), 'Untraced')}` : ''}
       <p class="hint">${floor.rooms.length ? `Select a room${!wiring ? (floor.types.length ? ' or device' : '') : ', device or cable'} on the map to see its details.`
     : editor ? `Nothing has been drawn on this floor yet. ${editing ? 'Use' : 'With Edit on (the pencil, top right), use'} Draw a room, the second edit button, to add the first room.` : 'Nothing has been drawn on this floor yet.'}</p>`);
     $('autoall')?.addEventListener('click', async (e) => {
@@ -4460,17 +4505,95 @@
   // Devices as rows of the stack, a level down from what is open, as every page lists what is a level down
   // (_rows.html): each opens its device, which grows out of its row. A rack, a cart or a shelf says how many it holds,
   // a stack how many it is; what is in one is listed in it, a level further down.
-  const deviceRow = (d) => {
+  // (sub: what is said after its name, small: the room it is in, where the list is of a whole floor.)
+  const deviceRow = (d, sub = '') => {
     const t = types.get((floor.devices.find((x) => x.id === d.id) || d).type) || {};
     const here = floor.devices.find((x) => x.id === d.id);
     const n = here && countOf(here) ? countOf(here) : holds(d) ? 0 : null;
     return `<a class="layer pick" href="#" data-device="${d.id}" ${d.floor ? `data-floor="${d.floor}"` : ''} data-layer="d${d.id}" style="--tint:${safeColor(t.color, tone('of-device'))}">
-      <span class="tile-icon tinted">${ui(t.icon || 'other')}</span><span class="grow"><b>${esc(d.name)}</b></span>${n !== null ? `<span class="n">${n}</span>` : ''}</a>`;
+      <span class="tile-icon tinted">${ui(t.icon || 'other')}</span><span class="grow"><b>${esc(d.name)}</b>${sub ? ` <small>${esc(sub)}</small>` : ''}</span>${n !== null ? `<span class="n">${n}</span>` : ''}</a>`;
   };
   function deviceLinks(list, said = 'Devices') {
     if (!list.length) return '<p class="hint">No devices.</p>';
-    return `<div class="levels" role="group" aria-label="${esc(said)}">${list.map(deviceRow).join('')}</div>`;
+    return `<div class="levels" role="group" aria-label="${esc(said)}">${list.map((d) => deviceRow(d)).join('')}</div>`;
   }
+
+  // ---------- what the floor holds, listed ----------
+  // The summary's counts each open what they count, a level down: Rooms, by their types (the building's, then the
+  // grounds'), and Devices, by theirs, the wall plates one kind more among them. A kind opens the list of what there is
+  // of it on this floor, by name, and the map shows where they are (pulse: twice, and nothing moves). Each row opens
+  // its room, device or plate as any row does, and what was opened from a list keeps the list's line over it (trail,
+  // came), so that the next of them is two presses away. An editor's count of the wiring opens the devices still to
+  // trace in the same way. Each is a level of the stack as a building is: its choices about its heading, or folded
+  // away behind it (level).
+  const LISTS = { rooms: { name: 'Rooms', icon: 'door', what: 'room type' }, devices: { name: 'Devices', icon: 'shapes', what: 'device type' } };
+  const sortedBy = (list, said) => list.slice().sort((m, n) => said(m).localeCompare(said(n), undefined, { numeric: true }));
+  const labelOf = (roomId) => floor.rooms.find((r) => r.id === roomId)?.label || '';
+  const plateName = (group) => (group.length > 1 ? `Jacks ${byName(group).map((j) => j.label).join(' · ')}` : jackName(group[0]));
+  // The kinds of a list that have anything on this floor: [{ key, list, name, icon, tint, grounds, things, row, keys, marks }].
+  const kindsOf = (list) => (list === 'rooms' ? [...KINDS.values()].map((k) => ({
+    key: `k-r${k.key}`, list, name: k.name, icon: 'door', tint: k.color, grounds: k.role === 'outdoor', things: sortedBy(floor.rooms.filter((r) => kindOf(r) === k.key), (r) => r.label || ''),
+    row: (r) => {
+      const who = (r.occupants || []).map((o) => o.name);
+      return `<a class="layer pick" href="#" data-room="${r.id}" data-layer="r${r.id}" style="--tint:${k.color}"><span class="tile-icon tinted">${ui('door')}</span><span class="grow"><b>${esc(r.label || 'Room')}</b>${
+        who.length ? ` <small>${esc(who.slice(0, 2).join(', '))}${who.length > 2 ? ` +${who.length - 2}` : ''}</small>` : ''}</span></a>`;
+    },
+    keys: (r) => [`r${r.id}`], marks: (r) => (roomShown(r) ? [ring(r.points)] : []) }))
+    : list === 'devices' ? [...floor.types.map((t) => ({
+      key: `k-t${t.id}`, list, name: t.name, icon: t.icon || 'other', tint: safeColor(t.color, tone('of-device')), things: byName(floor.devices.filter((d) => d.type === t.id)),
+      row: (d) => deviceRow(d, labelOf(d.room)), keys: (d) => [d.key], marks: (d) => (deviceShown(d) ? [spot(d)] : []) })),
+    ...(editor ? [{
+      key: 'k-plates', list, name: 'Wall plates', icon: 'jack', things: sortedBy(plates(), plateName),
+      row: (group) => `<a class="layer pick" href="#" data-jack="${group[0].id}" data-layer="j${group[0].id}">${miniJack(group)}<span class="grow"><b>${esc(plateName(group))}</b>${
+        labelOf(group[0].room) ? ` <small>${esc(labelOf(group[0].room))}</small>` : ''}</span></a>`,
+      keys: (group) => group.map((j) => j.key), marks: (group) => [spot(group[0])] }] : [])]
+      : !editor ? [] : [{
+        key: 'k-untraced', list: '', name: 'Untraced', icon: 'plug', things: byName(floor.devices.filter((d) => needsCable(d) && !d.traced)),
+        row: (d) => deviceRow(d, labelOf(d.room)), keys: (d) => [d.key], marks: (d) => (deviceShown(d) ? [spot(d)] : []) }]).filter((k) => k.things.length);
+  const kindRow = (c) => `<a class="layer pick" href="#" data-listed="${c.key}" data-layer="${c.key}"${c.tint ? ` style="--tint:${c.tint}"` : ''}>
+    <span class="tile-icon${c.tint ? ' tinted' : ''}">${ui(c.icon)}</span><span class="grow"><b>${esc(c.name)}</b></span>${c.n === undefined ? '' : `<span class="n">${c.n}</span>`}</a>`;
+  const asChoice = (k) => ({ key: k.key, name: k.name, icon: k.icon, tint: k.tint, n: k.things.length });
+  // The list something was opened from, as the trail keeps it (came): its line, and what is of it now, by key.
+  const cameFrom = (kind) => ({ key: kind.key, list: kind.list, name: kind.name, of: kind.list ? LISTS[kind.list].name : '', icon: kind.icon, tint: kind.tint, keys: new Set(kind.things.flatMap(kind.keys)) });
+  const rowsOf = (title, rows, find) => (!rows.length ? '' : `<h3>${esc(title)} <em>${rows.length}</em></h3><div class="levels" role="group" aria-label="${esc(title)}">${
+    rows.length > FIND ? `<input type="search" class="pickfind" placeholder="${esc(find)}" aria-label="${esc(find)}" autocomplete="off">` : ''}${rows.join('')}</div>`);
+  // Rooms, or Devices: the other of the two beside its heading, and its kinds as rows that lead down, each with how many.
+  function showList(list, again = false) {
+    const kinds = LISTS[list] ? kindsOf(list) : [];
+    if (!kinds.length) { showFloorSummary(); return; }           // (nothing of it is left to list)
+    opening();
+    reopen = () => showList(list, true);
+    choose(null);
+    came = null;
+    const both = Object.keys(LISTS).filter((key) => kindsOf(key).length).map((key) => ({ key, ...LISTS[key] }));
+    const [inside, outside] = [kinds.filter((k) => !k.grounds), kinds.filter((k) => k.grounds)];
+    fill(`${trail(null)}${level(both, list, 'list', '', kindRow)}
+      ${rowsOf(list === 'rooms' ? 'Room types' : 'Device types', inside.map((k) => kindRow(asChoice(k))), `Find a ${LISTS[list].what}`)}
+      ${rowsOf('Grounds', outside.map((k) => kindRow(asChoice(k))), 'Find a type')}`, { top: !again });
+  }
+  // One kind of them: the others of its list about its heading (level), and under it everything of that kind here.
+  function showKind(key, again = false) {
+    const kind = [...kindsOf('rooms'), ...kindsOf('devices'), ...kindsOf('')].find((k) => k.key === key);
+    if (!kind) { showFloorSummary(); return; }           // (the last of them is gone, or the floor is another)
+    opening();
+    reopen = () => showKind(key, true);
+    choose(null);
+    came = null;
+    const [title, find] = key === 'k-plates' ? ['Plates', 'Find a plate'] : kind.list === 'rooms' ? ['Rooms', 'Find a room'] : ['Devices', 'Find a device'];
+    fill(`${trail(null, null, '', kind.list ? layer(kind.list, `data-listed="${kind.list}"`, LISTS[kind.list].icon, LISTS[kind.list].name) : '')}${
+      level(kind.list ? kindsOf(kind.list).map(asChoice) : [asChoice(kind)], key, kind.list ? LISTS[kind.list].what : '', '', kindRow)}
+      ${rowsOf(title, kind.things.map(kind.row), find)}`, { top: !again });
+    came = cameFrom(kind);
+    if (!again) pulse(kind.things.flatMap(kind.marks));
+  }
+  // (data-listed: a list's key, or a kind's. A name of its own: data-kind is a photo box's and a picked model's.)
+  panel.addEventListener('click', (e) => {
+    const at = e.target.closest('a[data-listed], button[data-listed]');
+    if (!at) return;
+    e.preventDefault();
+    const key = at.dataset.listed;
+    guard(() => (LISTS[key] ? showList(key) : showKind(key)));
+  });
 
   const leaving = (floorId) => (floorId !== floor.id ? guardAll : guard);        // (another floor: the question is about everything not saved on this one)
   const goToDevice = (id, floorId) => leaving(floorId)(() => { if (floorId !== floor.id) loadFloor(floorId, id); else focus(id); });
@@ -4490,7 +4613,7 @@
     if (fresh && !await loadFloor(floorId, null, null, false)) return;
     bringOut(floor.rooms.find((r) => r.id === id), true);
     const layer = roomLayers.get(id);
-    if (layer) map.fitBounds(layer.getBounds().pad(1.5), { maxZoom: 3, paddingTopLeft: clear.tl, paddingBottomRight: clear.br, ...(fresh || now ? { animate: false } : {}) });
+    if (layer) map.fitBounds(roomView(layer).around, { ...roomView(layer).fit, ...(fresh || now ? { animate: false } : {}) });
     showRoom(id);
   });
 
@@ -4538,7 +4661,7 @@
     `<a class="layer pick" href="#" data-jack="${group[0].id}" data-layer="j${group[0].id}">${miniJack(group)}<span class="grow"><b>${
       esc(group.length > 1 ? `Jacks ${byName(group).map((j) => j.label).join(' · ')}` : jackName(group[0]))}</b></span></a>`).join('')}</div>` : ''}
       ${sizeLine}`;
-    return trail(null) + (editing ? `<form id="roomform" data-of="r${room.id}">${body}${
+    return trail(null, null, `r${room.id}`) + (editing ? `<form id="roomform" data-of="r${room.id}">${body}${
       saveBar(`<button type="button" id="delroom" class="danger">${ui('trash')} Delete</button>`)}</form>` : body);
   }
 
@@ -5069,7 +5192,7 @@
     if (!here) return;
     const h = holderOf(here);
     const nav = panel.querySelector('nav.trail');
-    const trailNow = nodeOf(trail(here.room, holds(h) ? h : null));
+    const trailNow = nodeOf(trail(here.room, holds(h) ? h : null, here.key));
     if (nav && trailNow && !nav.isEqualNode(trailNow)) nav.replaceWith(trailNow);
     const was = form.querySelector('.fact[data-in]');
     const now = nodeOf(heldFact(here));
@@ -5094,6 +5217,12 @@
   // out a list nobody has opened.
   const everyone = () => [['', 'Unassigned'], ...(floor.people || []).map((x) => [x.id, x.label || x.name])];
   const assignee = (d) => { const p = (floor.people || []).find((x) => x.id === d.person); return p ? p.label || p.name : d.person_name; };
+  // A device's mark as the button that chooses its type: the mark itself, an arrow under it, and the types it opens,
+  // each by its own marker and name as the Add button's menu has them. (Opened in the browser's top layer, where the
+  // heading's edge cannot cut the list off: .pop[popover], as a type's badge opens its icons in Settings.)
+  const typeSaid = (t) => `Type: ${t.name || 'none'}. Click to change.`;
+  const typeMark = (d, t) => `<button type="button" class="badge" id="typemark" popovertarget="typepop" title="${esc(typeSaid(t))}" aria-label="Type: ${esc(t.name || 'none')}">${badge(t)}<span class="chev">${ui('chevron')}</span></button>
+      <div class="pop choices" id="typepop" popover role="group" aria-label="Type">${floor.types.map((x) => `<button type="button" data-type="${x.id}"${x.id === d.type ? ' aria-current="true"' : ''}>${badge(x, ' mini')}<span>${esc(x.name)}</span></button>`).join('')}</div>`;
   // The same layout looking and editing: name, then what it holds, its address, how it connects, then the small print.
   function deviceHtml(d, t) {
     const net = [d.subnet && `Subnet ${esc(d.subnet)}`, d.gateway && `Gateway ${esc(d.gateway)}`].filter(Boolean).join(' · ');
@@ -5103,11 +5232,18 @@
     const keeps = ['cart', 'storage'].includes(t.role) || d.contents.length;         // (counted things: 30 × a Chromebook)
     const noNet = isPanel || isShelf || isCart;
     const hasSpecs = t.role === 'computer' || d.memory || d.storage;
-    const head = `<div class="head" data-layer="d${d.id}" style="--tint:${safeColor(t.color, tone('of-device'))}">${badge(t)}
+    // Its mark, with Edit on, is how its type is chosen, as the map's own Add button has it: pressed, it opens the types,
+    // each by its marker (typeMark). The box that keeps the type stands out of sight in the line under the name, beside
+    // the model's: a model picked brings its type, and Undo puts the two back together (watchChanges). Who it is
+    // assigned to is the head's last line, read or edited: the one thing about a device changed most often.
+    const mayAssign = !isShelf && equipment;
+    const head = `<div class="head" data-layer="d${d.id}" style="--tint:${safeColor(t.color, tone('of-device'))}">${editing ? typeMark(d, t) : badge(t)}
       <div class="grow">${editing ? `<input type="text" class="title" name="name" value="${esc(d.name)}" aria-label="Name" placeholder="Name (leave empty to use the model name)">` : `<h2>${esc(d.name)}</h2>`}
       <p class="sub">${editing ? `${isShelf && t.role !== 'rack' ? '' : `<input type="text" name="model" class="inline" value="${esc(d.model)}" data-pick="model" data-new="1" data-kinds="${esc(likelyKinds(t, false))}" readonly placeholder="Select a model" aria-label="Model" title="${esc(d.model)}"><input type="hidden" name="model_id" value="${esc(d.model_id ?? '')}">`}
-        <select name="type" class="inline" aria-label="Type">${options(floor.types.map((x) => [x.id, x.name]), d.type)}</select>`
-        : d.model && d.model !== d.name ? `${modelLink(d.model_id, d.model)} <span class="keep">· ${esc(t.name)}</span>` : esc(t.name)}</p></div>
+        <select name="type" aria-label="Type" hidden>${options(floor.types.map((x) => [x.id, x.name]), d.type)}</select>`
+        : d.model && d.model !== d.name ? `${modelLink(d.model_id, d.model)} <span class="keep">· ${esc(t.name)}</span>` : esc(t.name)}</p>
+      ${!mayAssign ? '' : editing ? `<p class="sub">${ui('user')}<select name="person" class="inline" aria-label="Assigned to" title="Assigned to">${options([['', 'Unassigned'], ...(d.person ? [[d.person, assignee(d)]] : [])], d.person || '')}</select></p>`
+        : d.person_name ? `<p class="sub" title="Assigned to ${esc(d.person_name)}">${ui('user')} <span class="sr">Assigned to</span> ${personLink(d.person, d.person_name)}</p>` : ''}</div>
       <img class="headshot" src="${esc(d.picture || '')}" alt="" title="${esc(d.model)}"${d.picture ? '' : ' hidden'}></div>`;
     // (What a cart or a shelf holds is what it is for: that comes first, read or edited.)
     const holding = !keeps || !cfg.seesInventory ? '' : editing ? `<div class="fact"><span>Contents</span><div class="itemrows" id="holds">${[...d.contents, {}].map((i) => itemRow(i, likelyKinds(t, true))).join('')}</div></div>`
@@ -5141,7 +5277,6 @@
       : (d.aim == null ? '' : `<div class="fact"><span>Field of view</span> <b>${d.spread}° wide</b> <em>reaching ${d.reach} ft</em></div>`);
     const lines = `<div class="lines">
       ${isShelf || isCart || (isPanel && editing) || !cfg.addresses ? '' : line('MAC address', 'mac', d.mac)}
-      ${isShelf || !equipment ? '' : line('Assigned to', 'person', d.person_name, { html: personLink(d.person, d.person_name), options: [['', 'Unassigned'], ...(d.person ? [[d.person, assignee(d)]] : [])], value: d.person || '' })}
       ${editing ? SIZE_LISTS : ''}
       ${hasSpecs && details ? line('Memory', 'memory', d.memory, { extra: 'list="memsizes" autocomplete="off" placeholder="e.g. 8 GB"' }) : ''}
       ${hasSpecs && details ? line('Storage', 'storage', d.storage, { extra: 'list="stosizes" autocomplete="off" placeholder="e.g. 256 GB"' }) : ''}
@@ -5162,7 +5297,7 @@
     const add = editing && top ? stackAddRow(top) : '';
     const level = at >= 0 ? `<div class="levels" data-stackrows role="group" aria-label="The stack, from its top">${stack.slice(0, at).map(choice).join('')}${head}${stack.slice(at + 1).map(choice).join('')}${add}</div>` : head;
     const body = `${level}${photoBox('devices', d)}${facts || view || where ? `<div class="facts">${inside ? where : ''}${facts}${view}${inside ? '' : where}</div>` : ''}${holds(here) ? holdsHtml(here) : ''}${lines}`;
-    return trail(here.room, holds(holderOf(here)) ? holderOf(here) : null) + (editing ? `<form id="deviceform" data-of="d${d.id}">${body}${
+    return trail(here.room, holds(holderOf(here)) ? holderOf(here) : null, `d${d.id}`) + (editing ? `<form id="deviceform" data-of="d${d.id}">${body}${
       saveBar(`<button type="button" id="movedevice" title="Click where it should go on the map">${ui('move')} Move</button>
         <button type="button" id="deldevice" class="danger">${ui('trash')} Delete</button>`)}</form>` : body) + filesHtml(d) + portsHtml(d);
   }
@@ -5509,7 +5644,28 @@
     // (Heard on the form, after the form's own listeners: the change of type is a step for Undo before the lines
     // follow it, and Undo, putting the type back, brings the lines back the same way.)
     let typeWas = form.type.value;
+    const mark = $('typemark');
+    const showType = () => {
+      const now = types.get(Number(form.type.value)) || {};
+      mark.firstElementChild.outerHTML = badge(now);
+      mark.title = typeSaid(now);
+      mark.setAttribute('aria-label', `Type: ${now.name || 'none'}`);
+      mark.toggleAttribute('data-changed', !asDrawn(form.type));
+      mark.closest('.head').style.setProperty('--tint', safeColor(now.color, tone('of-device')));
+      $('typepop').querySelectorAll('button[data-type]').forEach((choice) => { if (choice.dataset.type === form.type.value) choice.setAttribute('aria-current', 'true'); else choice.removeAttribute('aria-current'); });
+    };
+    $('typepop').addEventListener('click', (e) => {
+      const chosen = e.target.closest('button[data-type]');
+      if (!chosen) return;
+      $('typepop').hidePopover();
+      mark.focus({ preventScroll: true });
+      if (chosen.dataset.type === form.type.value) return;
+      form.type.value = chosen.dataset.type;
+      form.type.dispatchEvent(new Event('input', { bubbles: true }));        // (as a box chosen from says it: the form's Save and Undo, and the lines that go by the type, follow)
+      form.type.dispatchEvent(new Event('change', { bubbles: true }));
+    });
     const followType = () => {
+      showType();
       const rows = $('linkrows');
       if (rows && JSON.stringify(linksSaid(rows)) === JSON.stringify(typeLinks(typeWas))) {
         rows.innerHTML = [...typeLinks(form.type.value), {}].map(linkRow).join('');
@@ -5519,6 +5675,7 @@
       typeWas = form.type.value;
     };
     form.addEventListener('change', (e) => { if (e.target === form.type) followType(); });
+    form.addEventListener('input', (e) => { if (e.target === form.type) showType(); });          // (set without a choice made here: put back after a save that came between, keepPlace)
     // A model picked is a kind of device already: its type comes with it, in the same step for Undo (the two stand in
     // one line, which Undo puts back together), and the lines follow the type once that step has been taken.
     form.model?.addEventListener('change', () => {
@@ -5697,7 +5854,7 @@
       ${details ? `<div class="lines">${line('Notes', 'notes', j.notes, { rows: 3 })}</div>` : ''}
       <h3>Connected devices</h3>${j.devices.length ? deviceLinks(j.devices) : `<p class="hint">None recorded. To connect a device, open it and ${j.kind === 'network'
     ? 'set Connected to: Wall jack' : `add ${/^[aeiou]/i.test(w.label) || w.key === 'hdmi' ? 'an' : 'a'} ${esc(w.label)} cable under Other cables`}.</p>`}`;
-    return trail(mine.room ?? j.room) + (editing ? `<form id="jackform" data-of="j${j.id}">${body}${
+    return trail(mine.room ?? j.room, null, `j${j.id}`) + (editing ? `<form id="jackform" data-of="j${j.id}">${body}${
       saveBar(`<button type="button" id="deljack" class="danger">${ui('trash')} Delete</button>`)}</form>` : body);
   }
 
@@ -6752,6 +6909,7 @@
   // then spent), measuring, placing, a room tool, then the selection.
   document.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || document.querySelector('dialog[open]')) return;      // (a dialog that is open has the keys)
+    if (e.key === 'Escape' && document.querySelector('.pop:popover-open')) return;          // (choices that are open, a device's types: Esc closes them, which is the browser's doing, and nothing else)
     const typing = e.target.closest('input, textarea, select');
     if (routing) {
       if (typing || e.target.closest('button')) return;       // (Enter on a button presses that button)

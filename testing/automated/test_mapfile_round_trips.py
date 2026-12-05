@@ -329,7 +329,7 @@ class MapFileRoundTrips(Base):
         Room.objects.create(floor=self.floor, number='-1', name='=Basement', points=[[-40, -40], [-20, -40], [-20, -20], [-40, -20]], notes='+x', kind=office)
         upstairs = Floor.objects.create(building=b, name='2nd "floor"', level=2)
         Room.objects.create(floor=upstairs, number='201', name='@Office', points=[[0, 0], [10, 0], [10, 10], [0, 10]], kind=office)
-        zoe = Person.objects.create(first_name='=Zoë', last_name="O'Brien-Smith, Jr.", role='-IC', email='zoe@elsewhere.example', phone='+1 555 0100', notes=ODD)
+        zoe = Person.objects.create(first_name='=Zoë', last_name="O'Brien-Stone, Jr.", role='-IC', email='zoe@elsewhere.example', phone='+1 555 0100', notes=ODD)
         zoe.rooms.add(self.room)
         Item.fill(zoe, [{'name': 'MacBook "Air", 13"', 'quantity': 1, 'memory': '8gb', 'storage': '256', 'notes': '-serial, "C02"'}])
         model = Product.objects.create(maker='Axis', name='P3245 "dome", 🎥', kind='Camera')

@@ -52,6 +52,17 @@
   .dots > label:has(input:checked) { box-shadow: inset 0 0 0 var(--rule) var(--ink); }
   .dots > label:has(input:focus-visible) { outline: var(--rule) solid var(--main); }
 
+  /* ----- People, as a list with Edit on: each column of boxes has a share of the list by what is typed in it (an address
+     is the longest, then a building's name over a room's), not the least a box may be given with the rest left empty
+     at the end of the row. Title is theirs alone, and a Location after it is this list's. In a card each is a line
+     like any other ----- */
+  table.list.editing td:has(> .what > .fields.two) { inline-size: 19%; }          /* (their name, a first and a last) */
+  table.list.editing td[data-label=Title] { inline-size: 13%; }
+  table.list.editing td[data-label=Contact] { inline-size: 27%; }
+  table.list.editing td[data-label=Title] ~ td[data-label=Location] { inline-size: 23%; }
+  @container list (max-width: 10em) {
+    table.list.editing td:has(> .what > .fields.two), table.list.editing td[data-label=Title], table.list.editing td[data-label=Contact], table.list.editing td[data-label=Title] ~ td[data-label=Location] { inline-size: auto; }
+  }
   /* ----- Downloads: who manages a building's files, under a title as the panel's lists are: a mention of each, with its ×
      while an admin changes them, one just added in the highlight color until Save, as a box changed is, and the box that
      adds one last in the line. What a box that finds people finds (names.js: this one, and Whose in Users' Add files)

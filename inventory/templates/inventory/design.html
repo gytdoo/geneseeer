@@ -8,8 +8,10 @@
 <div class="head" data-layer="design"><div class="tile-icon">{% icon 'palette' %}</div><div class="grow"><h1>Design</h1><p class="sub">Every piece, as the core draws it</p></div></div>
 {% for c in picks %}{% include 'inventory/_pick.html' %}{% endfor %}</div>
 {% include 'inventory/_rows.html' with r=below %}
-<div class="tiles"><div><b>{{ colors|length }}</b><span>colors</span></div><div><b>{{ sizes|length }}</b><span>sizes of type</span></div><div><b>{{ spaces|length }}</b><span>spaces</span></div></div>
+<div class="tiles"><div><b>{{ colors|length }}</b><span>colors</span></div><div><b>{{ sizes|length }}</b><span>sizes of type</span></div><div><b>{{ spaces|length }}</b><span>spaces</span></div>
+  <button type="button" title="A tile that opens what it counts is a button"><b>1</b><span>that opens</span></button></div>
 <div class="progress"><div><span>Something under way</span> <b>3 of 4</b></div><div class="bar"><i style="--part:75%"></i></div></div>
+<a href="#core" class="progress" title="One that opens what is left to do is a link"><div><span>Under way, and listed</span> <b>3 of 4</b></div><div class="bar"><i style="--part:75%"></i></div></a>
 <div class="progress full"><div><span>Something finished</span> <b>4 of 4</b></div><div class="bar"><i style="--part:100%"></i></div></div>
 <div class="facts">
   <div class="fact"><span>IP address</span><span class="ip">10.14.0.10</span> <span class="tag">DHCP</span></div>

@@ -260,7 +260,7 @@
   /* ---------- the pieces only the map's panel has ---------- */
   /* the building open, at the head of the panel (map.js, level): its heading, and under its name its floors, in one block
      of the heading's color (core.css: .head), with the line over it that a heading among the rows of .levels has */
-  .place { background: color-mix(in oklab, var(--main) 12%, var(--surface)); }
+  .place { background: color-mix(in oklab, var(--tint, var(--main)) 12%, var(--surface)); }          /* (a kind of room or device, at the head of its list, has its own color: --tint) */
   .levels > .place:not(:first-child) { box-shadow: inset 0 var(--hair) 0 var(--main-line); }
   /* its floors (map.js, floorRow): one of a few side by side (the core's .viewswitch), as wide as the heading, many going
      on onto another line, never sideways out of sight: each as wide as its name asks (a little closer than a view
@@ -273,6 +273,7 @@
   /* the buildings folded away behind the heading: listed after its floors, out of sight while its fold is shut, and
      arriving as a fold's own do when it opens (core.css: details.folds) */
   .place > details.folds:not([open]) ~ .picks { display: none; }
+  .place > .picks { --tint: initial; }          /* (the others of its level, folded behind it: each in its own color, or in the main one, not in the heading's) */
   .place > details.folds[open] ~ .picks { animation: arrive var(--t-2) var(--ease-enter); }
   /* a photo of the real thing, at the top of its panel */
   .photobox:empty { display: none; } .photobox.busy { opacity: var(--dim); pointer-events: none; }
@@ -323,8 +324,17 @@
   .held .more { margin-block-start: var(--s-1); font-size: var(--text-sm); }
   .held.edit:has([name=c_what]:placeholder-shown) .x { visibility: hidden; }          /* (the empty line, for the next: nothing to take off or add to yet; its box ends where the others' end) */
   .held.edit:has([name=c_what]:placeholder-shown) .more { display: none; }
-  .head .sub:has(> select) { display: flex; flex-wrap: wrap; gap: var(--s-1); }          /* (its type and how it stands, editing: side by side where there is room) */
+  .head .sub:has(> select) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }          /* (a room's type, a device's model, who a device is assigned to, editing: side by side where there is room) */
   .head .sub > select.inline { max-inline-size: 100%; }
+  .head .sub > select[name=person] { flex: 1 1 var(--field-sm); min-inline-size: 0; }          /* (who it is assigned to, after the mark that says so: the rest of the line, as the model's box over it has it) */
+  /* A device's mark as the button that chooses its type (typeMark in map.js): a box as the boxes beside it are, its arrow
+     under the mark; and the types it opens, each by its marker and whole name, in two columns as the Add button's are. */
+  .panel form .head > button.badge { flex: none; flex-direction: column; gap: 0; inline-size: auto; padding: var(--s-1) var(--s-1) 0; border-color: var(--line); border-block-end-color: var(--edge); background: var(--surface); }
+  .panel form .head > button.badge:hover { border-color: var(--edge); }
+  .panel form .head > button.badge[data-changed] { border-color: var(--highlight); background: var(--highlight-wash); }
+  #typepop:popover-open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-1); max-inline-size: min(calc(var(--menu) * 2), calc(100vw - 2 * var(--s-3))); }
+  #typepop > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #typepop .dev.holder { inline-size: var(--marker-sm); block-size: var(--marker-sm); border-radius: var(--r-1); }          /* (a holder's square, small as its row: the heading's own mark is the large one) */
   .head .sub > input.inline { flex: 1 1 var(--field-sm); min-inline-size: 0; }          /* (beside the type's box: core.css sizes it) */
   /* While its name, model and type are boxes, a device's picture is drawn as small as its mark: the boxes have the room
      (a model's name is long), and the picture is still there to know the thing by. */

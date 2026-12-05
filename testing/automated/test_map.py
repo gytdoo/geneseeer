@@ -215,8 +215,8 @@ class EditingTests(Base):
         self.client.force_login(self.it)
 
     def test_several_occupants_in_a_room(self):
-        self.typed('rooms', self.room.id, {'occupants': ['Mercer - IC', 'Smith', '  ']})
-        self.assertEqual([(o['name'], o['note']) for o in self.room_told(self.room.id)['occupants']], [('Mercer', 'IC'), ('Smith', '')])
+        self.typed('rooms', self.room.id, {'occupants': ['Mercer - IC', 'Stone', '  ']})
+        self.assertEqual([(o['name'], o['note']) for o in self.room_told(self.room.id)['occupants']], [('Mercer', 'IC'), ('Stone', '')])
         other = Room.objects.create(floor=self.floor, number='20', points=[[30, 0], [40, 0], [40, 10], [30, 10]])
         self.typed('rooms', other.id, {'occupants': ['Mercer']})
         hits = [h for h in self.client.get('/api/search/?q=mercer').json()['results'] if h['kind'] == 'room']
@@ -224,18 +224,18 @@ class EditingTests(Base):
         self.assertEqual(Person.objects.filter(last_name='Mercer').count(), 1)      # one Mercer, in two rooms
         self.typed('rooms', self.room.id, {'occupants': []})
         self.assertEqual(self.room.people.count(), 0)
-        # Mercer is still in room 20 and has a role, so stays; Smith was in no other room and had nothing else: gone.
+        # Mercer is still in room 20 and has a role, so stays; Stone was in no other room and had nothing else: gone.
         self.assertEqual(sorted(p.name for p in Person.objects.all()), ['Mercer'])
 
     def test_someone_deleted_by_a_rooms_save_is_said_and_logged(self):
         """Taken out of their last room with nothing but a name recorded, someone is deleted from People (a typing slip,
         as a rule): the Save says so, and the activity log has a line for it, with who saved."""
-        self.typed('rooms', self.room.id, {'occupants': ['Mercer - IC', 'Smith']})
+        self.typed('rooms', self.room.id, {'occupants': ['Mercer - IC', 'Stone']})
         with self.assertLogs('geneseeer.change', 'INFO') as noted, self.captureOnCommitCallbacks(execute=True):
             saved = self.typed('rooms', self.room.id, {'occupants': ['Mercer']})
-        self.assertEqual((saved.status_code, saved.json()['said']), (200, ['Smith was deleted from People: nothing but their name was recorded.']))
-        self.assertTrue(any('it deleted Smith from People, by taking them out of "22 – Lab"' in line for line in noted.output), noted.output)
-        self.assertFalse(Person.objects.filter(last_name='Smith').exists())
+        self.assertEqual((saved.status_code, saved.json()['said']), (200, ['Stone was deleted from People: nothing but their name was recorded.']))
+        self.assertTrue(any('it deleted Stone from People, by taking them out of "22 – Lab"' in line for line in noted.output), noted.output)
+        self.assertFalse(Person.objects.filter(last_name='Stone').exists())
         with self.captureOnCommitCallbacks(execute=True):           # (someone with more recorded is only taken out of the room, and nothing is said)
             self.assertNotIn('said', self.typed('rooms', self.room.id, {'occupants': []}).json())
         self.assertTrue(Person.objects.filter(last_name='Mercer').exists())
@@ -250,15 +250,15 @@ class EditingTests(Base):
         other = Room.objects.create(floor=self.floor, number='20', points=[[30, 0], [40, 0], [40, 10], [30, 10]])
         stamp = lambda: self.room_told(self.room.id)['stamp']
         drawn = stamp()                                                     # the panel, as a page drew it
-        smith = Person.objects.create(first_name='Bea', last_name='Smith', building=self.floor.building)
-        people.set_rooms(smith, ['22 – Lab'], people.room_labels((False, True)))          # People gives Bea the room
+        stone = Person.objects.create(first_name='Bea', last_name='Stone', building=self.floor.building)
+        people.set_rooms(stone, ['22 – Lab'], people.room_labels((False, True)))          # People gives Bea the room
         self.assertNotEqual(stamp(), drawn)
         stale = self.typed('rooms', self.room.id, {'occupants': [{'id': mercer.id}, 'Cy Jones'], 'seen': drawn})
-        self.assertEqual((stale.status_code, sorted(p.last_name for p in self.room.people.all())), (409, ['Mercer', 'Smith']))
+        self.assertEqual((stale.status_code, sorted(p.last_name for p in self.room.people.all())), (409, ['Mercer', 'Stone']))
         self.assertIn('changed by someone else', stale.json()['error'])
         # Every other road by which someone comes into the room or leaves it marks it likewise.
         elsewhere = Building.objects.create(name='Annex')
-        for road in (lambda: other.people.add(smith), lambda: people.move(smith, elsewhere), lambda: self.room.people.add(mercer),
+        for road in (lambda: other.people.add(stone), lambda: people.move(stone, elsewhere), lambda: self.room.people.add(mercer),
                      lambda: mercer.rooms.clear(), lambda: self.room.people.add(mercer), lambda: Person.objects.filter(pk=mercer.pk).delete()):
             before = stamp(), self.room_told(other.id)['stamp']
             road()

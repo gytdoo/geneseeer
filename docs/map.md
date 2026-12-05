@@ -36,6 +36,19 @@ instead; the outline is left off paper). Above its name the panel shows where it
 place, one line for the building and its floor ("High School · 2nd floor", where the building has several), then the
 room. Click any of them to go back up to it: the place's line, to the floor.
 
+A room, device or wall jack clicked on the map from farther out than its row in the panel would show it is brought
+nearer, as its row brings it. Already that close, or closer, the map stays where it is. So it does with a tool in
+hand (a room being drawn, a cable routed, a distance measured, something being placed): the click is the tool's.
+
+**The floor's lists.** With nothing open, the panel shows the floor: how many rooms it has, and how many devices. Each
+count is a button. **Rooms** lists the floor's room types with how many rooms each has, the building's first and then
+the grounds'; a type opened lists its rooms, each with who is based there. **Devices** lists its device types the same
+way, a type's devices each with its room, and, for those who edit the map, **Wall plates** last. A type opened is shown
+on the map too: each of its rooms or devices is ringed for a moment. What is opened from one of these lists has the
+list's line over it, above its room, so one click goes back for the next; another of the same type opened straight after
+it, from the map, has it too. A list of more than six has a box to find one. For those who edit the map, **Wiring
+traced** says how much of the floor's wiring is recorded and, clicked, lists the devices still to trace.
+
 **A second click** on what is open on the map lets go of it: a device, a stack, a fixture, a device on a column or a
 wall jack clicked again goes up a level in the panel (to the stack or fixture it is in, else its room, else the
 floor), its mark goes, and an open column goes back into its marker. (The second click of a double-click does not: the

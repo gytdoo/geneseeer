@@ -56,7 +56,7 @@ class PeopleTests(PeopleBase):
         from inventory.models import usual_email
         apart = lambda text: unicodedata.normalize('NFD', text)         # (a letter and its accent, as a Mac's file names and some pasted text have them)
         for first, last, want in (('José', 'Núñez', 'jnunez'), (apart('José'), apart('Núñez'), 'jnunez'), ('Zoë', 'Peña', 'zpena'), ('Łukasz', 'Kowalski', 'lkowalski'),
-                                  ('Søren', 'Strauß', 'sstrauss'), ('Æsa', 'Œuvre', 'aoeuvre'), ('Mary Ann', "O'Brien-Smith", 'mobriensmith'), ('ﬁona', 'Stoﬀ', 'fstoff'), ('ANNE', 'LEE', 'alee')):
+                                  ('Søren', 'Strauß', 'sstrauss'), ('Æsa', 'Œuvre', 'aoeuvre'), ('Mary Ann', "O'Brien-Stone", 'mobrienstone'), ('ﬁona', 'Stoﬀ', 'fstoff'), ('ANNE', 'LEE', 'alee')):
             self.assertEqual(usual_email(first, last, 'school.example'), f'{want}@school.example', (first, last))
         for first, last in (('Олег', 'Петров'), ('李', '小龙'), ('Anna', 'Петрова'), ('', 'Cher')):
             self.assertEqual(usual_email(first, last, 'school.example'), '', (first, last))
@@ -139,6 +139,31 @@ class PeopleTests(PeopleBase):
             self.assertIn(seen, listed)
         self.assertEqual(names('?view=cards&sort=role'), names('?sort=role'))
         self.assertTrue(self.client.get('/people/?export=csv&sort=-last').content.decode().splitlines()[1].startswith('Aaron Zimmer,'))
+
+    def test_inventory_lists_whose_things_are_by_last_name_as_people_does(self):
+        """Assigned to puts its rows in People's own order, last names first: a name told whole stands with the one told
+        by its last name alone, and whatever is nobody's comes after them."""
+        zimmer = Person.objects.create(first_name='Aaron', last_name='Zimmer')
+        Device.objects.create(floor=self.floor, room=self.room, type=self.ap, name='Zimmer pad', x=5, y=5, person=zimmer)
+        Device.objects.create(floor=self.floor, room=self.room, type=self.ap, name='Garner pad', x=6, y=6, person=self.garner)
+        Device.objects.create(floor=self.floor, room=self.room, type=self.ap, name='Nobody pad', x=7, y=7)
+        whose = lambda query: [row['person'].name if row['person'] else '' for row in self.client.get('/inventory/?view=list&sort=' + query).context['rows']]
+        self.assertEqual(whose('person'), ['Big Bob', 'Garner', 'Aaron Zimmer', ''])
+        self.assertEqual(whose('-person'), ['Aaron Zimmer', 'Garner', 'Big Bob', ''])
+
+    def test_the_name_heading_goes_from_last_names_to_first_names_and_round_again(self):
+        """One heading for the one column: by last name as the list opens, then the other way, then by first name both ways,
+        then last names again. It says which it is at."""
+        heading = lambda query: re.search(r'<th[^>]*><a href="[^"]*" data-set="sort=([^"]+)" data-keep class="sort"([^>]*)title="([^"]+)">([^<]+)', self.client.get('/people/' + query).content.decode()).groups()
+        at, steps = '', []
+        for _ in range(5):
+            to, current, title, says = heading(at)
+            self.assertIn('aria-current', current)
+            steps.append((says, to, title))
+            at = f'?sort={to}'
+        self.assertEqual(steps, [('Last name', '-last', 'Sort by last name (descending)'), ('Last name', 'first', 'Sort by first name'),
+                                 ('First name', '-first', 'Sort by first name (descending)'), ('First name', 'last', 'Sort by last name'), ('Last name', '-last', 'Sort by last name (descending)')])
+        self.assertEqual(heading('?sort=role')[1:], (' ', 'Sort by last name', 'Name'))          # (sorted by something else, it is the column's own name, and starts over)
 
     def test_every_list_of_people_and_of_buildings_is_in_the_one_order_of_names(self):
         """2 before 10, capitals with small letters, an accented letter with its own (models.natural): the lists themselves
@@ -329,13 +354,13 @@ class PeopleTests(PeopleBase):
 
     def test_a_name_is_matched_whole_however_it_is_divided(self):
         from inventory import people
-        mary = Person.objects.create(first_name='Mary Ann', last_name='Smith')
+        mary = Person.objects.create(first_name='Mary Ann', last_name='Stone')
         dyke = Person.objects.create(first_name='', last_name='Van Dyke')
-        self.assertEqual((people.only('Mary Ann Smith'), people.only('mary  ann smith'), people.only('Van Dyke')), (mary, mary, dyke))
-        self.assertIsNone(people.only('Mary Smith'))
-        self.typed('rooms', self.room.id, {'occupants': ['Mary Ann Smith', 'Van Dyke', {'id': self.bob.pk}]})
-        self.assertEqual(sorted(p.name for p in Person.objects.all()), ['Big Bob', 'Mary Ann Smith', 'Van Dyke'])      # typed into a room, they are who they already were
-        self.client.post('/inventory/', {f'd{self.pad.pk}-person': 'Mary Ann Smith'})        # and can be chosen from the list Inventory offers
+        self.assertEqual((people.only('Mary Ann Stone'), people.only('mary  ann stone'), people.only('Van Dyke')), (mary, mary, dyke))
+        self.assertIsNone(people.only('Mary Stone'))
+        self.typed('rooms', self.room.id, {'occupants': ['Mary Ann Stone', 'Van Dyke', {'id': self.bob.pk}]})
+        self.assertEqual(sorted(p.name for p in Person.objects.all()), ['Big Bob', 'Mary Ann Stone', 'Van Dyke'])      # typed into a room, they are who they already were
+        self.client.post('/inventory/', {f'd{self.pad.pk}-person': 'Mary Ann Stone'})        # and can be chosen from the list Inventory offers
         self.assertEqual(Device.objects.get(pk=self.pad.pk).person, mary)
 
     def test_a_persons_page_stands_them_in_their_building_and_leads_there(self):

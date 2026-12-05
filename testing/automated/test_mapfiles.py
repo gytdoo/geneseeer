@@ -141,7 +141,7 @@ class MapFileTests(Base):
     def test_a_file_does_not_rewrite_people_who_are_here_and_makes_those_who_are_not(self):
         import json
         self.client.force_login(self.it)
-        mary = Person.objects.create(first_name='Mary Ann', last_name='Smith', role='Principal', email='principal@elsewhere.example')
+        mary = Person.objects.create(first_name='Mary Ann', last_name='Stone', role='Principal', email='principal@elsewhere.example')
         mary.rooms.add(self.room)
         Device.objects.create(floor=self.floor, room=self.room, type=self.ap, name='Loaner', x=3, y=3, person=Person.objects.create(first_name='Away', last_name='Owner'))
         saved = json.loads(self.client.get(f'/mapfiles/{self.floor.building_id}/export/').content)
@@ -149,7 +149,7 @@ class MapFileTests(Base):
         Person.objects.get(last_name='Owner').delete()                                      # as on another copy, where the owner is unknown
         self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(saved).encode()), 'replace': 'on'})
         mary.refresh_from_db()
-        self.assertEqual((mary.role, Person.objects.filter(last_name='Smith').count(), Room.objects.get().people.get()), ('Principal', 1, mary))
+        self.assertEqual((mary.role, Person.objects.filter(last_name='Stone').count(), Room.objects.get().people.get()), ('Principal', 1, mary))
         self.assertEqual(Device.objects.get(name='Loaner').person.name, 'Away Owner')
 
     def test_a_file_too_big_to_be_a_building_is_refused_and_overlapping_rooms_are_named(self):

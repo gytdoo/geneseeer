@@ -49,6 +49,20 @@ FREE = """(() => { const box = document.getElementById('map').getBoundingClientR
       for (const [fx, fy] of [[0.5, 0.5], [0.3, 0.35], [0.7, 0.65], [0.3, 0.7], [0.7, 0.3]]) { const x = r.left + r.width * fx, y = r.top + r.height * fy;
         if (document.elementFromPoint(x, y) === room && (!best || r.width * r.height > best.area)) best = { x, y, area: r.width * r.height, name: room.getAttribute('aria-label') }; } }
     return JSON.stringify(best); })()"""
+# The smallest room wholly in view that a click at its middle is on: one that is come in on when clicked from afar.
+SMALL = """(() => { const box = document.getElementById('map').getBoundingClientRect(); let best = null;
+    for (const room of document.querySelectorAll('#map path[role=button]')) { const r = room.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      if (r.width < 24 || r.height < 18 || r.width > 160 || r.left < box.left + 80 || r.right > box.right - 80 || r.top < box.top + 130 || r.bottom > box.bottom - 60) continue;
+      if (document.elementFromPoint(x, y) === room && (!best || r.width * r.height < best.area)) best = { x, y, area: r.width * r.height }; }
+    return JSON.stringify(best); })()"""
+# Where the map stands: how far in, and the place at its middle (as Leaflet keeps them for its zooming, in pixels of that zoom).
+VIEW = """(() => { const m = getComputedStyle(document.querySelector('#map .leaflet-proxy')).transform.match(/matrix\\(([^)]+)\\)/); if (!m) return '[0, 0, 0]';
+    const p = m[1].split(',').map(Number); return JSON.stringify([Number(p[0].toFixed(3)), Math.round(p[4]), Math.round(p[5])]); })()"""
+# A device's marker (not a rack's, a cart's or a stack's, which spread out what they hold) clear in the middle of the map, but for the one that is open.
+PLAIN = """(() => { const box = document.getElementById('map').getBoundingClientRect();
+    const icon = [...document.querySelectorAll('#map .leaflet-marker-icon .dev:not(.chosen):not(.holder)')].map((d) => d.closest('.leaflet-marker-icon')).find((i) => { const r = i.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return x > box.left + 150 && x < box.right - 150 && y > box.top + 150 && y < box.bottom - 150 && document.elementFromPoint(x, y)?.closest('.leaflet-marker-icon') === i; });
+    if (!icon) return 'null'; const r = icon.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2 }); })()"""
 # A spot near x, y where a click is the map's own (a room, or the ground): nothing that would take it instead (a
 # marker, a label, a cable, a holder's column, what floats over the map) within a marker's reach of it, and none of the
 # points in `away` closer than `apart` pixels (a route's goal, onto which a click near it lands). A dense floor has
@@ -233,6 +247,16 @@ def main():
         center = lambda selector: json.loads(q(f"(() => {{ const el = document.querySelector({json.dumps(selector)}); if (!el) return 'null'; const r = el.getBoundingClientRect(); return JSON.stringify({{ x: r.left + r.width / 2, y: r.top + r.height / 2 }}); }})()"))
         open_ = lambda hit: (q("document.dispatchEvent(new CustomEvent('found', {cancelable: true, detail: " + json.dumps({k: hit[k] for k in ('kind', 'id', 'floor')}) + '}))'), page.wait(2.2))
         to_floor = lambda: (press('#panel .trail .layer[data-home]'), page.wait(1.2))
+
+        def afar():
+            """The whole floor back in view. (What is clicked on the map from afar is come in on, as what is opened from the
+            panel is: a step that needs the floor whole asks for it again.)"""
+            for _ in range(24):
+                if q("document.getElementById('zoomout').disabled"):
+                    break
+                press('#zoomout')
+                page.wait(0.45)
+            page.wait(0.6)
         # A box of one of the panel's forms: set as typing and leaving it would (the form takes a step for Undo at "change").
         box = lambda form, field: f"document.getElementById({json.dumps(form)})?.elements[{json.dumps(field)}]"
         fset = lambda form, field, value: (q(f"(() => {{ const b = {box(form, field)}; if (!b) return; if (b.type === 'checkbox') b.checked = {json.dumps(value)}; else b.value = {json.dumps(value)}; "
@@ -345,6 +369,40 @@ def main():
         page.key('Escape')
         page.wait(0.8)
         check('...and Esc goes back to the floor', q("document.querySelector('#panel .tiles') !== null"))
+        # ---- clicked from afar, what is clicked is come in on, as what is opened from the panel is; a double-click is
+        # that one click; and as close already, the map stays where it is
+        view = lambda: json.loads(q(VIEW))
+        alike = lambda a, b: abs(a[0] - b[0]) < 0.005 and abs(a[1] - b[1]) <= 3 and abs(a[2] - b[2]) <= 3
+        afar()
+        least, small = view(), json.loads(q(SMALL))
+        check('a small room stands clear, to be clicked from afar', bool(small))
+        if small:
+            page.click(small['x'], small['y'])
+            page.wait(1.8)
+            roomkey, came = state()['layer'], view()
+            afar()
+            back = view()
+            open_({'kind': 'room', 'id': int(roomkey[1:] or 0), 'floor': there['id']})
+            check('a room clicked from afar is come in on: the map goes where it goes when the room is opened from the panel', (roomkey[:1], came[0] > least[0], alike(view(), came)), ('r', True, True))
+            check('(...and zoomed all the way out, the whole floor lay where it had lain)', alike(back, least))
+            to_floor()
+            afar()
+            noted = len(page.problems)
+            page.click(small['x'], small['y'])
+            page.click(small['x'], small['y'], times=2)
+            page.wait(1.8)
+            check('...and a double-click on it from afar is that one click: the room is open, and the map where one click brings it',
+                  (state()['layer'], alike(view(), came), page.problems[noted:]), (roomkey, True, []))
+            to_floor()
+            afar()
+            # (Where a browser counts a finger's taps one at a time, as a phone's Safari does, a double tap is two clicks
+            # that each say they are the first, and Leaflet makes the double-click of them itself: made here as such.)
+            q("""(async () => { const tap = () => document.elementFromPoint(%f, %f).dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, pointerType: 'touch', clientX: %f, clientY: %f }));
+                tap(); await new Promise((done) => setTimeout(done, 120)); tap(); return true; })()""" % (small['x'], small['y'], small['x'], small['y']))
+            page.wait(1.8)
+            check('...and so is a double tap whose taps the browser counts one at a time', (state()['layer'], alike(view(), came), page.problems[noted:]), (roomkey, True, []))
+            to_floor()
+            afar()
         marker = json.loads(q("""(() => { const box = document.getElementById('map').getBoundingClientRect();
             const icon = [...document.querySelectorAll('#map .leaflet-marker-icon .dev')].map((d) => d.closest('.leaflet-marker-icon')).find((i) => { const r = i.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
               return x > box.left + 150 && x < box.right - 150 && y > box.top + 150 && y < box.bottom - 150 && document.elementFromPoint(x, y)?.closest('.leaflet-marker-icon') === i; });
@@ -359,6 +417,16 @@ def main():
         page.wait(1.8)
         now = state()
         check('a device clicked opens under its layers, and is ringed on the map', now['layer'].startswith('d') and q("document.querySelectorAll('#panel .trail .layer').length >= 1 && document.querySelectorAll('#map .dev.chosen').length") == 1)
+        close, first, another = view(), now['layer'], json.loads(q(PLAIN))
+        check('...and clicked from afar, it is come in on', close[0] > least[0])
+        if another:
+            page.click(another['x'], another['y'])
+            page.wait(1.5)
+            now = state()
+            check('another device clicked at that closeness opens with the map left where it stands: a click never takes what is clicked from under the pointer',
+                  (now['layer'][:1], now['layer'] != first, alike(view(), close)), ('d', True, True))
+        else:
+            print('  --  (no other device stands clear by the one opened: a click at that closeness is not tried)')
         opened = now['head']
         press('#layersmenu > summary')
         page.wait(0.3)
@@ -370,6 +438,37 @@ def main():
         check('a layer leads back up', state()['head'] != opened)
         to_floor()
         check('...all the way to the floor', q("document.querySelector('#panel .tiles') !== null"))
+        # ---- what the floor holds, listed: each count opens its rooms or its devices by type, a type what there is of it
+        # (ringed on the map as it opens), and what is opened from a list has that list's line over it
+        listed = lambda: json.loads(q("JSON.stringify([...document.querySelectorAll('#panel a.pick[data-listed]')].map((a) => [a.dataset.listed, Number(a.querySelector('.n')?.textContent || 0)]))"))
+        for which, row in (('devices', 'data-device'), ('rooms', 'data-room')):
+            press(f'#panel .tiles button[data-listed={which}]')
+            page.wait(1.0)
+            kinds = [k for k in listed() if k[0].startswith('k-')]
+            count = sum(n for key, n in kinds if key != 'k-plates')          # (the wall plates, an editor's, are no devices)
+            check(f'the count of {which} opens them by type, each type with how many: together, all the floor has', (state()['layer'], count), (which, held[which]))
+            if not kinds:
+                to_floor()
+                continue
+            kind, said = kinds[0]
+            press(f'#panel a.pick[data-listed="{kind}"]')
+            page.wait(0.35)
+            ringed = q("document.querySelectorAll('#map .pulsering, #map .pulseline').length")
+            page.wait(0.9)
+            check('...a type opens what there is of it, as many rows as it said, each ringed on the map as it does',
+                  (state()['layer'], q(f"document.querySelectorAll('#panel .levels a.pick[{row}]').length"), ringed > 0), (kind, said, True))
+            first_row = q(f"document.querySelector('#panel .levels a.pick[{row}]').dataset.layer")
+            press(f'#panel .levels a.pick[{row}]')
+            page.wait(1.8)
+            check("...and what is opened from the list is its first row, with the list's line over it",
+                  (state()['layer'], q("document.querySelector('#panel .trail .layer[data-listed]')?.dataset.listed || ''")), (first_row, kind))
+            press('#panel .trail .layer[data-listed]')
+            page.wait(1.2)
+            check('...which leads back to the list', state()['layer'], kind)
+            page.key('Escape')
+            page.wait(0.8)
+            check('...and Esc there goes to the floor', q("document.querySelector('#panel .tiles') !== null"))
+        afar()                                    # (the device and the room opened from their lists were come in on)
         # ---- the tip that follows the pointer along a cable stands beside the pointer
         cable = json.loads(q("""(() => { const box = document.getElementById('map').getBoundingClientRect();
             for (const path of document.querySelectorAll('#map path.cable')) { const long = path.getTotalLength(); if (long < 40) continue;
@@ -401,6 +500,7 @@ def main():
         check('Enter on a marker opens it, and the keyboard is in the panel', state()['layer'][:1] in ('d', 'j') and q("document.getElementById('panel').contains(document.activeElement)"))
         to_floor()
         # ---- the wheel, dragging, and the least zoom
+        afar()                                    # (the room and the markers opened above were come in on)
         mid = json.loads(q(FREE))                 # (a clear place in a room: the room there says where on the floor the pointer is)
         scale = lambda: q("(() => { const m = getComputedStyle(document.querySelector('#map .leaflet-proxy')).transform.match(/matrix\\(([^,]+)/); return m ? Number(Number(m[1]).toFixed(2)) : 0; })()")
         # (the room there, whatever is drawn over it: zoomed in, a cable that passed near the point may pass over it)
@@ -652,6 +752,19 @@ def main():
             building, key = state()['head'], state()['layer']
             check("a building with several floors heads the panel, its floors a row of buttons under its name, the floor shown marked",
                   (key[:1], q(f"document.querySelectorAll('{row}').length >= 2"), bool(state()['marked'])), ('b', True, True))
+            if page.touch:          # (a Chromium, which can be told that less movement is asked for)
+                page.cmd('Emulation.setEmulatedMedia', features=[{'name': 'prefers-reduced-motion', 'value': 'reduce'}])
+                try:
+                    noted, free = len(page.problems), json.loads(q(FREE))
+                    if free:
+                        page.click(free['x'], free['y'])
+                        page.wait(1.5)
+                        check('with less movement asked for, a room of such a building opens as any does (the mark of its floor has no move to make)',
+                              (state()['layer'][:1], page.problems[noted:]), ('r', []))
+                        to_floor()
+                finally:
+                    page.cmd('Emulation.setEmulatedMedia', features=[])
+                afar()
             was = state()['marked']
             q(f"document.querySelector('{row}[aria-current]').focus()")
             page.key('ArrowRight')
@@ -1016,6 +1129,29 @@ def main():
         page.wait(2.5)
         now = state()
         check('Save saves it where it stands', (now['save'], now['dirty'], fget('deviceform', 'name'), q("document.querySelectorAll('#deviceform [data-changed]').length")), (False, 0, 'CHECK-DEVICE-1', 0))
+        # ---- its type is its mark, at the head of the form: pressed, it opens the types; and who has it is asked under its model
+        types_open = lambda: q("document.getElementById('typepop').matches(':popover-open')")
+        was_type = fget('deviceform', 'type')
+        other_type = q("(() => { const now = document.getElementById('deviceform').type.value; return [...document.querySelectorAll('#typepop button[data-type]')].find((b) => b.dataset.type !== now && !/rack|cart|storage/i.test(b.textContent))?.dataset.type || ''; })()")
+        mark = center('#typemark')
+        check("a device's form has its type at its mark, and the floor another type to change it to", (bool(mark), bool(other_type)), (True, True))
+        if mark and other_type:
+            page.click(mark['x'], mark['y'])
+            page.wait(0.5)
+            check("the mark at the head of a device's form opens its types, the one it is marked among them", (types_open(), q("document.querySelector('#typepop [aria-current]')?.dataset.type")), (True, was_type))
+            page.key('Escape')
+            page.wait(0.6)
+            check('...and Esc closes them and nothing else: the device stays open, with the keyboard on its mark', (types_open(), state()['form'][:1], q("document.activeElement?.id")), (False, 'd', 'typemark'))
+            page.click(mark['x'], mark['y'])
+            page.wait(0.5)
+            chosen = center(f'#typepop button[data-type="{other_type}"]')
+            page.click(chosen['x'], chosen['y'])
+            page.wait(0.6)
+            check('a type chosen there is the form\'s: it wakes Save, the types are put away, and the mark takes the highlight',
+                  (fget('deviceform', 'type'), state()['save'], types_open(), q("document.getElementById('typemark').hasAttribute('data-changed')")), (other_type, True, False, True))
+            undo()
+            check('...and Undo puts it back, its mark too', (fget('deviceform', 'type'), state()['save'], q("document.getElementById('typemark').hasAttribute('data-changed')")), (was_type, False, False))
+        check('who it is assigned to is asked at the head of the form, under its model', q("document.querySelector('#deviceform .head select[name=person]') !== null"))
         q("""(() => { const c = document.createElement('canvas'); c.width = 80; c.height = 60; c.getContext('2d').fillRect(0, 0, 80, 60);
             return new Promise((done) => c.toBlob((blob) => { const made = new DataTransfer(); made.items.add(new File([blob], 'photo.png', {type: 'image/png'}));
               const box = document.querySelector('#panel label.filepick input[type=file]'); box.files = made.files; box.dispatchEvent(new Event('change', {bubbles: true})); done(1); }, 'image/png')); })()""")
@@ -1203,11 +1339,7 @@ def main():
             page.go(f'/?floor={there["id"]}', settle=2.5)
         let_go()
         # ---- a room drawn on open ground, named and saved; then changed where it stands, and deleted
-        for _ in range(8):                        # (the whole floor in view: what was opened above was shown close up)
-            if q("document.getElementById('zoomout').disabled"):
-                break
-            press('#zoomout')
-            page.wait(0.45)
+        afar()                                    # (what was opened above was shown close up)
         room_ids = lambda: set(json.loads(q("fetch('/api/floors/%d/').then((r) => r.json()).then((f) => JSON.stringify(f.rooms.map((r) => r.id)))" % there['id'])))
         there_were = room_ids()                   # whatever goes wrong on the way, no room drawn here is left on the floor: see the sweep below
         made = []                                 # the rooms it draws, as they are drawn: the first, then the one beside it
@@ -1353,6 +1485,8 @@ def main():
             page.click(stood[0] + stood[2] / 2, stood[1] + stood[3] / 2)
             page.wait(1.5)
             check('...and a click on it takes it in hand again', (in_hand(), state()['form'][:1]), ((4, 1, 4, 0), 'r'))
+            afar()                                    # (clicked from afar, it was come in on)
+            check('(...and with the whole floor back in view it lies where it lay, in hand)', (near(outline(), stood, 3), in_hand()), (True, (4, 1, 4, 0)))
             # ---- the view turned: its handles stand on it as it now lies (closer in first: nothing is fitted again then, and nothing zooms)
             page.wheel(stood[0] + stood[2] / 2, stood[1] + stood[3] / 2, -120)
             page.wait(1.2)
@@ -1364,12 +1498,7 @@ def main():
             for _ in range(3):
                 press('#turnbtn')
                 page.wait(1.2)
-            for _ in range(8):
-                if q("document.getElementById('zoomout').disabled"):
-                    break
-                press('#zoomout')
-                page.wait(0.45)
-            page.wait(0.8)
+            afar()
             check('(the view turned all the way round and the whole floor back in view, the room is in hand)', in_hand(), (4, 1, 4, 0))
             stood = outline()
             turn = farthest(turners(), lambda at: at[0])
@@ -1467,6 +1596,7 @@ def main():
             if state()['leaving']:
                 press('#leaveask [data-do=discard]')
                 page.wait(1.0)
+            afar()                                    # (it was come in on)
             other = lambda: json.loads(q(f"(() => {{ const r = document.elementFromPoint({edge + 15}, {top + tall / 2})?.getBoundingClientRect(); return JSON.stringify(r ? [Math.round(r.left), Math.round(r.width)] : [0, 0]); }})()"))
             theirs, shared = other(), right_wall()
             check('the wall between them says in its title who moves with it, and by which key they are left where they are',
@@ -1501,6 +1631,7 @@ def main():
             if state()['leaving']:
                 press('#leaveask [data-do=discard]')
                 page.wait(1.0)
+            afar()                                    # (it was come in on)
             mine = lambda n: len(made) == 2 and made[n] not in there_were and state()['form'] == f'r{made[n]}'          # (nothing is deleted but what was drawn here)
             check('(the second room is open)', (mine(1), near(outline(), beside)), (True, True))
             if mine(1):
@@ -1512,6 +1643,7 @@ def main():
             # ---- something else opened in the middle of a drag takes the panel; the room is left as it was
             page.click(stood[0] + stood[2] / 2, stood[1] + stood[3] / 2)
             page.wait(1.5)
+            afar()                                    # (it was come in on)
             check('(the first room is in hand again)', in_hand(), (4, 1, 4, 0))
             turn, rest, under = farthest(turners(), lambda at: at[0]), state()['undoes'], []
             page.drag(turn[0], turn[1], 60, 40, steps=8, midway=lambda: (under.append(in_hand()), open_(there['computer'])))       # (under the drag only the round handle is left on the room)

@@ -32,10 +32,10 @@ name, title, email, phone, building or room), **Cards** or **List** (the default
   the box finds them on the server as it is typed). Their page's **Building** line leads to that building's people
   too.
 - The **Location** column shows each person's building and their rooms in it, and **Contact** their email address with
-  their phone number under it. Each of the two headings sorts by both of its things in turn (Location: by building,
-  then by room). For Contact: click it to sort by email (the heading then says Email), again to reverse, again to sort
-  by phone, again to reverse, and once more for email. Reversed, the people with no address or no number come first,
-  which is the quick way to see who is missing one.
+  their phone number under it. Each of these headings, and **Name**, sorts by both of its things in turn (Name: by
+  last name, then by first name; Location: by building, then by room). For Contact: click it to sort by email (the
+  heading then says Email), again to reverse, again to sort by phone, again to reverse, and once more for email.
+  Reversed, the people with no address or no number come first, which is the quick way to see who is missing one.
 
 ## Adding and changing people
 
@@ -71,7 +71,8 @@ name, title, email, phone, building or room), **Cards** or **List** (the default
   the map's Save says who moved where. Someone based in no building is simply based in the room's. Two people of one
   name are offered with what tells them apart (their title, or else their address), and a name two share, typed alone,
   is asked about rather than taken for either.
-- A device on the map is assigned to a person with its **Assigned to** field.
+- A device on the map is assigned to a person with **Assigned to**, the box under its model at the head of its panel
+  (with Edit on).
 - A login without People is shown, of who is in a room on the map, their names (and their email addresses and phone
   numbers where it is given those), but no job titles or photos; the guest, as it starts, is shown nobody.
 

@@ -735,7 +735,7 @@ SUFFIXES = {'jr', 'sr', 'ii', 'iii', 'iv', 'md', 'phd', 'esq'}          # what f
 
 
 def whole_name(name):
-    """A name from one column, as (first, last): "Smith, John" is John Smith, as staff lists write names (the first
+    """A name from one column, as (first, last): "Stone, John" is John Stone, as staff lists write names (the first
     name after the one comma, unless what stands there is a suffix); any other as Person.split has it."""
     last, comma, first = name.partition(',')
     if comma and last.strip() and first.strip() and ',' not in first and first.strip().lower().replace('.', '') not in SUFFIXES:
