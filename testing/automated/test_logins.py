@@ -1247,15 +1247,15 @@ class LoginsHoldTheirAddressesTests(LoginsBase):
         self.his_login_stands()
 
     def test_delete_then_a_map_file_replace_gives_back_what_was_there_in_any_order(self):
-        self.added(('Cedric', 'Abbott'), ('Charlotte', 'Abbott'))          # (together: cabbott@ for both, so neither has it, nor a login)
+        self.added(('Cedric', 'Arkwright'), ('Charlotte', 'Arkwright'))          # (together: carkwright@ for both, so neither has it, nor a login)
         stands = lambda: sorted((p.name, p.email, *self.address(p)) for p in Person.objects.all())
         stood = stands()
-        self.assertIn(('Cedric Abbott', '', '', None), stood)                   # (cabbott@ for both, neither with a login: neither's)
+        self.assertIn(('Cedric Arkwright', '', '', None), stood)                   # (carkwright@ for both, neither with a login: neither's)
         self.client.force_login(self.it)
         data = json.loads(self.client.get(f'/mapfiles/{self.floor.building_id}/export/').content)
         for order in (data['people'], data['people'][::-1]):
             with self.captureOnCommitCallbacks(execute=True):
-                Person.objects.filter(last_name='Abbott').delete()
+                Person.objects.filter(last_name='Arkwright').delete()
             said = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps({**data, 'people': order}).encode()), 'replace': 'on'})
             self.assertContains(said, 'Imported Northgate')
             self.assertEqual(stands(), stood)

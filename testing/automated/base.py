@@ -74,6 +74,7 @@ class Base(TestCase):
         self.addCleanup(setattr, hosting, 'lookup', hosting.lookup)
         hosting.lookup = lambda name: []            # no test asks the network where a name leads,
         self.addCleanup(setattr, hosting, 'discover', hosting.discover)
+        self.really_discover = hosting.discover
         hosting.discover = lambda: ['127.0.0.1', '[::1]', 'localhost']     # nor this machine what it is called,
         hosting._found.update(at=0.0, names=[])
         self.addCleanup(setattr, hosting, 'port_problem', hosting.port_problem)

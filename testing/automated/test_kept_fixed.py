@@ -833,21 +833,21 @@ class PeopleAndLoginTests(Base):
 
     def test_a_name_typed_on_the_map_parks_an_email_login_that_has_settings(self):
         hosting.save({'email_domain': 'school.example'})
-        alice = Person.objects.create(first_name='Alice', last_name='Abbott', role='IT director')
+        alice = Person.objects.create(first_name='Alice', last_name='Arkwright', role='IT director')
         alice.rooms.add(self.room)
         user = self.powerful(alice)
-        self.assertEqual(user.username, 'aabbott@school.example')
+        self.assertEqual(user.username, 'aarkwright@school.example')
         _, clerk = self.role('Clerk', map='edit', people='edit', hidden_buildings=True, all_types=True)
         self.client.force_login(clerk)
-        # Added on People, Alan Abbott takes nothing of hers: her login holds her address, so it stays hers, and he has none.
+        # Added on People, Alan Arkwright takes nothing of hers: her login holds her address, so it stays hers, and he has none.
         with self.captureOnCommitCallbacks(execute=True):
-            said = self.client.post('/people/', {'new-first': 'Alan', 'new-last': 'Abbott'}, headers=FETCH).json()
+            said = self.client.post('/people/', {'new-first': 'Alan', 'new-last': 'Arkwright'}, headers=FETCH).json()
         self.assertTrue(said['ok'])
         user.refresh_from_db()
-        self.assertEqual(user.username, 'aabbott@school.example')
+        self.assertEqual(user.username, 'aarkwright@school.example')
         # Typed into a room's occupants on the map, it goes through, and her login is parked (logged out, cannot log in).
         with self.captureOnCommitCallbacks(execute=True):
-            r = self.typed('rooms', self.room.id, {'occupants': [{'id': alice.pk}, 'Alan Abbott']})
+            r = self.typed('rooms', self.room.id, {'occupants': [{'id': alice.pk}, 'Alan Arkwright']})
         user.refresh_from_db()
         self.assertFalse(user.username.startswith('~'), f'{r.status_code}: her login (with Settings) parked as {user.username} by a login without Settings')
 
@@ -856,7 +856,7 @@ class PeopleAndLoginTests(Base):
         hosting.save({'email_domain': 'school.example'})
         vault = Room.objects.create(floor=Floor.objects.create(building=Building.objects.create(name='Annex', hidden=True)),
                                     number='9', points=[[0, 0], [10, 0], [10, 10], [0, 10]])
-        alice = Person.objects.create(first_name='Alice', last_name='Abbott')
+        alice = Person.objects.create(first_name='Alice', last_name='Arkwright')
         alice.rooms.add(vault)
         self.powerful(alice)
         Role.objects.filter(key='guest').update(people='edit', all_types=True)
@@ -864,9 +864,9 @@ class PeopleAndLoginTests(Base):
         self.client.force_login(clerk)
         self.assertFalse(Person.objects.filter(pk=alice.pk, pk__in=people.shown_to(clerk)).exists())
         with self.captureOnCommitCallbacks(execute=True):
-            said = self.client.post('/people/', {'new-first': 'Alan', 'new-last': 'Abbott', 'new-building': self.floor.building_id}, headers=FETCH).json()
+            said = self.client.post('/people/', {'new-first': 'Alan', 'new-last': 'Arkwright', 'new-building': self.floor.building_id}, headers=FETCH).json()
         self.assertEqual(said, {'ok': True})          # (her login, which the clerk is not shown, is left as it was: nothing to refuse, nobody named)
-        self.assertEqual(Account.objects.get(person=alice).user.username, 'aabbott@school.example')
+        self.assertEqual(Account.objects.get(person=alice).user.username, 'aarkwright@school.example')
 
     # --- namesakes on the map ---
 
@@ -913,8 +913,8 @@ class PeopleAndLoginTests(Base):
 
     def test_two_namesakes_in_a_map_file_become_one_person_on_a_copy_without_them(self):
         hall = Room.objects.create(floor=self.floor, number='23', name='Nurse', points=[[30, 0], [40, 0], [40, 10], [30, 10]])
-        Person.objects.create(first_name='Alice', last_name='Abbott', role='Teacher', email='teacher@school.example').rooms.add(self.room)
-        Person.objects.create(first_name='Alice', last_name='Abbott', role='Nurse', email='nurse@school.example').rooms.add(hall)
+        Person.objects.create(first_name='Alice', last_name='Arkwright', role='Teacher', email='teacher@school.example').rooms.add(self.room)
+        Person.objects.create(first_name='Alice', last_name='Arkwright', role='Nurse', email='nurse@school.example').rooms.add(hall)
         data = json.loads(json.dumps(mapfile.dump_building(self.floor.building)))
         self.floor.building.delete()
         Person.objects.all().delete()                   # (as on another copy: a new install, a demo)
@@ -1020,7 +1020,7 @@ class OccupantsStillWork(Base):
 
     def test_a_clerk_names_a_new_occupant_both_ways(self):
         hosting.save({'email_domain': 'school.example'})
-        alice = Person.objects.create(first_name='Alice', last_name='Abbott', role='IT director')
+        alice = Person.objects.create(first_name='Alice', last_name='Arkwright', role='IT director')
         alice.rooms.add(self.room)
         user = self.email_login(alice)
         Account.objects.filter(user=user).update(role=Role.objects.create(key=None, name='', settings=True, people='edit', map='edit'))
@@ -1034,9 +1034,9 @@ class OccupantsStillWork(Base):
             r = self.send('post', f'/api/floors/{self.floor.id}/changes/',
                           {'typed': {'kind': 'rooms', 'id': self.room.id, 'data': {'occupants': [{'id': alice.pk}, 'Dee Ruiz'], 'seen': stamp}}})
         self.assertEqual(r.status_code, 200, r.content[:300])
-        self.assertEqual(set(Room.objects.get(pk=self.room.pk).people.values_list('last_name', flat=True)), {'Abbott', 'Ruiz'})
+        self.assertEqual(set(Room.objects.get(pk=self.room.pk).people.values_list('last_name', flat=True)), {'Arkwright', 'Ruiz'})
         user.refresh_from_db()
-        self.assertEqual(user.username, 'aabbott@school.example')
+        self.assertEqual(user.username, 'aarkwright@school.example')
 
 
 

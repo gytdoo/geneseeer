@@ -156,7 +156,7 @@ def bring_up_to_date():
 
     from inventory import catalog, mapfile
     from inventory.models import Building, DeviceType, Product
-    from inventory.pages import read_json
+    from inventory.pages import count, read_json
     before_migrating()
     call_command('migrate', interactive=False, verbosity=0)
     os.chmod(settings.DATABASES['default']['NAME'], 0o600)          # the data is for this account only
@@ -168,7 +168,7 @@ def bring_up_to_date():
         for starter in sorted((hosting.DATA / 'start').glob('*.zip')):
             try:
                 added, _ = catalog.bring_in(starter)
-                print(f'Added {added} models from {starter.name}.', flush=True)
+                print(f'Added {count(added, "model")} from {starter.name}.', flush=True)
             except ValueError as e:
                 print(f'Could not use {starter.name}: {e}', flush=True)
     if not Building.objects.exists():
@@ -225,7 +225,7 @@ def upkeep_forever():
                 saved = hosting.load()
                 left = web.certificate_facts(saved['certificate']).get('days') if saved['certificate'] else None
                 if left is not None and left < 14:
-                    log.warning('The certificate %s. Replace both files and restart.', 'has expired' if left < 0 else f'expires in {left} days')
+                    log.warning('The certificate %s. Replace both files and restart.', 'has expired' if left < 0 else 'expires within a day' if left == 0 else f'expires in {left} day{"" if left == 1 else "s"}')
                 for unpacked in Path(getattr(sys, '_MEIPASS', '')).rglob('*') if hosting.FROZEN else []:
                     os.utime(unpacked)
                 for left in hosting.uploads().glob('*'):                # an upload that never finished, a file looked at and never loaded
@@ -668,6 +668,7 @@ def map_file(args):
 def catalog_file(args):
     ready()
     from inventory import catalog
+    from inventory.pages import count
     if args.action == 'export':
         try:
             with open(args.file, 'wb') as out:
@@ -682,7 +683,7 @@ def catalog_file(args):
             added, gained = catalog.bring_in(args.file, told)
         except (OSError, ValueError) as e:
             fail(str(e))
-        print(' '.join([f'Added {added} models; updated {gained} existing models.', *told]))
+        print(' '.join([f'Imported {count(added, "new model")}; updated {count(gained, "existing model")}.', *told]))      # (as the page says it)
 
 
 def update(args):

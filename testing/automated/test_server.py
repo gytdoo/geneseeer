@@ -179,6 +179,39 @@ class HostingTests(TransactionTestCase):
         self.assertIn('has shut down', down)
         self.assertNotIn('http-equiv="refresh"', down)
 
+    def test_every_network_port_s_address_is_its_own(self):
+        """Found at a district whose server is on two networks: only the address facing the network the server reaches
+        out on was its own, so the Server page left the other out of its addresses, and a browser on the other network was
+        refused (400) at an address that does reach the server. Each address Linux lists for the machine is one (port_addresses):
+        not the loopback ones, nor an IPv6 one that reaches only its own cable."""
+        from unittest import mock
+        h = self.hosting
+        folder = Path(tempfile.mkdtemp(prefix='geneseeer-tests-'))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        (folder / 'fib_trie').write_text('Main:\n  +-- 0.0.0.0/0 3 0 5\n     |-- 0.0.0.0\n        /0 universe UNICAST\n'
+                                          '     +-- 10.2.1.0/24 2 0 2\n        |-- 10.2.1.73\n           /32 host LOCAL\n'
+                                          '        |-- 10.2.1.255\n           /32 link BROADCAST\n'
+                                          '     +-- 172.16.40.0/24 2 0 2\n        |-- 172.16.40.9\n           /32 host LOCAL\n'
+                                          '     +-- 127.0.0.0/8 2 0 2\n        |-- 127.0.0.0\n           /8 host LOCAL\n'
+                                          '        |-- 127.0.0.1\n           /32 host LOCAL\n')
+        (folder / 'if_inet6').write_text('00000000000000000000000000000001 01 80 10 80       lo\n'
+                                         'fe800000000000009142e6a5fe9ad6a3 02 40 20 80     eth0\n'
+                                         '20010db8000000000000000000000005 02 40 00 00     eth0\n')
+        with mock.patch.object(h, 'ADDRESSES', (folder / 'fib_trie', folder / 'if_inet6')), mock.patch.object(h, 'discover', self.really_discover), \
+                mock.patch.object(h.socket, 'gethostname', side_effect=OSError):         # (the machine's name not asked: its ports' addresses alone)
+            self.assertEqual(h.port_addresses(), {'10.2.1.73', '172.16.40.9', '[2001:db8::5]'})
+            h._found['at'] = 0.0
+            self.addCleanup(h._found.update, at=0.0)
+            self.assertTrue({'10.2.1.73', '172.16.40.9', '[2001:db8::5]'} <= set(h.own_names()))
+            on = self.settings(ALLOWED_HOSTS=h.AllowedHosts())
+            on.enable()
+            self.addCleanup(on.disable)
+            self.assertEqual(self.client.get('/accounts/login/', HTTP_HOST='172.16.40.9:8001').status_code, 200)
+            self.client.force_login(self.it)
+            self.assertContains(self.client.get('/settings/server/', HTTP_HOST='172.16.40.9:8001'), '172.16.40.9')
+        with mock.patch.object(h, 'ADDRESSES', (folder / 'nowhere', folder / 'nowhere')):        # (no such files: none, and nothing fails)
+            self.assertEqual(h.port_addresses(), set())
+
     def test_the_server_follows_its_address_and_knows_who_is_about(self):
         from inventory import security
         h = self.hosting
@@ -1110,6 +1143,58 @@ class HttpsTests(Base):
             self.assertLess(time.monotonic() - began, 5)
             for connection in silent:
                 connection.close()
+
+    def test_plain_http_on_the_https_port_is_sent_to_https_at_once(self):
+        """Found at a district (its own https on 8001): an address typed without https:// waited ten seconds and got
+        nothing, the request taken for a broken https exchange and answered through it, and the log said only "The write
+        operation timed out". It is answered at once (web.plain_http): the same address over https, or for a name the
+        server does not answer to, a sentence; never a line of the visitor's in the answer; https goes on as before."""
+        import http.client
+        import socket
+        import ssl
+        import threading
+        import time
+        from unittest import mock
+
+        from config import hosting, web
+        certificate, its_key = self.certificate()
+        port, = free_ports(1)
+
+        def plain(request):
+            began = time.monotonic()
+            with socket.create_connection(('127.0.0.1', port), timeout=5) as sock:
+                sock.sendall(request)
+                answer = b''
+                while chunk := sock.recv(4096):
+                    answer += chunk
+            return answer.decode('latin-1'), time.monotonic() - began
+        with mock.patch.dict(hosting.RUNNING, {'listen': 'local', 'certificate': certificate, 'certificate_key': its_key}), \
+                mock.patch.object(hosting, 'own_names', lambda: ['LocalHost', '127.0.0.1']), mock.patch.object(web, '_plain_said', [0.0]):
+            server, https = web.build(lambda environ, start: (start('200 OK', [('Content-Length', '2')]), [b'ok'])[1], port)
+            threading.Thread(target=server.serve, daemon=True).start()
+            self.addCleanup(server.stop)
+            self.assertTrue(https)
+            with self.assertLogs('geneseeer', 'INFO') as logged:
+                answer, took = plain(b'GET /map/?floor=2 HTTP/1.1\r\nHost: localhost:%d\r\n\r\n' % port)
+            self.assertLess(took, 2)
+            self.assertEqual(answer.split('\r\n')[:2], ['HTTP/1.1 302 Found', f'Location: https://localhost:{port}/map/?floor=2'])     # (302: kept by no browser for good)
+            self.assertIn('Plain http sent to the HTTPS port, from 127.0.0.1: sent on to the same address over https.', logged.output[0])
+            answer, _ = plain(b'POST /accounts/login/ HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nContent-Length: 40000\r\n\r\n' % port + b'x' * 40000)
+            self.assertIn(f'Location: https://127.0.0.1:{port}/accounts/login/\r\n', answer)         # (what it sent along does not cut the answer off)
+            for sneaked in (b'/a\nSet-Cookie: sessionid=theirs', b'/a\nSet-Cookie:sessionid=theirs', b'/a\rSet-Cookie:x', b'/a\x7f'):
+                answer, _ = plain(b'GET ' + sneaked + b' HTTP/1.1\r\nHost: localhost\r\n\r\n')
+                self.assertEqual(answer.split('\r\n')[1], 'Location: https://localhost/', sneaked)       # (an address with a line break in it: the front page)
+                self.assertNotIn('Set-Cookie', answer)
+            answer, _ = plain(b'GET / HTTP/1.1\r\nHost: LocalHost:%d\r\n\r\n' % port)
+            self.assertEqual(answer.split('\r\n')[1], f'Location: https://LocalHost:{port}/')      # (a name in capitals is the same name)
+            for host in (b'elsewhere.example', b'localhost:80@elsewhere.example', b''):
+                answer, _ = plain(b'GET / HTTP/1.1\r\nHost: ' + host + b'\r\n\r\n')
+                self.assertEqual(answer.split('\r\n')[0], 'HTTP/1.1 400 Bad Request', host)
+                self.assertIn('This port speaks HTTPS only: type https:// at the start of the address.', answer)
+            asking = http.client.HTTPSConnection('127.0.0.1', port, timeout=3, context=ssl.create_default_context(cafile=certificate))
+            asking.request('GET', '/', headers={'Host': 'localhost'})
+            self.assertEqual(asking.getresponse().read(), b'ok')
+            asking.close()
 
     def a_copy(self):
         """A copy run from the source, serving its own https with its redirect beside it, on two free ports that stand for

@@ -1,6 +1,9 @@
 """The catalog's models as one thing each: who may delete one, and what goes with it."""
+import shutil
 import signal
+import tempfile
 from contextlib import contextmanager
+from pathlib import Path
 
 from django.test import TransactionTestCase
 
@@ -383,6 +386,28 @@ def catalog_file(*entries, pictures=()):
 class CatalogFileTests(Base):
     """Catalog files: whatever one copy exports, another imports; a model is known by its uid wherever it goes; a file
     that is too much is refused, saying why, and changes nothing."""
+
+    def test_the_command_says_what_it_imported_as_the_page_does(self):
+        """Found using it: the command said "Added 1 models; updated 1 existing models." (and 1 model a new copy starts with,
+        likewise). It says it as the page does: 1 new model, 2 existing models."""
+        import argparse
+        import contextlib
+        import io
+        from unittest import mock
+
+        from config import cli
+        entry = {'maker': 'Dell', 'name': 'Latitude 5420', 'kind': 'Laptop', 'uid': 'a1'}
+        folder = Path(tempfile.mkdtemp(prefix='geneseeer-tests-'))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        said = []
+        for entries in ([entry], [{**entry, 'notes': 'Field units'}, {'maker': 'Dell', 'name': 'Latitude 3140', 'kind': 'Laptop', 'uid': 'a2'},
+                                  {'maker': 'Epson', 'name': 'BrightLink 760Wi', 'kind': 'Projector', 'uid': 'a3'}]):
+            (folder / 'catalog.zip').write_bytes(catalog_file(*entries).getvalue())
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), mock.patch.object(cli, 'ready'):
+                cli.catalog_file(argparse.Namespace(action='import', file=str(folder / 'catalog.zip')))
+            said.append(out.getvalue().strip())
+        self.assertEqual(said, ['Imported 1 new model; updated 0 existing models.', 'Imported 2 new models; updated 1 existing model.'])
 
     def test_a_model_an_import_adds_is_kept_as_a_save_keeps_one(self):
         """(The import writes its models itself, not through save(): each column must be what a save would have made it.)"""

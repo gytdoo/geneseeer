@@ -128,6 +128,10 @@ back to plain HTTP on the network: it answers on the server itself only (`http:/
 computer, `ssh -L 8443:localhost:PORT SERVER`, then `http://localhost:8443/`), says why in the log, and an admin there
 can put it right. The log warns when the certificate has less than two weeks left.
 
+An address typed with `http://` is sent on to the same address over HTTPS: on port 443, by a redirect that answers on
+port 80 beside it (where port 80 is free); on any other port, by that port itself, at once. A name the server does not
+answer to gets a one-line answer saying to type `https://`.
+
 ### Option 2: a reverse proxy
 
 Run nginx or Caddy in front of Geneseeer, as set out below. Nothing needs enabling: requests forwarded over HTTPS are

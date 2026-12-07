@@ -14,6 +14,7 @@ The data folder holds everything that is yours (the database, tracing images, ba
 this file, the log). It is ./data in the app folder (geneseeer-data beside the single-file binary) unless
 GENESEEER_DATA says otherwise, and is never touched by replacing the app.
 """
+import contextlib
 import fcntl
 import functools
 import hashlib
@@ -534,7 +535,34 @@ def discover():
         names.add(facing())
     except OSError:
         pass
+    names.update(port_addresses())
     return sorted(n for n in names if n)
+
+
+ADDRESSES = Path('/proc/net/fib_trie'), Path('/proc/net/if_inet6')         # where Linux lists them (port_addresses)
+
+
+def port_addresses():
+    """Every address this machine has on its network ports, as the system lists them (Linux's /proc): a second
+    network card's, or a second network's on one card, which neither the machine's name nor the one address that
+    faces the network (facing) tells. Not the loopback ones, nor an IPv6 one that reaches only its own cable (it
+    needs a zone in an address bar). IPv6 ones in brackets, as they are typed in an address. Elsewhere: none."""
+    found = []
+    with contextlib.suppress(OSError):          # (IPv4: each address the system answers at, a line under its own)
+        lines = ADDRESSES[0].read_text().splitlines()
+        found += [above.strip().removeprefix('|--').strip() for above, line in zip(lines, lines[1:]) if line.strip() == '/32 host LOCAL']
+    with contextlib.suppress(OSError):          # (IPv6: the address in hex, its port's number, its prefix, its scope: 00 is global)
+        found += [str(ipaddress.IPv6Address(bytes.fromhex(line.split()[0]))) for line in ADDRESSES[1].read_text().splitlines()
+                  if len(line.split()) > 3 and line.split()[3] == '00' and len(line.split()[0]) == 32]
+    kept = set()
+    for address in found:
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            continue
+        if not (ip.is_loopback or ip.is_link_local or ip.is_unspecified):
+            kept.add(f'[{ip}]' if ip.version == 6 else str(ip))
+    return kept
 
 
 def own_names():

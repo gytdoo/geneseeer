@@ -240,7 +240,7 @@ def main():
         page.login(name, password_for(name))
         page.size(1500, 900)
         q = page.js
-        q('localStorage.clear(); sessionStorage.clear()')         # (the map as a new visitor's: nothing switched off, nothing remembered)
+        q('localStorage.clear(); sessionStorage.clear()')         # (the map as a new visitor's: nothing switched, nothing remembered)
         state = lambda: json.loads(q(STATE))
         press = lambda selector: q(f"(() => {{ const el = document.querySelector({json.dumps(selector)}); if (el) el.click(); return Boolean(el); }})()")
         keyed = lambda selector: q(f"(() => {{ const el = document.querySelector({json.dumps(selector)}); if (el) {{ el.focus(); el.click(); }} return Boolean(el); }})()")       # (as a hand presses it: the keyboard goes there)
@@ -326,6 +326,18 @@ def main():
         page.editing(False)
         page.go('/', settle=3.0)
         check('the map draws', q("document.querySelectorAll('#map .leaflet-interactive').length > 10"))
+        # ---- the outdoor areas start off: the floor is the building alone, until Layers puts them on (and it remembers)
+        if q("Boolean(document.getElementById('groundstoggle'))"):
+            alone = state()['rooms']
+            check('the outdoor areas start off', (q("document.getElementById('groundstoggle').getAttribute('aria-pressed')"), q("localStorage.getItem('showGrounds')")), ('false', None))
+            press('#groundstoggle')
+            page.wait(1.2)
+            check('...and Outdoor areas in Layers puts them on the map', (q("document.getElementById('groundstoggle').getAttribute('aria-pressed')"), state()['rooms'] > alone), ('true', True))
+            page.go('/', settle=3.0)
+            check('...where they stay, the page opened again', (q("document.getElementById('groundstoggle').getAttribute('aria-pressed')"), state()['rooms'] > alone), ('true', True))
+        else:
+            print('  --  (no outdoor areas on this floor: how they start is not seen)')
+        # (what follows is with them on, as anyone who has put them on sees it)
         # ---- the whole floor in view: nothing of it under what floats over the map
         under = """(() => { const over = [...document.querySelectorAll('.mapbars > *, #map .legend')].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height);
             return [...document.querySelectorAll('#map path[role=button]')].filter((room) => { const r = room.getBoundingClientRect();
@@ -1520,6 +1532,8 @@ def main():
                 check('with Outdoor areas switched off, the first press on a handle brings them back and does no more: there is no step, the room is in hand, and the map says why',
                       (q("document.getElementById('groundstoggle').getAttribute('aria-pressed')"), in_hand(), state()['undoes'], state()['save'], state()['says'][:29]),
                       ('true', (4, 1, 4, 0), rest, False, 'Outdoor areas are shown again'))
+                check('...for this page only: switched off in Layers is what the map opens with again', q("localStorage.getItem('showGrounds')"), 'false')
+                q("localStorage.setItem('showGrounds', 'true')")       # (as they show now: what follows opens the map with them, as before)
                 before, wall = outline(), right_wall()
                 page.drag(wall[0], wall[1], 22, 0)
                 page.wait(2.0)

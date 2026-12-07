@@ -26,6 +26,7 @@ import io
 import ipaddress
 import logging
 import os
+import re
 import resource
 import selectors
 import socket
@@ -93,6 +94,7 @@ class InTime(cheroot_server.HTTPConnection):
     newcomer then waits for a worker, up to the deadline."""
     DEADLINE = 15                               # seconds
     RATE = 16 * 1024                            # bytes a second a body must come at, after its first DEADLINE seconds
+    heard = False                               # whether its first request has been looked at (plain_http)
 
     def __init__(self, server, sock, makefile=cheroot_makefile.MakeFile):
         def made(sock, mode, size):              # (and what it writes, through a writer that can be patient: Unhurried)
@@ -100,6 +102,10 @@ class InTime(cheroot_server.HTTPConnection):
         super().__init__(server, sock, made)
 
     def communicate(self):
+        if not self.heard:                      # (its first request: plain http on the https port is answered here)
+            self.heard = True
+            if isinstance(self.socket, ssl.SSLSocket) and plain_http(self.socket):
+                return False
         self.rfile.raw.until = time.monotonic() + self.DEADLINE
         try:
             return super().communicate()
@@ -337,6 +343,73 @@ class LateHandshake(BuiltinSSLAdapter):
         return self.context.wrap_socket(sock, do_handshake_on_connect=False, server_side=True), {'wsgi.url_scheme': 'https', 'HTTPS': 'on'}
 
 
+_plain_said = [0.0]                             # (when the log last said so: plain_http)
+HOST = re.compile(r'(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(?::(\d{1,5}))?')
+
+
+def answers_to(name):
+    """Whether a name (a Host's, without its port) is one this server answers to: its own (hosting.own_names) or an
+    extra one saved. Capitals or not, as Django takes them: a machine may be named with capitals."""
+    return name.lower() in {known.lower() for known in hosting.own_names() + hosting.load()['hosts']}
+
+
+def plain_http(sock):
+    """A connection to the https port that speaks plain http (an address typed without https://, which a browser
+    sends in the clear): answered at once, in plain http, with the same address over https, or for a name this
+    server does not answer to (to_https) with a sentence saying what to type; then it is closed. True if it was;
+    False for anything else, which goes on as https. Asked before anything is read from it: the opening exchange
+    of https begins with a byte (22) that no request in plain http begins with, a method's capital letter. Left to
+    the web server, the request was taken for a broken https exchange and answered through it, which waited ten
+    seconds on a browser that never understood it, and then closed with nothing said."""
+    raw = socket.socket                         # (the socket underneath, as it is: below what https makes of it)
+    try:
+        first = raw.recv(sock, 1, socket.MSG_PEEK)
+    except OSError:
+        return False
+    if not first or not b'A' <= first <= b'Z':
+        return False
+    try:
+        peer = sock.getpeername()[0]            # (asked now: once the answer has gone, the other end may be gone too)
+    except OSError:
+        peer = 'somewhere'
+    head, until = b'', time.monotonic() + 5     # its request's head: the address asked for, and the name it was asked of
+    while b'\r\n\r\n' not in head and len(head) < 16384 and time.monotonic() < until:
+        try:
+            sock.settimeout(max(until - time.monotonic(), 0.01))
+            got = raw.recv(sock, 4096)
+        except OSError:
+            break
+        if not got:
+            break
+        head += got
+    lines = head.split(b'\r\n')
+    asked = lines[0].split(b' ')
+    target = asked[1] if len(asked) == 3 and asked[1].startswith(b'/') and all(0x21 <= c < 0x7f for c in asked[1]) else b'/'
+    host = next((line.partition(b':')[2].strip() for line in lines[1:] if line.lower().startswith(b'host:')), b'').decode('latin-1')
+    name = HOST.fullmatch(host)
+    moved = bool(name) and answers_to(name.group(1))
+    if moved:                                   # (302, not 301, which a browser keeps for good: were https taken off this port, it would still be sent there)
+        answer = (b'HTTP/1.1 302 Found\r\nLocation: https://' + host.encode('latin-1') + target
+                  + b'\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+    else:
+        words = b'This port speaks HTTPS only: type https:// at the start of the address.\n'
+        answer = (b'HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: '
+                  + str(len(words)).encode() + b'\r\nConnection: close\r\n\r\n' + words)
+    if time.monotonic() - _plain_said[0] > 60:  # (said once a minute at most: a scanner may send it all day)
+        _plain_said[0] = time.monotonic()
+        log.info('Plain http sent to the HTTPS port, from %s: %s.', peer, 'sent on to the same address over https' if moved else 'told to use https://')
+    try:
+        sock.settimeout(2)
+        raw.sendall(sock, answer)
+        raw.shutdown(sock, socket.SHUT_WR)
+        until = time.monotonic() + 1            # (what else it sent is read and let go, so that closing does not cut the answer off)
+        while time.monotonic() < until and raw.recv(sock, 65536):
+            pass
+    except OSError:
+        pass
+    return True
+
+
 def certificate_problem(certificate, key):
     """Why this certificate and key cannot be used, in a few words, or '' if they can."""
     if not certificate or not key:
@@ -498,7 +571,7 @@ def quietly(msg='', level=logging.INFO, traceback=False):
 def to_https(environ, start_response):
     """What answers on plain http's usual port when https is on its own: go to the same place over https."""
     name = environ.get('HTTP_HOST', '').rpartition(':')[0] or environ.get('HTTP_HOST', '')
-    if name.lower() not in hosting.own_names() + hosting.load()['hosts']:
+    if not answers_to(name):
         start_response('400 Bad Request', [('Content-Length', '0')])
         return []
     # The address arrives with its %-codes undone, so it is put back into them before it goes into a header: a

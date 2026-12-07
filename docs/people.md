@@ -161,9 +161,9 @@ If Email is empty, the address defaults to first initial + last name at the defa
 Settings → Users, in plain letters, as a mail system writes them: jnunez@ for José Núñez, lkowalski@ for Łukasz
 Kowalski. A name with no such letter (one written in another script) has no default: type the address in.
 
-An address that two people would both be given this way (cabbott@ for Cedric and for Charlotte Abbott) is shown as
+An address that two people would both be given this way (carkwright@ for Cedric and for Charlotte Arkwright) is shown as
 neither's: type the real ones in. While email logins are on, one that a person's login holds stays theirs: if
-Charlotte is added, or someone is renamed Charlotte Abbott, while Cedric logs in with cabbott@, it stays his, and the
+Charlotte is added, or someone is renamed Charlotte Arkwright, while Cedric logs in with carkwright@, it stays his, and the
 save says she has none. Nothing is written into his record for it, so his address still follows his own name and the
 email domain, his login with it. A login named with letters the address writes plain (jnúñez@ for jnunez@) holds it
 too, and of two logins that hold one address, the one that has been set up keeps it: someone who logs in is never shut

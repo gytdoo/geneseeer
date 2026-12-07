@@ -172,7 +172,7 @@
   let freeform = store.get('freeform', false);        // cables at any angle, instead of the eight compass directions
   let showSizes = store.get('showSizes', false);
   let showViews = store.get('showViews', true);        // the cameras' view cones (the cone of the camera that is open is shown either way)
-  let showGrounds = store.get('showGrounds', true);    // the outdoor areas, and what stands out on them (off: a plan of the building alone)
+  let showGrounds = store.get('showGrounds', false);   // the outdoor areas, and what stands out on them (off, as they start: a plan of the building alone)
   const roomLayers = new Map();     // room id -> polygon
   const markers = new Map();        // device id -> marker
   const hidden = new Set(store.get('hiddenTypes', []));
@@ -3445,13 +3445,15 @@
     const room = roomOpen && floor.rooms.find((r) => r.id === roomOpen);
     return Boolean((room && outdoor(room)) || (picked && afield(picked)));
   }
-  function groundsSwitched(on) {
+  // kept: switched in Layers, which the next page keeps. Brought back by something opened, placed or drawn out
+  // there, they are back for this page only: the map opens again as it was set (the building alone, as it starts).
+  function groundsSwitched(on, kept = false) {
     if (on === showGrounds) return;
-    if (!on && openOnGrounds()) { guard(() => { showFloorSummary(); groundsSwitched(false); renderLayers(); }, false); return; }
+    if (!on && openOnGrounds()) { guard(() => { showFloorSummary(); groundsSwitched(false, kept); renderLayers(); }, false); return; }
     if (!on && map.pm.globalDrawModeEnabled()) stopRoomTools();       // (rooms are drawn against all of them)
     const whole = map.getZoom() <= map.getMinZoom() + 0.02;
     showGrounds = on;
-    store.set('showGrounds', on);
+    if (kept) store.set('showGrounds', on);
     // Put back, they go under the building and its cables, as they lay when the floor was drawn.
     [...floor.rooms].reverse().filter(outdoor).forEach((room) => {
       const layer = roomLayers.get(room.id);
@@ -3607,7 +3609,7 @@
       allSwitches();
     }));
     $('underlaytoggle')?.addEventListener('click', () => { underlaySwitched(!map.hasLayer(underlayLayer)); renderLayers(); });
-    $('groundstoggle')?.addEventListener('click', () => { groundsSwitched(!showGrounds); renderLayers(); });
+    $('groundstoggle')?.addEventListener('click', () => { groundsSwitched(!showGrounds, true); renderLayers(); });
   }
 
   // ---------- loading a floor ----------

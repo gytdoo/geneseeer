@@ -46,7 +46,7 @@ class Shared(frozenset):
 
 def shared(domain):
     """The usual addresses that cannot be said to be simply theirs whose names give them (Shared): those two people
-    would both be given (cabbott@ for Cedric Abbott and for Charlotte Abbott), and those somebody has as their own,
+    would both be given (carkwright@ for Cedric Arkwright and for Charlotte Arkwright), and those somebody has as their own,
     typed in; each kept by the one of the people it would go to whose email login holds it, if one does (holder).
     Nothing is written into anyone's record for it: a holder's address goes on following their name and the email
     domain, and their login with it."""

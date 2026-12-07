@@ -262,15 +262,15 @@ class AddressTests(PlacesBase):
             self.assertEqual((page.status_code, page.context['place']), (200, Place('building', b)))
 
     def test_people_of_one_name_are_each_known_by_their_id_and_an_address_never_comes_to_mean_another(self):
-        maya = Person.objects.create(first_name='Maya', last_name='Abbott')
-        twin = Person.objects.create(first_name='maya', last_name='ABBOTT')
+        maya = Person.objects.create(first_name='Maya', last_name='Arkwright')
+        twin = Person.objects.create(first_name='maya', last_name='ARKWRIGHT')
         theirs = self.file('x.pdf', person=twin)
         known = paths.Known()
         self.assertEqual([known.part('person', p.pk) for p in (self.jane, maya, twin)], ['Jane Doe', str(maya.pk), str(twin.pk)])
-        self.assertEqual([known.find('person', part) for part in ('jane doe', str(maya.pk), str(twin.pk), 'Maya Abbott', 'Maya Abbott (2)')], [self.jane.pk, maya.pk, twin.pk, None, None])
+        self.assertEqual([known.find('person', part) for part in ('jane doe', str(maya.pk), str(twin.pk), 'Maya Arkwright', 'Maya Arkwright (2)')], [self.jane.pk, maya.pk, twin.pk, None, None])
         old = self.path(theirs)
         maya.delete()                   # (one of the two gone: the other is known by their name again, and the old address is nobody's)
-        self.assertEqual(self.path(theirs), '/downloads/people/maya%20ABBOTT/x.pdf')
+        self.assertEqual(self.path(theirs), '/downloads/people/maya%20ARKWRIGHT/x.pdf')
         self.client.force_login(self.it)
         self.assertEqual([self.client.get(a).status_code for a in (old, f'/downloads/people/{maya.pk}/x.pdf', self.path(theirs))], [404, 404, 200])
 

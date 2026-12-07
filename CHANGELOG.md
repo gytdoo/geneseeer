@@ -2,6 +2,25 @@
 
 What each release of Geneseeer changed, newest first. `./geneseeer version` says which one a copy runs.
 
+## 1.0.2: outdoor areas off to begin with
+
+Released 2026-12-07.
+
+A small release from using it. Nothing in the data changes, and no setting.
+
+- **The map** opens on the buildings alone: **Outdoor areas** in Layers starts off, and is remembered once
+  switched on there, as the other layers are. Opening something that stands outdoors still brings them back, for
+  that visit only.
+- **HTTPS of its own on a port other than 443:** an address typed with `http://` on that port is sent on to
+  `https://` at once. It waited ten seconds and got nothing, and the log said only that a write had timed out. It
+  is now logged as plain http sent to the HTTPS port (once a minute at most). A server named with capitals
+  answers to its name typed either way, on that port and on port 80 beside 443.
+- **A server on two networks** knows the addresses of both, its network ports' addresses as Linux lists them: a
+  browser on the other network is no longer refused at an address that reaches it, and Settings → Server lists it.
+- **Fixed:** `geneseeer catalog import` said "Added 1 models; updated 1 existing models."; it now says what it
+  imported as the page does ("Imported 1 new model; updated 2 existing models."). The log's certificate warning
+  said "expires in 1 days".
+
 ## 1.0.1: the floor's lists, and a device's type and person at the head of its panel
 
 Released 2026-12-05.

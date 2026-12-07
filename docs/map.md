@@ -61,8 +61,8 @@ moves to one that is reached while out of sight. (A cable is opened from what it
 
 **Layers** (a menu at the top right of the map) shows or hides device types, wall jacks, camera views and each kind of
 cable, and **Hide all** at the head of Devices and of Cables switches all of them off at once, or back on. Under
-**Map** it has a button apiece for the outdoor areas, the tracing image, the legend, labels and room sizes; everything
-but the labels and the room sizes is shown to begin with. (A login shown no device types and no wiring, a guest as it
+**Map** it has a button apiece for the outdoor areas, the tracing image, the legend, labels and room sizes; the
+tracing image and the legend are shown to begin with, the outdoor areas, the labels and the room sizes are not. (A login shown no device types and no wiring, a guest as it
 starts, has no Devices part there and no Labels, and its rooms' panels and its Help say nothing of devices.)
 
 **Labels** puts a card with its name beside each marker that has room for one: where markers stand close together (a
@@ -71,11 +71,11 @@ of the rooms' names, and a room's name of a marker at the room's middle: it goes
 over it, or beside it (in a hallway), wherever its room has the room for both; in a room too small for both, the name
 stands over the marker.
 
-With **Outdoor areas** off, the map is the building alone: the lots, walks and fields go, and with them what stands
+With **Outdoor areas** off, as they start, the map is the building alone: the lots, walks and fields go, and with them what stands
 out on them (a camera on a pole in a lot) and what the cameras on the building see of them, while what is on the
 building itself (a camera over a door) stays. The whole floor is then the building, on screen and on paper. Opening an
 outdoor area or something out on one (from a search, say) brings them back, and so does drawing a room or taking hold
-of one.
+of one: for that visit only. The map opens again as Layers was last set.
 
 On a floor with a tracing image, the image's edges are as far as the view pans, and **Tracing image** in Layers only
 shows or hides it: the view, its size and its limits stay exactly as they are.

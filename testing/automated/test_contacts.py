@@ -621,22 +621,22 @@ class ImportTests(ContactsBase):
         self.assertIn('name="file" form="contactsin"', page)
 
     def test_an_email_login_with_settings_is_changed_by_an_admin_alone(self):
-        alice = Person.objects.create(first_name='Alice', last_name='Abbott')
+        alice = Person.objects.create(first_name='Alice', last_name='Arkwright')
         alice.rooms.add(self.room)
         user = self.email_login(alice)
         Account.objects.filter(user=user).update(role=Role.objects.create(key=None, name='', settings=True, people='edit'))
         _, clerk = self.role('Clerk', people='edit', people_email=True, hidden_buildings=True, all_types=True)
         self.client.force_login(clerk)
-        said = self.confirm(self.preview(vcard(['N:Abbott;Alice;;;', 'EMAIL:alice@elsewhere.example'])))         # her address changed: refused
-        self.assertIn('Only an admin can change or remove the email login of Alice Abbott', said)
+        said = self.confirm(self.preview(vcard(['N:Arkwright;Alice;;;', 'EMAIL:alice@elsewhere.example'])))         # her address changed: refused
+        self.assertIn('Only an admin can change or remove the email login of Alice Arkwright', said)
         self.assertEqual(Person.objects.get(pk=alice.pk).email, '')
         # One whose usual address is hers is added without it: her login holds it, so it stays hers, nothing typed in.
-        self.assertEqual(self.confirm(self.preview(vcard(['N:Abbott;Alan;;;', 'X-GENESEEER-ROOM:22 – Lab (Northgate)']))), 'Saved. Imported contacts.vcf. Added Alan Abbott.')
+        self.assertEqual(self.confirm(self.preview(vcard(['N:Arkwright;Alan;;;', 'X-GENESEEER-ROOM:22 – Lab (Northgate)']))), 'Saved. Imported contacts.vcf. Added Alan Arkwright.')
         user.refresh_from_db()
         common = people.shared('school.example')
-        self.assertEqual((Person.objects.get(pk=alice.pk).email, user.username), ('', 'aabbott@school.example'))
+        self.assertEqual((Person.objects.get(pk=alice.pk).email, user.username), ('', 'aarkwright@school.example'))
         self.assertEqual((Person.objects.get(pk=alice.pk).address('school.example', common), Person.objects.get(first_name='Alan').address('school.example', common)),
-                         ('aabbott@school.example', ''))
+                         ('aarkwright@school.example', ''))
 
 
 class KeptRightTests(ContactsBase):
@@ -718,12 +718,12 @@ class KeptRightTests(ContactsBase):
 
     def test_the_guest_adds_only_those_it_would_see_and_takes_nobodys_address(self):
         """The guest, given People to change, is shown only those based in a building it is shown (the Annex is hidden)."""
-        alice = Person.objects.create(first_name='Alice', last_name='Abbott')
+        alice = Person.objects.create(first_name='Alice', last_name='Arkwright')
         alice.rooms.add(self.vault)
         user = self.email_login(alice)
         Role.objects.filter(key='guest').update(people='edit', people_email=True, all_types=True)
         self.client.force_login(access.set_guest(True))
-        cards = vcard(['N:Abbott;Alan;;;', 'X-GENESEEER-ROOM:22 – Lab (Northgate)'], ['N:Lee;Ann;;;'], ['N:Kim;Sam;;;', 'X-GENESEEER-ROOM:9 – Vault (Annex)'])
+        cards = vcard(['N:Arkwright;Alan;;;', 'X-GENESEEER-ROOM:22 – Lab (Northgate)'], ['N:Lee;Ann;;;'], ['N:Kim;Sam;;;', 'X-GENESEEER-ROOM:9 – Vault (Annex)'])
         page = self.preview(cards)
         alan, ann, sam = self.in_file(page)
         self.assertEqual((alan.kind, ann.kind, sam.kind), ('add', 'skip', 'skip'))
@@ -731,24 +731,24 @@ class KeptRightTests(ContactsBase):
         self.assertEqual(sam.why, ann.why)
         self.assertIn('Their usual address (first initial and last name) is already in use here, so they have none until one is entered for them.', alan.notes)
         self.assertNotContains(page, 'Alice')
-        self.assertEqual(self.confirm(page), 'Saved. Imported contacts.vcf. Added Alan Abbott.')
+        self.assertEqual(self.confirm(page), 'Saved. Imported contacts.vcf. Added Alan Arkwright.')
         user.refresh_from_db()
-        self.assertEqual((user.username, user.is_active), ('aabbott@school.example', True))       # (her login, as it was)
-        self.assertEqual(Person.objects.get(pk=alice.pk).address('school.example', people.shared('school.example')), 'aabbott@school.example')
+        self.assertEqual((user.username, user.is_active), ('aarkwright@school.example', True))       # (her login, as it was)
+        self.assertEqual(Person.objects.get(pk=alice.pk).address('school.example', people.shared('school.example')), 'aarkwright@school.example')
         again = self.preview(cards)                 # (the same file again: nobody added twice)
-        self.assertEqual(self.outcomes(again), [('Alan Abbott', 'skip'), ('Ann Lee', 'skip'), ('Sam Kim', 'skip')])
+        self.assertEqual(self.outcomes(again), [('Alan Arkwright', 'skip'), ('Ann Lee', 'skip'), ('Sam Kim', 'skip')])
         self.assertEqual(Person.objects.filter(last_name__in=['Lee', 'Kim']).count(), 0)
 
     def test_someone_added_on_people_takes_nobodys_address_either(self):
-        alice = Person.objects.create(first_name='Alice', last_name='Abbott')
+        alice = Person.objects.create(first_name='Alice', last_name='Arkwright')
         alice.rooms.add(self.vault)
         user = self.email_login(alice)
         _, clerk = self.role('Clerk', people='edit', people_email=True, hidden_buildings=False, all_types=True)
         self.client.force_login(clerk)
-        said = self.save(**{'new-first': 'Ada', 'new-last': 'Abbott'})
-        self.assertEqual(said, 'Saved. Added Ada Abbott. Ada Abbott has no email address: the usual one (first initial and last name) is already in use. Enter one for them.')
+        said = self.save(**{'new-first': 'Ada', 'new-last': 'Arkwright'})
+        self.assertEqual(said, 'Saved. Added Ada Arkwright. Ada Arkwright has no email address: the usual one (first initial and last name) is already in use. Enter one for them.')
         user.refresh_from_db()
-        self.assertEqual(user.username, 'aabbott@school.example')
+        self.assertEqual(user.username, 'aarkwright@school.example')
         self.assertEqual(Person.objects.get(first_name='Ada').address('school.example', people.shared('school.example')), '')
 
     def test_an_address_in_the_file_that_is_someones_here_is_never_taken(self):
