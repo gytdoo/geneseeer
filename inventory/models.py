@@ -628,71 +628,149 @@ def _catalog_changed(sender, **kwargs):
 
 CONNECTIONS = [('wired', 'Wired'), ('wifi', 'Wi-Fi'), ('none', 'Not networked')]
 
-# ---------- the pages devices serve ----------
-# Much of what is on a network serves a page of its own: a printer's settings, a camera's picture, a switch's
-# ports. A device's panel links to it. Where a page is, is said in as few words as will do:
-#     http, https         at the device's own IP address (most are)
-#     :8080  :8443/ui     at a port there, with a path if need be (https for a port that ends in 443)
-#     /admin              at a path there
-#     anything else       an address of its own: printer.example.org, 10.0.0.9:9090/ui, https://console.example.org
-# The first three follow the device's address as it changes. A type of device says where its devices' pages
-# usually are (DeviceType.web); a device says only what differs (Device.links): another place, several, none.
+# ---------- a device's links ----------
+# Much of what is on a network can be reached: a printer's settings page, a camera's picture, a switch over SSH, a
+# file share. A device's panel lists its links, each one to open where it can be opened, and to copy. A link is said
+# in as few words as will do:
+#     http, https, ssh, telnet ...    that, at the device's own IP address (AT_ITS_ADDRESS)
+#     https:8443  ssh:2222            the same at a port there
+#     :8080  :8443/ui                 a web page at a port there, with a path if need be (https for a port that ends in 443)
+#     /admin                          a web page at a path there
+#     printer.example.org             a web page of its own: 10.0.0.9:9090/ui, https://console.example.org/site
+#     ssh://admin@nas.example.org     any other address, as it is: smb://files/share, rtsp://10.0.0.7/live, mailto:it@...
+#     anything else                   text, to copy: \\files\share, ssh admin@10.0.0.5 -p 2222
+# The first four follow the device's address as it changes. A type of device says what its devices usually have: a
+# web page at their address or nothing (DeviceType.web); a device says only what differs (Device.links): another
+# place, several, none.
 WEB = [('', 'None'), ('http', 'HTTP'), ('https', 'HTTPS')]
 LINKS = 6               # the most a device has
+AT_ITS_ADDRESS = ('http', 'https', 'ssh', 'sftp', 'telnet', 'ftp', 'smb', 'vnc', 'rdp')
+# What a browser hands to a program of the computer's (an SSH client, a file browser, a mail program, a player): those
+# links open. Any other address is kept as it is typed, to copy.
+OPENED = {*AT_ITS_ADDRESS, 'scp', 'ftps', 'afp', 'nfs', 'rtsp', 'rtsps', 'ldap', 'ldaps', 'webcal', 'irc', 'ircs',
+          'mailto', 'tel', 'sms', 'sip', 'sips', 'callto', 'facetime', 'xmpp', 'magnet'}
+WITHOUT_SLASHES = ('mailto', 'tel', 'sms', 'sip', 'sips', 'callto', 'facetime', 'xmpp', 'magnet')     # (mailto:it@example.org: no // after the colon)
+NEVER = ('javascript', 'vbscript', 'data', 'blob', 'about', 'filesystem', 'view-source')                # what a browser would run, or show as a page made of the link itself
+_SCHEME = re.compile(r'([A-Za-z][A-Za-z0-9+.-]+):(.*)', re.S)           # (two letters at least: C:\ is a drive, not a scheme)
+_BARE = re.compile(r'(\[[^\]\s]*\]|[^\s\\/:?#\[\]]+)(:[^\s\\/?#]*)?([/?#][^\s\\]*)?')         # a host, a port, a path: an address without its http://
 
 
-def page_url(at, ip):
-    """The whole address of a page said as above; '' for one at the device's own address when none is known."""
+def _scheme(at):
+    """The scheme an address begins with, in small letters, and what follows it: ('ssh', '//nas'); ('', at) if none."""
+    said = _SCHEME.match(at)
+    return (said.group(1).lower(), said.group(2)) if said else ('', at)
+
+
+def link_to(at, ip):
+    """Where a link said as above leads, and how it is opened: (address, how). how: 'web' for a web page (opened in a
+    new tab), 'app' for an address a program of the computer's opens (SSH, a share, mail), 'text' for one that is only
+    copied. The address is '' for a link at the device's own address while the device has none."""
     host = f'[{ip}]' if ip and ':' in ip else ip or ''
-    if at in ('http', 'https'):
-        return f'{at}://{host}' if host else ''
-    if at[:1] in (':', '/'):
-        scheme = 'https' if re.match(r':\d*443(?!\d)', at) else 'http'
-        return f'{scheme}://{host}{at}' if host else ''
-    if at.lower().startswith(('http://', 'https://')):
-        return at
-    try:
-        port = str(urlsplit('//' + at).port or '')
-    except ValueError:
-        port = ''
-    return f'{"https" if port.endswith("443") else "http"}://{at}'
+    how = lambda scheme: 'web' if scheme in ('http', 'https') else 'app' if scheme in OPENED else 'text'
+    scheme, rest = _scheme(at)
+    if at.lower() in AT_ITS_ADDRESS:
+        return (f'{at.lower()}://{host}' if host else ''), how(at.lower())
+    if scheme in AT_ITS_ADDRESS and re.fullmatch(r'[0-9]+([/?#].*)?', rest, re.S):      # ssh:2222: that, at a port there
+        return (f'{scheme}://{host}:{rest}' if host else ''), how(scheme)
+    if at[:1] == ':' or at[:1] == '/' and at[1:2] != '/':
+        web = 'https' if re.match(r':[0-9]*443(?![0-9])', at) else 'http'
+        return (f'{web}://{host}{at}' if host else ''), 'web'
+    if scheme and (rest.startswith('//') or scheme in WITHOUT_SLASHES):
+        return at, how(scheme)
+    if _other_words(at, scheme, rest):
+        return at, 'text'
+    if _BARE.fullmatch(at):
+        try:
+            port = str(urlsplit('//' + at).port or '')
+        except ValueError:
+            port = ''
+        return f'{"https" if port.endswith("443") else "http"}://{at}', 'web'
+    return at, 'text'
+
+
+PASSWORD = ' Leave the password out.'
+_BAD = ' <>"\'\\^`{}|'                  # what no address has as it is typed
+
+
+def _other_words(at, scheme, rest):
+    """Whether what begins like an address of an unknown kind is words all the same, kept as text: urn:isbn:0-00,
+    ms-settings:network (two colons or more, and not an IPv6 address missing its brackets, which is all figures)."""
+    return bool(scheme) and scheme not in OPENED and ':' in rest and not re.fullmatch(r'[0-9A-Fa-f:.]+([/?#].*)?', at, re.S)
+
+
+def _password_in(at):
+    """Whether what is typed carries a password: a user:password@ at its start, or after a slash or a space (whatever
+    else is wrong with it: a password is never said back). The colon of a scheme is not one: ssh:admin@nas, mailto:"""
+    scheme, rest = _scheme(at)
+    return re.search(r'(?:^|[\s\\/])[^\s\\/:@]+:[^\s\\/@]*@', rest if scheme in OPENED or scheme in NEVER else at) is not None
+
+
+def _port_typed(parts):
+    """Whether the port of an address, if it has one, is in the figures a browser reads (0-9: not ٢٢, which Python would)."""
+    return parts.port is None or parts.netloc.rpartition(':')[2].isascii()
 
 
 def link_trouble(at):
-    """What is wrong with an address typed for a link, as a hint to go with the refusal; None if it will open.
-    Whatever passes comes out of page_url as http:// or https://, a host, and nothing a browser would take for
-    anything else."""
-    if len(at) > 200 or any(not c.isprintable() or c.isspace() or c in '<>"\'\\^`{}|' for c in at):
+    """What is wrong with what is typed for a link, as a hint to go with the refusal; None if it can be kept. What looks
+    like an address must be one a browser can open, without a password in it; what a browser would run is refused;
+    anything else is text."""
+    if len(at) > 200:
+        return ' A link is at most 200 characters.'
+    if any(not c.isprintable() or c.isspace() and c != ' ' for c in at):
         return ''
-    if at in ('http', 'https') or at.startswith('/'):
-        return None
-    if at.startswith(':'):                      # a port on the device, and what follows it
-        port = re.match(r':(\d{1,5})([/?#].*)?$', at)
+    scheme, rest = _scheme(at)
+    if scheme in NEVER:
+        return ' A browser would run it rather than open it.'
+    if _password_in(at):
+        return PASSWORD
+    if at.lower() in AT_ITS_ADDRESS or at[:1] == '/' and at[1:2] != '/':
+        return None if not any(c in _BAD for c in at) else ''
+    if scheme in AT_ITS_ADDRESS and re.match(r'[0-9]', rest) or at[:1] == ':':          # a port on the device (ssh:2222, :8080), and what follows it
+        port = re.fullmatch(r'([0-9]{1,5})([/?#][^ <>"\'\\^`{}|]*)?', rest if scheme else at[1:])
         return None if port and 0 < int(port.group(1)) < 65536 else ''
-    if '://' in at and not at.lower().startswith(('http://', 'https://')):
-        return ''                               # (a web page: not a file server, not a mail box)
+    if scheme in OPENED and scheme not in WITHOUT_SLASHES and rest and rest[:1] != '/' and not rest[:1].isdigit():     # ssh:admin@nas, http:host: the // left out
+        return f' Type it as {scheme}://{rest}.' if len(rest) <= 60 and not any(c in _BAD for c in rest) else ''
+    if scheme and (rest.startswith('//') or scheme in WITHOUT_SLASHES) and scheme not in ('http', 'https'):
+        if any(c in _BAD.strip() for c in at):
+            return ''
+        try:
+            parts = urlsplit(at)
+            parts.port                          # (asking for the port is what finds one that is no number)
+        except ValueError:
+            return ''
+        if parts.password is not None:
+            return PASSWORD
+        if scheme in OPENED and not (rest if scheme in WITHOUT_SLASHES else parts.hostname) or ' ' in parts.netloc or not _port_typed(parts):
+            return ''                           # (ssh://, mailto: with nothing after it; a computer's name with a space in it)
+        return None
+    if _other_words(at, scheme, rest) or not (scheme in ('http', 'https') or _BARE.fullmatch(at)):
+        return None                             # text: kept as it is, to copy
+    if any(c in _BAD for c in at):
+        return ''
     try:
-        parts = urlsplit(page_url(at, ''))
+        parts = urlsplit(link_to(at, '')[0])
         host, _ = parts.hostname or '', parts.port          # (asking for the port is what finds one that is no number)
     except ValueError:
         return ' An IPv6 address goes in brackets: [fe80::1].' if at.count(':') > 1 and '[' not in at else ''
-    if not host or '@' in parts.netloc or parts.netloc.endswith(':') or parts.port == 0:
+    if '@' in parts.netloc:
+        return PASSWORD if parts.password is not None else ''
+    if not host or parts.netloc.endswith(':') or parts.port == 0 or not _port_typed(parts):
         return ''
-    if host in ('http', 'https'):               # "http:8080", "http:/10.0.0.5": a slip, not a computer called http
+    if host in AT_ITS_ADDRESS:                  # "http:/10.0.0.5", "http:host": a slip, not a computer called http
         return ''
     try:
-        if ':' in host or re.fullmatch(r'[\d.]+', host):       # an address in figures is a real one
+        if ':' in host or re.fullmatch(r'[0-9.]+', host):       # an address in figures is a real one
             ipaddress.ip_address(host)
         elif not all(re.fullmatch(r'[^\W_][\w-]*', label) for label in host.split('.')):
             return ''
     except ValueError:
-        return ' For a port on the device itself, begin with a colon: :8080.' if host.isdigit() else ''
+        return ' For a port on the device itself, begin with a colon: :8080.' if re.fullmatch(r'[0-9]+', host) else ''
     return None
 
 
 def tidy_links(lines):
     """A device's links as they are kept, [{'label': ..., 'at': ...}], from what a form or a file gives: a line
-    with no address is dropped, and one a browser could not open (or that carries a password) is refused."""
+    with nothing typed is dropped, and one that is a broken address, or carries a password, is refused."""
     if not isinstance(lines, list):
         raise ValidationError({'links': 'Links are a list of lines, each with an address.'})
     links = []
@@ -702,11 +780,15 @@ def tidy_links(lines):
         label, at = ' '.join(str(line.get('label') or '').split())[:40], str(line.get('at') or '').strip()
         if not at:
             continue
-        at = at.lower() if at.lower() in ('http', 'https') else at
+        at = at.lower() if at.lower() in AT_ITS_ADDRESS else at
         trouble = link_trouble(at)
+        if trouble == PASSWORD:                 # (said without what was typed: the password is not shown back)
+            raise ValidationError({'links': f'A link cannot carry a password.{PASSWORD}'})
         if trouble is not None:
-            raise ValidationError({'links': f'"{at[:60]}" is not an address a link can open. Type http or https for the device\'s own '
-                                            f'address, :8080 or /admin for a port or a path on it, or a whole address (without a password).{trouble}'})
+            begins = (re.match(r'[A-Za-z][A-Za-z0-9+.-]+:(//)?', at) or [''])[0]
+            who, sign, where = at[len(begins):].rpartition('@')
+            shown = f'{begins}…@{where}' if sign and ':' in who else at          # (what stands before an @ may hold a password)
+            raise ValidationError({'links': f'"{shown[:60]}{"…" if len(shown) > 60 else ""}" is not an address a link can open.{trouble}'})
         links.append({'label': label, 'at': at})
     if len(links) > LINKS:
         raise ValidationError({'links': f'A device has at most {LINKS} links.'})
@@ -741,8 +823,8 @@ class DeviceType(models.Model):
     # of its own on the map. A rack holds them in numbered slots, one unit (U) high each, counted from the bottom.
     # (Any other device standing by itself can hold devices too, as a stack's top: Device.place.)
     HOLDERS = ('rack', 'cart', 'storage')
-    # Where devices of this type serve a page of their own, if they do: at their IP address, over http or https.
-    # (See page_url. Each device can say otherwise.)
+    # The link its devices start with, if any: to a web page at their IP address, over http or https. (See link_to.
+    # Each device can say otherwise, and have links of any kind.)
     web = models.CharField('web interface', max_length=5, choices=WEB, blank=True, default='')
     # What a brand-new copy starts with: (name, icon, color, role, default connection). All can be changed in Settings.
     # (None is near the highlight the program comes with, appearance.HIGHLIGHT: no device's disc is drawn in the ring
@@ -758,7 +840,7 @@ class DeviceType(models.Model):
         ('Projector', 'projector', '#0e7490', '', 'none'), ('Display / TV', 'display', '#4338ca', '', 'wired'),
         ('Apple TV', 'appletv', '#374151', '', 'wifi'), ('Speaker / Intercom', 'speaker', '#9d174d', '', 'wired'),
         ('Wall Clock', 'clock', '#57606a', '', 'wired'),
-        ('Chromebook Cart', 'cart', '#0f766e', 'cart', 'none'), ('iPad Cart', 'cart', '#7c3aed', 'cart', 'none'),
+        ('Cart', 'cart', '#0f766e', 'cart', 'none'),
         ('Storage', 'storage', '#18181b', 'storage', 'none'), ('Rack', 'rack', '#3f4a5a', 'rack', 'none'),
         ('Vape Detector', 'vape', '#be185d', '', 'wired'),
         ('Key Card Reader', 'keycard', '#0f766e', '', 'none'), ('Other', 'other', '#6b7280', '', 'wired'),
@@ -854,8 +936,8 @@ class Device(models.Model):
     VIEW = {'spread': 60, 'reach': 130, 'narrowest': 10, 'widest': 360, 'nearest': 3, 'farthest': 500}
     spread = models.PositiveSmallIntegerField(default=VIEW['spread'], help_text='How wide its view is, in degrees.')
     reach = models.FloatField(default=VIEW['reach'], help_text='How far its view goes, in feet.')
-    # The pages it serves, where they differ from what its type says of every device of the type (see page_url):
-    # [{'label': ..., 'at': ...}], an empty list for one that serves none, nothing for one that goes by its type.
+    # Its links, where they differ from what its type says of every device of the type (see link_to):
+    # [{'label': ..., 'at': ...}], an empty list for one that has none, nothing for one that goes by its type.
     links = models.JSONField(null=True, blank=True, default=None)
     # What it is in, if anything: a rack, a cart or a shelf (a device whose type's role holds devices,
     # DeviceType.HOLDERS); or a stack, under the device on top of it, any other device standing by itself, at a place
@@ -1005,17 +1087,17 @@ class Device(models.Model):
             self.links = None
 
     def its_links(self):
-        """Where the pages it serves are, as it is said: by the device itself, or by its type."""
+        """Its links, as they are said: by the device itself, or by its type."""
         return self.links if self.links is not None else self.type.links()
 
     def pages(self):
-        """Those that can be opened as things stand, as [{'label': ..., 'url': ...}]: one at the device's own address
-        waits until an address is known."""
-        return [{'label': link['label'], 'url': url} for link in self.its_links() if (url := page_url(link['at'], self.ip))]
+        """Where they lead as things stand, as [{'label': ..., 'url': ..., 'how': ...}] (see link_to): one at the
+        device's own address waits until an address is known."""
+        return [{'label': link['label'], 'url': url, 'how': how} for link in self.its_links() for url, how in [link_to(link['at'], self.ip)] if url]
 
     def own_page(self):
-        """The first of them that is at the device's own address ('' if none is): where its address leads, in a list."""
-        return next((page['url'] for page in self.pages() if self.ip and urlsplit(page['url']).hostname == self.ip), '')
+        """The first web page of them that is at the device's own address ('' if none is): where its address leads, in a list."""
+        return next((page['url'] for page in self.pages() if page['how'] == 'web' and self.ip and urlsplit(page['url']).hostname == self.ip), '')
 
     @property
     def specs(self):

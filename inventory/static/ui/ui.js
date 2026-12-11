@@ -1039,7 +1039,7 @@ window.UI = Object.assign(window.UI, (() => {       // (with what stack.js gives
       if (!res?.ok) { window.tell?.(res?.message || 'The server did not respond. Nothing was changed.', 'Not shared'); return; }
       said = res.said;
     }
-    if (!copied) { window.tell?.(text, link ? 'Copy this link' : 'Copy this checksum'); return; }        // (the clipboard kept from the page: the text, said to be copied by hand)
+    if (!copied) { window.tell?.(text, button.dataset.ask || (link ? 'Copy this link' : 'Copy this checksum')); return; }        // (the clipboard kept from the page: the text, said to be copied by hand)
     button.classList.add('done');
     announce(said);
     if (link) document.dispatchEvent(new CustomEvent('editnote', { detail: { text: said } }));          // (said under the bar too, where a save says what it did)

@@ -28,17 +28,17 @@ class SettingsTests(Base):
             kind.full_clean()                                               # every icon, role and connection is a real one
         works_as = dict(DeviceType.objects.values_list('name', 'role'))
         self.assertEqual(len(works_as), len(DeviceType.USUAL))
-        self.assertEqual([works_as[name] for name in ('Access Point', 'Switch', 'Router / Firewall', 'Patch Panel', 'iPad Cart', 'Storage')],
+        self.assertEqual([works_as[name] for name in ('Access Point', 'Switch', 'Router / Firewall', 'Patch Panel', 'Cart', 'Storage')],
                          ['', 'switch', 'switch', 'panel', 'cart', 'storage'])
         # None is drawn near either color the program comes with: well apart from the highlight, the ring round what is
         # selected, and apart from the main color (how far apart in oklab, as a browser mixes: 0.10 and 0.05). All but
-        # the teal of switches, Chromebook carts and key card readers, 0.04 from the green, and no nearer than that.
+        # the teal of switches, carts and key card readers, 0.04 from the green, and no nearer than that.
         from inventory import appearance
         from .test_design import _oklab
         apart = lambda one, other: math.dist(_oklab(one.lower()), _oklab(other))
         self.assertEqual([kind.name for kind in DeviceType.objects.all() if apart(kind.color, appearance.HIGHLIGHT) < 0.10], [])
         near = {kind.name: kind.color for kind in DeviceType.objects.all() if apart(kind.color, appearance.MAIN) < 0.05}
-        self.assertEqual(near, dict.fromkeys(['Switch', 'Chromebook Cart', 'Key Card Reader'], '#0f766e'))
+        self.assertEqual(near, dict.fromkeys(['Switch', 'Cart', 'Key Card Reader'], '#0f766e'))
         self.assertGreater(apart('#0f766e', appearance.MAIN), 0.035)
         # The presets are shown the types they start with: email logins, access points, printers and phones; guests none.
         from inventory.models import Role

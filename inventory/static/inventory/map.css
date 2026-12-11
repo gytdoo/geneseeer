@@ -343,13 +343,20 @@
   .titlerow > input.title:not(.num) { flex: 1 1 var(--field-sm); min-inline-size: 0; }
   /* Add files reads as a file box whichever it is: the box itself, or, where the files can go to two places, the menu of them. */
   .panel .files .tools > details.menu > summary { min-block-size: var(--control-sm); border-style: dashed; font-size: var(--text-sm); }
-  /* the pages a device serves, and the rows they are set in */
-  .linkrows > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-1); margin-block-start: var(--s-1); }
+  /* a device's links, and the rows they are set in: each link a row of its own, what opens it (or its words, where
+     nothing opens it) and, at its end, the button that copies it */
+  .linkrows > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--s-1); margin-block-start: var(--s-1); }
   .linkrows input { block-size: var(--control-sm); padding-inline: var(--s-1); font-size: var(--text-sm); }
   .linkrows input[name=w_at] { font-family: var(--font-mono); }
-  .weblinks a > span:first-child { display: grid; min-inline-size: 0; }
-  .weblinks code { padding: 0; background: none; color: var(--ink-2); }
-  .weblinks a > span:first-child > code:only-child { color: inherit; font-weight: var(--weight-bold); }      /* (with no name of its own, a link goes by its address) */
+  .weblinks > li { display: flex; align-items: center; gap: var(--s-1); }
+  .weblinks > li > a, .weblinks > li > .text { flex: 1; min-inline-size: 0; }
+  .weblinks > li > .text { display: flex; align-items: center; min-block-size: var(--control); padding: var(--s-1) var(--s-2); }
+  .weblinks > li > :is(a, .text) > span:first-child { display: grid; min-inline-size: 0; }
+  .weblinks code { overflow: hidden; padding: 0; background: none; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
+  .weblinks > li > :is(a, .text) > span:first-child > code:only-child { color: inherit; font-weight: var(--weight-bold); }      /* (with no name of its own, a link goes by its address) */
+  .weblinks > li > button.copies { flex: none; border-color: transparent; background: none; color: var(--ink-3); }
+  .weblinks > li > button.copies:hover { background: var(--main-wash); color: var(--main-ink); }
+  .weblinks > li > button.copies.done { color: var(--good); }
   .wifiline { display: inline-flex; align-items: center; gap: var(--s-1); }
   .wifiline svg { inline-size: var(--marker-icon); block-size: var(--marker-icon); color: var(--main); }
   /* the other cables of a device: for reading, and as cards of boxes */

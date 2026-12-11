@@ -29,7 +29,7 @@
     <dt>Behaves as</dt><dd>What the app does with the type: a switch or router has ports, a patch panel has ports for wall jacks, a rack holds devices in numbered units, a cart or storage shelf holds items (and devices), a camera has a view, and a computer records memory and storage.</dd>
     <dt>Stacks</dt><dd>Any device that is not a rack, cart or shelf, nor in one, can have others stacked under it on the map: drag a device onto it.</dd>
     <dt>Connection</dt><dd>What a new device of the type starts with.</dd>
-    <dt>Web interface</dt><dd>For devices that serve a page at their IP address, such as a printer's settings. Their panel on the map links to it.</dd>
+    <dt>Link</dt><dd>For devices that serve a web page at their IP address, such as a printer's settings: their panel on the map links to it, over HTTP or HTTPS. Each device can change it, or add links of any other kind (SSH, a share), in its own panel.</dd>
     <dt>Who sees them</dt><dd>Set per user with its permissions (Settings → Users); admins see every type.</dd>
     <dt>Deleting</dt><dd>A type can be deleted once no device has it.</dd></dl>
 {% elif section == 'users' %}<dl>
@@ -141,7 +141,7 @@
   <header class="listbar"><p class="count"><b>{{ rows|length }}</b> device type{{ rows|length|pluralize }}</p>
     {% include 'inventory/_listtools.html' with listed=rows|length add='inventory/_addtype.html' adding='Add device type' %}</header>
   <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
-    <thead><tr>{% th 'name' 'Name' %}{% th 'role' 'Behaves as' %}{% th 'connection' 'Connection' %}{% th 'web' 'Web interface' %}{% th '-used' 'In use' cls='n' %}{% if editing %}<th class="end"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
+    <thead><tr>{% th 'name' 'Name' %}{% th 'role' 'Behaves as' %}{% th 'connection' 'Connection' %}{% th 'web' 'Link' %}{% th '-used' 'In use' cls='n' %}{% if editing %}<th class="end"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
     <tbody>
     {% for t in rows %}<tr class="removable" data-row>
       {# The type's badge is its icon on its color; while editing, the badge is the button that opens both (ui.js fills in the icons to pick from). #}
@@ -153,7 +153,7 @@
         <input type="text" name="type{{ t.pk }}-name" value="{{ t.name }}" required maxlength="50" aria-label="Name of {{ t.name }}">{% else %}<span class="minidev big" style="--tint:{{ t.color }}">{% icon t.icon %}</span><b>{{ t.name }}</b>{% endif %}</div></td>
       <td data-label="Behaves as">{% if editing %}<select name="type{{ t.pk }}-role" aria-label="What {{ t.name }} behaves as">{% for v, label in roles %}<option value="{{ v }}" {% if v == t.role %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}{{ t.get_role_display }}{% endif %}</td>
       <td data-label="Connection">{% if editing %}<select name="type{{ t.pk }}-connection" aria-label="Default connection of {{ t.name }}">{% for v, label in connections %}<option value="{{ v }}" {% if v == t.default_connection %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}{{ t.get_default_connection_display }}{% endif %}</td>
-      <td data-label="Web interface">{% if editing %}<select name="type{{ t.pk }}-web" aria-label="Web interface of {{ t.name }}">{% for v, label in webs %}<option value="{{ v }}" {% if v == t.web %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}{{ t.get_web_display }}{% endif %}</td>
+      <td data-label="Link">{% if editing %}<select name="type{{ t.pk }}-web" aria-label="Link of {{ t.name }}">{% for v, label in webs %}<option value="{{ v }}" {% if v == t.web %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}{{ t.get_web_display }}{% endif %}</td>
       <td class="n" data-label="In use">{{ t.n|num }}</td>
       {% if editing %}<td class="end">{% if not t.n %}<label class="remove" title="Delete this type"><input type="checkbox" name="type{{ t.pk }}-remove" aria-label="Delete {{ t.name }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</td>{% endif %}
     </tr>

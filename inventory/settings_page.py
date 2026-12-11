@@ -463,7 +463,7 @@ ROOM_TYPE_MENU = [('name', 'Name'), ('role', 'Behaves as'), ('-used', 'Rooms')]
 TYPE_SORTS = {'name': lambda t: by_text(t.name), 'role': lambda t: by_text(t.get_role_display()),
               'connection': lambda t: by_text(t.get_default_connection_display()), 'web': lambda t: (not t.web, t.web),       # (those that serve a page first)
               'used': lambda t: t.n}
-TYPE_MENU = [('name', 'Name'), ('role', 'Behaves as'), ('connection', 'Connection'), ('web', 'Web interface'), ('-used', 'In use')]
+TYPE_MENU = [('name', 'Name'), ('role', 'Behaves as'), ('connection', 'Connection'), ('web', 'Link'), ('-used', 'In use')]
 BUILDING_SORTS = {'name': lambda b: by_text(b.name), 'hidden': lambda b: not b.hidden, 'floors': lambda b: len(b.floor_list),       # (hidden: the hidden ones first)
                   'rooms': lambda b: b.n_rooms, 'devices': lambda b: b.n_devices}
 BUILDING_MENU = [('name', 'Name'), ('hidden', 'Hidden'), ('-floors', 'Floors'), ('-rooms', 'Rooms'), ('-devices', 'Devices')]

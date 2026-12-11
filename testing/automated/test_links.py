@@ -1,13 +1,14 @@
-"""The pages devices serve: where each is said to be, what address that comes to, and who is given the link."""
+"""A device's links: where each is said to lead, what address that comes to and how it opens, and who is given them."""
 from django.core.exceptions import ValidationError
+from django.test import SimpleTestCase
 
 from inventory import mapfile
-from inventory.models import Device, DeviceType, page_url, tidy_links
+from inventory.models import Device, DeviceType, link_to, tidy_links
 from .base import Base, cookie
 
 
-class WhereAPageIsTests(Base):
-    """What is typed for a link, and the address it comes to."""
+class WhereALinkLeadsTests(Base):
+    """What is typed for a link, the address it comes to, and how it is opened."""
 
     def test_what_is_typed_comes_to_an_address(self):
         ip = '10.1.2.3'
@@ -20,39 +21,95 @@ class WhereAPageIsTests(Base):
                              ('10.0.0.9:9090/ui', 'http://10.0.0.9:9090/ui'),
                              ('https://console.example.org/site?id=4', 'https://console.example.org/site?id=4'),
                              ('HTTP://Old.Example.org', 'HTTP://Old.Example.org')):
-            self.assertEqual(page_url(typed, ip), opens, typed)
-        self.assertEqual(page_url('http', 'fe80::1'), 'http://[fe80::1]')                                    # (an IPv6 address is bracketed)
-        self.assertEqual(page_url(':8080', '2001:db8::7'), 'http://[2001:db8::7]:8080')
+            self.assertEqual(link_to(typed, ip), (opens, 'web'), typed)
+        self.assertEqual(link_to('http', 'fe80::1')[0], 'http://[fe80::1]')                                  # (an IPv6 address is bracketed)
+        self.assertEqual(link_to(':8080', '2001:db8::7')[0], 'http://[2001:db8::7]:8080')
+
+    def test_links_of_other_kinds_open_in_a_program_of_the_computers(self):
+        ip = '10.1.2.3'
+        for typed, opens in (('ssh', 'ssh://10.1.2.3'), ('telnet', 'telnet://10.1.2.3'), ('smb', 'smb://10.1.2.3'),        # the device's own address
+                             ('ssh:2222', 'ssh://10.1.2.3:2222'), ('rdp', 'rdp://10.1.2.3'),                                  # a port there
+                             ('ssh://admin@nas.example.org', 'ssh://admin@nas.example.org'), ('smb://files/Shared Docs', 'smb://files/Shared Docs'),
+                             ('rtsp://10.0.0.7:554/live', 'rtsp://10.0.0.7:554/live'), ('mailto:it@example.org', 'mailto:it@example.org'),
+                             ('tel:+15551234567', 'tel:+15551234567')):
+            self.assertEqual(link_to(typed, ip), (opens, 'app'), typed)
+        self.assertEqual(link_to('https:8443', ip), ('https://10.1.2.3:8443', 'web'))                         # (a web page at a port, said this way too)
+        self.assertEqual(link_to('http:8080', ip), ('http://10.1.2.3:8080', 'web'))
+
+    def test_anything_else_is_kept_as_text_to_copy(self):
+        for typed in ('\\\\files\\share', 'ssh admin@10.0.0.5 -p 2222', 'C:\\Tools\\putty.exe', 'steam://run/1', 'file:///srv/share'):
+            self.assertEqual(tidy_links([{'at': typed}]), [{'label': '', 'at': typed}], typed)
+            self.assertEqual(link_to(typed, '10.1.2.3'), (typed, 'text'), typed)
 
     def test_a_page_at_the_devices_address_waits_for_an_address(self):
-        for typed in ('http', 'https', ':8080', '/admin'):
-            self.assertEqual((page_url(typed, None), page_url(typed, '')), ('', ''), typed)
-        self.assertEqual(page_url('printer.example.org', None), 'http://printer.example.org')                # (one of its own does not)
+        for typed in ('http', 'https', ':8080', '/admin', 'ssh', 'ssh:2222'):
+            self.assertEqual((link_to(typed, None)[0], link_to(typed, '')[0]), ('', ''), typed)
+        self.assertEqual(link_to('printer.example.org', None)[0], 'http://printer.example.org')              # (one of its own does not)
 
     def test_lines_are_tidied_and_empty_ones_dropped(self):
         self.assertEqual(tidy_links([{'label': '  Web   console ', 'at': ' HTTPS '}, {'label': 'nothing typed', 'at': '  '}, 'not a line',
-                                     {'at': 'nas.example.org:5001'}]),
-                         [{'label': 'Web console', 'at': 'https'}, {'label': '', 'at': 'nas.example.org:5001'}])
+                                     {'at': 'nas.example.org:5001'}, {'at': 'SSH'}]),
+                         [{'label': 'Web console', 'at': 'https'}, {'label': '', 'at': 'nas.example.org:5001'}, {'label': '', 'at': 'ssh'}])
         self.assertEqual(len(tidy_links([{'label': 'x' * 90, 'at': 'http'}])[0]['label']), 40)
 
-    def test_what_no_browser_could_open_is_refused(self):
-        for typed in ('two words', 'javascript:alert(1)', 'data:text/html,x', 'ftp://files.example.org', 'admin:secret@10.1.2.3', 'https://admin:secret@10.1.2.3/',
-                      ':port', ':99999', ':0', 'http://', '<script>', '"quoted"', 'x' * 201, 'http://[fe80::1', 'host\x00x', 'h\x7f', 'host\u00a0x',
-                      'http:/10.0.0.5', 'https:', 'http:8080', 'http:host', 'host:', 'host:abc', 'a..b', '-', '10.0.9', '300.1.1.1', '\\\\server\\share'):   # (slips, too)
+    def test_a_broken_address_a_script_or_a_password_is_refused(self):
+        for typed in ('javascript:alert(1)', 'JavaScript:alert(1)', 'vbscript:x', 'data:text/html,x', 'admin:secret@10.1.2.3', 'https://admin:secret@10.1.2.3/',
+                      'ssh://admin:secret@10.1.2.3', ':port', ':99999', ':0', 'ssh:99999', 'http://', '<script>', '"quoted"', 'x' * 201, 'http://[fe80::1',
+                      'host\x00x', 'h\x7f', 'host\u00a0x', 'tab\there', 'http:/10.0.0.5', 'https:', 'http:host', 'host:', 'host:abc', 'a..b', '-', '10.0.9',
+                      '300.1.1.1', 'https://a b', 'smb://files/<x>'):   # (slips, too)
             with self.assertRaises(ValidationError, msg=typed) as refused:
                 tidy_links([{'label': '', 'at': typed}])
-            self.assertIn('not an address a link can open', str(refused.exception))
+            said = str(refused.exception)
+            self.assertIn('Leave the password out' if 'secret@' in typed else 'not an address a link can open', said)
+            self.assertNotIn('secret', said)                                                                  # (a password is not shown back)
+        with self.assertRaisesMessage(ValidationError, f'"{"x" * 60}…" is not an address a link can open. A link is at most 200 characters.'):
+            tidy_links([{'at': 'x' * 201}])
         for typed, hint in (('8080', 'begin with a colon'), ('fe80::1', 'goes in brackets')):                  # the two slips there is something to say about
             with self.assertRaisesMessage(ValidationError, hint):
                 tidy_links([{'at': typed}])
-        self.assertEqual([page_url(line['at'], '') for line in tidy_links([{'at': '[fe80::1]:8443'}, {'at': 'bücher.example'}, {'at': 'nas_01'}])],
+        self.assertEqual([link_to(line['at'], '')[0] for line in tidy_links([{'at': '[fe80::1]:8443'}, {'at': 'bücher.example'}, {'at': 'nas_01'}])],
                          ['https://[fe80::1]:8443', 'http://bücher.example', 'http://nas_01'])
         with self.assertRaisesMessage(ValidationError, 'at most 6'):
             tidy_links([{'at': f'host{n}.example.org'} for n in range(7)])
         with self.assertRaisesMessage(ValidationError, 'list of lines'):
             tidy_links('http')
         for line in tidy_links([{'at': typed} for typed in ('http', ':8443/ui', '/admin', 'a.example.org', 'https://b.example.org/x')]):
-            self.assertTrue(page_url(line['at'], '10.1.2.3').lower().startswith(('http://', 'https://')), line)      # whatever is kept opens as a web page
+            self.assertEqual(link_to(line['at'], '10.1.2.3')[1], 'web', line)                                    # each of those opens as a web page
+        for typed, hint in (('ssh://admin:pw@nas', 'Leave the password out'), ('javascript:alert(1)', 'would run it')):
+            with self.assertRaisesMessage(ValidationError, hint):
+                tidy_links([{'at': typed}])
+
+
+class LinkEdgeTests(SimpleTestCase):
+    """What a second look at the rules found."""
+
+    def refused(self, typed):
+        with self.assertRaises(ValidationError, msg=typed) as refused:
+            tidy_links([{'at': typed}])
+        return refused.exception.messages[0]
+
+    def test_a_password_is_refused_whatever_else_is_wrong_and_never_said_back(self):
+        for typed in ('https://admin:p^ss@10.0.0.5', 'ssh://admin:secret@host:abc', 'ftp://u:secret@h:x', 'sip:admin:secret@pbx.example.org',
+                      'sips:a:secret@h', '\\\\admin:secret@server\\share', 'admin:secret@10.1.2.3 x', 'https://admin:secret@host:abc'):
+            self.assertEqual(self.refused(typed), 'A link cannot carry a password. Leave the password out.', typed)
+        said = self.refused('https://admin:p ss@10.0.0.5')                  # (refused for its space: what stands before the @ is not said back)
+        self.assertEqual(said, '"https://…@10.0.0.5" is not an address a link can open.')
+        for kept in ('mailto:it@example.org', 'sip:alice@pbx', 'Ask Bob: bob@example.org', 'ssh admin@10.0.0.5 -p 2222'):
+            self.assertEqual(tidy_links([{'at': kept}])[0]['at'], kept)
+
+    def test_an_address_with_its_slashes_left_out_is_refused_saying_how_to_type_it(self):
+        self.assertEqual(self.refused('ssh:admin@10.0.0.5'), '"ssh:admin@10.0.0.5" is not an address a link can open. Type it as ssh://admin@10.0.0.5.')
+        self.assertIn('Type it as smb://admin@files.', self.refused('smb:admin@files'))
+
+    def test_words_of_an_unknown_kind_are_text(self):
+        for typed in ('urn:isbn:0-00', 'ms-settings:network:x'):
+            self.assertEqual(link_to(tidy_links([{'at': typed}])[0]['at'], '10.1.2.3'), (typed, 'text'))
+
+    def test_a_port_is_in_figures_a_browser_reads_and_an_address_has_a_host(self):
+        for typed in ('ssh:٢٢', 'https:٨٤٤٣', 'host:٨٤٤٣', 'ssh://h:٢٢', 'ssh://my nas', 'ssh://', 'mailto:'):
+            self.assertIn('is not an address a link can open.', self.refused(typed), typed)
+            self.assertNotIn('Type it as', self.refused(typed), typed)
+        self.assertEqual(link_to(tidy_links([{'at': 'smb://files/My Share'}])[0]['at'], ''), ('smb://files/My Share', 'app'))      # (a space in its path is the browser's to send)
 
 
 class DeviceLinkTests(Base):
@@ -70,19 +127,21 @@ class DeviceLinkTests(Base):
         return got['links'], got['pages']
 
     def test_a_device_has_what_its_type_says(self):
-        self.assertEqual(self.told(), ([{'label': '', 'at': 'http'}], [{'label': '', 'url': 'http://10.1.2.3'}]))
+        self.assertEqual(self.told(), ([{'label': '', 'at': 'http'}], [{'label': '', 'url': 'http://10.1.2.3', 'how': 'web'}]))
         self.assertEqual(self.told(edit='?edit=1'), self.told())                                               # (the form is given the same)
         DeviceType.objects.filter(pk=self.printers.pk).update(web='https')                                     # the type changes: so do its devices
-        self.assertEqual(self.told()[1], [{'label': '', 'url': 'https://10.1.2.3'}])
+        self.assertEqual(self.told()[1], [{'label': '', 'url': 'https://10.1.2.3', 'how': 'web'}])
         ap = Device.objects.create(floor=self.floor, type=self.ap, name='AP-1', x=6, y=6, ip='10.1.2.4')       # a type that says nothing
         self.assertEqual(self.told(ap), ([], []))
         unknown = Device.objects.create(floor=self.floor, type=self.printers, name='PRN-2', x=7, y=7)          # no address yet: nothing to open
         self.assertEqual(self.told(unknown), ([{'label': '', 'at': 'https'}], []))
 
     def test_a_device_says_otherwise(self):
-        r = self.send('patch', self.url, {'links': [{'label': '', 'at': ':8443/ui'}, {'label': 'Fleet console', 'at': 'https://fleet.example.org/p/1'}]})
+        r = self.send('patch', self.url, {'links': [{'label': '', 'at': ':8443/ui'}, {'label': 'Fleet console', 'at': 'https://fleet.example.org/p/1'},
+                                                    {'label': 'Shell', 'at': 'ssh'}, {'label': 'Drivers', 'at': '\\\\files\\drivers'}]})
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json()['pages'], [{'label': '', 'url': 'https://10.1.2.3:8443/ui'}, {'label': 'Fleet console', 'url': 'https://fleet.example.org/p/1'}])
+        self.assertEqual(r.json()['pages'], [{'label': '', 'url': 'https://10.1.2.3:8443/ui', 'how': 'web'}, {'label': 'Fleet console', 'url': 'https://fleet.example.org/p/1', 'how': 'web'},
+                                             {'label': 'Shell', 'url': 'ssh://10.1.2.3', 'how': 'app'}, {'label': 'Drivers', 'url': '\\\\files\\drivers', 'how': 'text'}])
         self.send('patch', self.url, {'ip': '10.1.2.99'})                                                       # its address changes: the link at it follows
         self.assertEqual(self.told()[1][0]['url'], 'https://10.1.2.99:8443/ui')
         DeviceType.objects.filter(pk=self.printers.pk).update(web='https')                                     # what the type says no longer matters to it
@@ -98,7 +157,7 @@ class DeviceLinkTests(Base):
         self.printer.refresh_from_db()
         self.assertIsNone(self.printer.links)
         DeviceType.objects.filter(pk=self.printers.pk).update(web='https')
-        self.assertEqual(self.told()[1], [{'label': '', 'url': 'https://10.1.2.3'}])
+        self.assertEqual(self.told()[1], [{'label': '', 'url': 'https://10.1.2.3', 'how': 'web'}])
 
     def test_what_a_device_was_given_stands_through_every_other_change(self):
         """Only saying its links again can send a device back to going by its type: not a move, not a rename, not
@@ -110,7 +169,7 @@ class DeviceLinkTests(Base):
         self.printer.refresh_from_db()
         self.assertEqual(self.printer.links, [{'label': '', 'at': 'https'}])
         DeviceType.objects.filter(pk=self.printers.pk).update(web='http')                                      # ...and then something else again
-        self.assertEqual(self.told()[1], [{'label': '', 'url': 'https://10.1.2.3'}])
+        self.assertEqual(self.told()[1], [{'label': '', 'url': 'https://10.1.2.3', 'how': 'web'}])
         quiet = Device.objects.create(floor=self.floor, type=self.printers, name='PRN-2', x=8, y=8, ip='10.1.2.4', links=[])       # one that serves none
         for kind in (self.ap, self.printers):                                                                  # (a type that says nothing, and back)
             self.send('patch', f'/api/devices/{quiet.id}/', {'type': kind.pk})
@@ -119,7 +178,7 @@ class DeviceLinkTests(Base):
     def test_a_new_device_and_a_change_to_nothing_said(self):
         made = self.send('post', '/api/devices/', {'floor': self.floor.id, 'type': self.printers.pk, 'name': 'PRN-9', 'x': 9, 'y': 9, 'ip': '10.1.2.9',
                                                    'links': [{'label': 'Queue', 'at': ':631/printers'}]})
-        self.assertEqual((made.status_code, made.json()['pages']), (201, [{'label': 'Queue', 'url': 'http://10.1.2.9:631/printers'}]))
+        self.assertEqual((made.status_code, made.json()['pages']), (201, [{'label': 'Queue', 'url': 'http://10.1.2.9:631/printers', 'how': 'web'}]))
         usual = self.send('post', '/api/devices/', {'floor': self.floor.id, 'type': self.printers.pk, 'name': 'PRN-10', 'x': 10, 'y': 10, 'links': [{'at': 'http'}]})
         self.assertIsNone(Device.objects.get(pk=usual.json()['id']).links)                                     # made as its type has it: it goes by its type
         self.send('patch', f'/api/devices/{made.json()["id"]}/', {'links': None})                              # "nothing said": by its type again
@@ -135,7 +194,7 @@ class DeviceLinkTests(Base):
     def test_a_bad_address_saves_nothing_and_says_why(self):
         r = self.send('patch', self.url, {'name': 'Renamed', 'links': [{'label': 'Console', 'at': 'admin:secret@10.1.2.3'}]})
         self.assertEqual(r.status_code, 400)
-        self.assertIn('not an address a link can open', r.json()['error'])
+        self.assertEqual(r.json()['error'], 'A link cannot carry a password. Leave the password out.')
         self.printer.refresh_from_db()
         self.assertEqual((self.printer.name, self.printer.links), ('PRN-1', None))
 
@@ -164,7 +223,7 @@ class DeviceLinkTests(Base):
 
     def test_the_inventory_list_leads_to_the_page(self):
         self.client.cookies[cookie('editing')] = ''                                                                    # (looking, not editing)
-        link = '<a href="{}" target="_blank" rel="noopener noreferrer" title="Open its web interface">10.1.2.3</a>'
+        link = '<a href="{}" target="_blank" rel="noopener noreferrer" title="Open its web page">10.1.2.3</a>'
         listed = lambda: self.client.get('/inventory/?view=list').content.decode()
         self.assertIn(link.format('http://10.1.2.3'), listed())
         # An address leads to its own device and nowhere else: past a page kept somewhere else, to the first that is at it.
@@ -173,7 +232,7 @@ class DeviceLinkTests(Base):
         self.assertIn(link.format('https://10.1.2.3:8443'), page)
         self.assertNotIn('fleet.example.org', page)
         self.send('patch', self.url, {'links': [{'label': 'Fleet', 'at': 'https://fleet.example.org/p/1'}]})   # none at its address: the address is only text
-        self.assertNotIn('Open its web interface', listed())
+        self.assertNotIn('Open its web page', listed())
         self.assertIn('10.1.2.3', listed())
         self.client.force_login(self.viewer)
         self.assertNotIn('10.1.2.3', listed())
@@ -188,7 +247,7 @@ class DeviceLinkTests(Base):
         mapfile.load_building(data, replace=True)
         again = {d.name: d for d in Device.objects.select_related('type')}
         self.assertEqual(again['PRN-1'].type.web, 'http')                                                      # the type came with its answer
-        self.assertEqual((again['PRN-1'].links, again['PRN-1'].pages()), ([{'label': 'Console', 'at': ':8443'}], [{'label': 'Console', 'url': 'https://10.1.2.3:8443'}]))
+        self.assertEqual((again['PRN-1'].links, again['PRN-1'].pages()), ([{'label': 'Console', 'at': ':8443'}], [{'label': 'Console', 'url': 'https://10.1.2.3:8443', 'how': 'web'}]))
         self.assertEqual(again['PRN-3'].links, [])                                                             # none is still none
         self.assertNotEqual(again['PRN-3'].pk, quiet.pk)                                                       # (it is the file's, made afresh)
 
@@ -226,9 +285,9 @@ class TypeSettingTests(Base):
         super().setUp()
         self.client.force_login(self.it)
 
-    def test_a_type_is_given_its_web_interface_in_settings(self):
+    def test_a_type_is_given_its_link_in_settings(self):
         page = self.client.get('/settings/types/').content.decode()
-        self.assertIn(f'<select name="type{self.ap.pk}-web" aria-label="Web interface of {self.ap.name}">', page)
+        self.assertIn(f'<select name="type{self.ap.pk}-web" aria-label="Link of {self.ap.name}">', page)
         r = self.client.post('/settings/types/', {f'type{self.ap.pk}-web': 'https', 'new-name': 'Recorder', 'new-web': 'http'}, follow=True)
         self.assertEqual(r.status_code, 200)
         self.ap.refresh_from_db()

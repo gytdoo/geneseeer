@@ -1895,9 +1895,9 @@
 
   // A device lands somewhere new, dragged there or pointed to: shown at once (its cables and cone follow) and saved with Save.
   // (Whether something takes it instead has been decided: by the carry, or by a click on a marker while Move waits.)
-  const landDevice = (device, latlng) => tracked(`moving ${device.name}`, async () => {
+  const landDevice = (device, latlng, free = false) => tracked(`moving ${device.name}`, async () => {
     if (moving === device) stopPlacing();         // (it was waiting to be pointed to its place, and was dragged there instead)
-    const [x, y] = neatSnap(latlng.lng, latlng.lat, [device]);
+    const [x, y] = neatSnap(latlng.lng, latlng.lat, [device], free);
     const told = await tryOn({ device: device.id, x, y });
     markers.get(device.id)?.setLatLng([device.y, device.x]);      // (where it now stands: back where it was, if the move was refused)
     if (!told) return;          // (refused, which has been said; or another floor is on the map now)
@@ -2369,17 +2369,21 @@
   // ---------- where a dropped marker lands ----------
   const roomAt = (x, y) => (floor.rooms.find((r) => inside(r.points, x, y)) || {}).id || null;
 
-  // Where a dropped marker ends up: where it was put. The only help is that it lines up with a marker in
-  // the same room that it is already nearly level with. Things on two sides of a wall never push each other.
-  function neatSnap(x, y, movers = []) {
+  // Where a dropped marker ends up: where it was put. The only help is that it snaps into line with a marker it is
+  // already nearly level with (within a foot, across or up and down): one in the same room, or one just across a wall
+  // (two displays back to back), the nearest of them. free: Alt held as it was let go of, and no snapping.
+  const ACROSS = 6;               // how near, in feet, a marker in another room is to be lined up with
+  function neatSnap(x, y, movers = [], free = false) {
     const p = [round(x), round(y)];
+    if (free) return p;
     const room = roomAt(x, y);
-    const near = owners().filter((o) => !movers.includes(o) && o.room === room);        // (each thing knows its room: the server keeps that up to date)
+    const away = (o) => Math.hypot(o.x - x, o.y - y);
+    const near = owners().filter((o) => !movers.includes(o) && (o.room === room || away(o) <= ACROSS));        // (each thing knows its room: the server keeps that up to date)
     [0, 1].forEach((axis) => {
       const at = (o) => (axis ? o.y : o.x);
-      const best = near.filter((o) => Math.abs(at(o) - p[axis]) <= 1)
-        .sort((m, n) => Math.abs(at(m) - p[axis]) - Math.abs(at(n) - p[axis]))[0];
-      if (best) p[axis] = at(best);
+      const best = near.filter((o) => Math.abs(at(o) - p[axis]) <= 1).sort((m, n) => away(m) - away(n))[0];
+      const to = axis ? [p[0], best?.y] : [best?.x, p[1]];
+      if (best && roomAt(...to) === room) p[axis] = at(best);          // (never through a wall into the room beside it)
     });
     return p;
   }
@@ -2453,6 +2457,7 @@
       const p = at.add(off);
       carried.copy.style.translate = `${p.x}px ${p.y}px`;
       aim(carried, judged(what, underPointer(carried, at, p)));
+      snapSaid(carried);
       if (alongEdge(carried, at)) frame = requestAnimationFrame(follow);
       else if (carried.moving) { carried.moving = false; map.fire('moveend'); }
     };
@@ -2468,8 +2473,8 @@
       // and asking what lies under the pointer of the map itself would have the browser search its hundreds of
       // markers and outlines at every step.)
       const side = panel.parentElement.getBoundingClientRect(); const mapBox = map.getContainer().getBoundingClientRect();
-      const floats = [...document.querySelectorAll('.mapbars > *, .maphint:not([hidden]), #map .leaflet-control')].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height);
-      carried = { what, layer, copy: layer.firstElementChild, to: undefined, moving: false, inside: '', settled: false, side, mapBox, floats,
+      const floats = [...document.querySelectorAll('.mapbars > *, .maphint:not([hidden]):not(#toolhint), #map .leaflet-control')].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height);
+      carried = { what, layer, copy: layer.firstElementChild, to: undefined, moving: false, inside: '', settled: false, side, mapBox, floats, mouse: down.pointerType === 'mouse',
         again: () => { if (!frame) frame = requestAnimationFrame(follow); },          // (looked at again where the pointer rests: see underPointer)
         beside: side.right <= mapBox.left + 1 ? 'left' : side.top >= mapBox.bottom - 1 ? 'bottom' : side.left >= mapBox.right - 1 ? 'right' : 'top' };
       paled(what, true);
@@ -2500,10 +2505,16 @@
       if (e.pointerId !== down.pointerId) return;
       const up = e.type === 'pointerup';
       if (up && carried && e.clientX !== undefined) at = L.point(e.clientX, e.clientY);
-      stop(up && carried && floor === here ? judged(what, underPointer(carried, at, at.add(off))) : null, up);
+      const to = up && carried && floor === here ? judged(what, underPointer(carried, at, at.add(off))) : null;
+      if (to?.kind === 'map') to.free = Boolean(e.altKey);        // (Alt held as it is let go of: put exactly there, lined up with nothing)
+      if (up && carried && e.altKey) window.addEventListener('keyup', (k) => { if (k.key === 'Alt') k.preventDefault(); }, { capture: true, once: true });      // (and let go of after: still no call for the browser's menu)
+      stop(to, up);
     };
     const another = (e) => { if (e.pointerId !== down.pointerId) stop(); };        // (a second finger: a pinch, which is the map's)
-    const key = (e) => { if (e.key === 'Escape' && carried) { e.preventDefault(); e.stopPropagation(); stop(); } };
+    const key = (e) => {
+      if (e.key === 'Escape' && carried) { e.preventDefault(); e.stopPropagation(); stop(); }
+      if (e.key === 'Alt') e.preventDefault();          // (kept from the browser, which takes Alt pressed and let go of by itself as a call for its menu)
+    };
     const away = () => stop();
     const unseen = () => { if (document.hidden) stop(); };
     const still = (e) => { if (carried && e.cancelable) e.preventDefault(); };        // (a finger carrying something does not scroll the panel)
@@ -2515,6 +2526,7 @@
       window[way]('pointercancel', letGo, true);
       window[way]('pointerdown', another, true);
       window[way]('keydown', key, true);
+      window[way]('keyup', key, true);
       window[way]('blur', away);
       document[way]('visibilitychange', unseen);
       window[way]('touchmove', still, { capture: true, passive: false });
@@ -2541,6 +2553,7 @@
       }
       const was = carried;
       carried = null;
+      if (was.hinted) toolSays();          // (the foot of the map says again what it said before, if anything)
       if (was.moving) map.fire('moveend');
       unmark(was.to);
       if (was.to?.refused) say('');
@@ -2744,6 +2757,15 @@
     c.layer.classList.toggle('nodrop', !to || Boolean(to.refused));
     if (to?.refused) say(to.refused, true); else if (was?.refused) say('');
   }
+  // Over open map, carried by a mouse, where letting go would line it up: the foot of the map says how not to.
+  function snapSaid(c) {
+    const now = c.mouse && c.to?.kind === 'map' && !c.to.refused;
+    if (now === Boolean(c.hinted)) return;
+    c.hinted = now;
+    if (!now) { toolSays(); return; }
+    $('toolhint').textContent = `Hold ${ALT} as you let go to turn off snapping.`;
+    $('toolhint').hidden = false;
+  }
   // The bar across the open column, discs and names, before its at'th place (null: none).
   let gapMark = null;
   function fanGap(at) {
@@ -2799,7 +2821,7 @@
     if (to.refused) { say(to.refused); return null; }
     if (what.plate) {
       jackMarkers.get(what.plate[0].id)?.setLatLng(to.latlng);        // (where it was let go until the floor has it there: it does not jump back meanwhile)
-      return moveJack(what.plate, to.latlng);
+      return moveJack(what.plate, to.latlng, to.free);
     }
     const d = what.device;
     const h = holderOf(d);
@@ -2809,10 +2831,10 @@
     const alone = isTop(d) && !wholeStack(what);
     if (to.kind === 'map' && !h && !alone) {
       markers.get(d.id)?.setLatLng(to.latlng);
-      return landDevice(d, to.latlng);
+      return landDevice(d, to.latlng, to.free);
     }
     if (to.kind === 'map') {
-      const [x, y] = neatSnap(to.latlng.lng, to.latlng.lat, [d]);
+      const [x, y] = neatSnap(to.latlng.lng, to.latlng.lat, [d], to.free);
       const left = leftBehind(d);
       return tracked(`taking ${d.name} out of ${holds(h) ? h.name : 'its stack'}`, async () => { if (await tryOn({ device: d.id, holder: null, x, y })) { showWhatHid([d.id, ...(left ? [left.id] : [])]); showAgain(d.id); } });
     }
@@ -2910,8 +2932,8 @@
   }
   // A wall plate dragged somewhere new (see putDown): the whole plate goes there, or (the message has been shown) none
   // of it, and it is drawn back where it was. Then it is open in the panel, unless something typed there is waiting.
-  const moveJack = (group, latlng) => tracked('moving a wall jack', async () => {
-    const [x, y] = neatSnap(latlng.lng, latlng.lat, group);
+  const moveJack = (group, latlng, free = false) => tracked('moving a wall jack', async () => {
+    const [x, y] = neatSnap(latlng.lng, latlng.lat, group, free);
     const { id } = group[0];
     if (!await tryOn({ jack: id, x, y })) drawJacks();
     const now = floor.jacks.find((j) => j.id === id);
@@ -4101,7 +4123,7 @@
       ? layer(`r${room.id}`, `data-room="${room.id}"`, 'door', room.label || 'Room', (KINDS.get(room.kind) || {}).name || '', (KINDS.get(kindOf(room)) || {}).color || tone('of-nothing')) : ''}${holder
       ? layer(`d${holder.id}`, `data-device="${holder.id}"`, ht.icon || 'other', holder.name, ht.name || '', safeColor(ht.color, tone('of-device'))) : ''}</nav>`;
   };
-  // What the map's help says: how the map is used, and (for those who edit it) the forms a device's web interface can take.
+  // What the map's help says: how the map is used, and (for those who edit it) the forms a device's links can take.
   const BUILDINGS = new Set(cfg.floors.map((f) => f.building_id)).size;
   const STOREYS = cfg.floors.length > BUILDINGS;          // (a building with several floors, at least)
   // (What Layers shows or hides for this login, as its help says it: "each device type, wall jacks, camera views and each
@@ -4141,6 +4163,8 @@
           Leaving with unsaved changes asks first.</dd>
         <dt>Move</dt><dd>Drag a device or a wall jack, or click <b>Move</b> in a device's panel and then where it should go. Near the map's edge the map
           moves along; let go off the map and it goes back. <kbd>Esc</kbd> cancels a drag.</dd>
+        <dt>Snapping</dt><dd>A device or a wall jack dropped within a foot of another's line, across or up and down, snaps into line with the
+          nearest one: in its room, or just across a wall. Hold <kbd>${ALT}</kbd> as you let go to turn off snapping.</dd>
         <dt>Stack</dt><dd>Drag a device onto another device's marker and hold it there a moment, until the marker is ringed: let go, and it goes under
           it, at the bottom of its stack. Let go sooner, or beside a marker, and it just moves there. A stack's top let go on a device takes its whole
           stack with it. Or, while placing something new (or while <b>Move</b> waits), click a device's marker, ringed as the pointer comes onto it.</dd>
@@ -4177,12 +4201,17 @@
           only: the connection stays). Drag a square handle to move a stretch. <b>Auto-route … cables</b> in the floor's panel draws every cable on the floor
           that has no route yet. Routes wait for Save.</dd>`
           : cfg.deviceFiles === 'edit' ? `</dl><h3>Editing</h3><dl><dt>Files</dt><dd><b>Add files</b>, under <b>Files</b> in a device's panel, adds them for the device or its model, Edit on or not; with <b>Edit</b> on (the pencil, top right), each can be deleted. Each is added or deleted immediately.</dd>` : ''}</dl>`
-    + (editor ? `<h3>A device's web interface</h3><dl>
-      <dt><code>http</code> &nbsp;<code>https</code></dt><dd>The device's own IP address, where most devices serve their page. The link follows the address when it changes.</dd>
-      <dt><code>:8080</code> &nbsp;<code>/admin</code></dt><dd>A port, a path, or both, at that address: <code>:8443/ui</code>. A port ending in 443 opens over https.</dd>
-      <dt>A whole address</dt><dd>A page elsewhere: <code>printer.example.org</code>, <code>10.0.0.9:9090</code>, <code>https://console.example.org/site</code>.</dd>
-      <dt>Several</dt><dd>One line per page, each named to tell them apart.</dd>
-      <dt>None</dt><dd>A new device starts with its type's setting (Settings → Device types). Clear the line if the device serves no page.</dd></dl>` : '');
+    + (editor ? `<h3>A device's links</h3><dl>
+      <dt><code>http</code> &nbsp;<code>https</code> &nbsp;<code>ssh</code></dt><dd>The device's own IP address, over that (also <code>telnet</code>, <code>sftp</code>, <code>ftp</code>,
+        <code>smb</code>, <code>vnc</code>, <code>rdp</code>). The link follows the address when it changes. At another port: <code>https:8443</code>, <code>ssh:2222</code>.</dd>
+      <dt><code>:8080</code> &nbsp;<code>/admin</code></dt><dd>A web page at a port, a path, or both, at that address: <code>:8443/ui</code>. A port ending in 443 opens over https.</dd>
+      <dt>A whole address</dt><dd>A web page elsewhere: <code>printer.example.org</code>, <code>10.0.0.9:9090</code>, <code>https://console.example.org/site</code>.
+        Any other kind as it is: <code>ssh://admin@10.0.0.9</code>, <code>smb://files/share</code>, <code>rtsp://10.0.0.7/live</code>, <code>mailto:it@example.org</code>.</dd>
+      <dt>Anything else</dt><dd>Kept as text, to copy: <code>\\\\files\\share</code>, <code>ssh admin@10.0.0.5 -p 2222</code>.</dd>
+      <dt>Opening and copying</dt><dd>A web page opens in a new tab; SSH, a share or mail opens in the program this computer has for it. Each link has a copy button.
+        A password is never kept in a link.</dd>
+      <dt>Several</dt><dd>One line per link, each named to tell them apart.</dd>
+      <dt>None</dt><dd>A new device starts with its type's link (Settings → Device types). Clear the line if the device has none.</dd></dl>` : '');
   // Everything the panel shows is put into it here, as the stack moves (stack.js, restack): what is the same layer
   // before and after keeps its place by changing size rather than by being swapped; what is new slides in under it.
   // top: what is shown is something else (not the same thing again), so the panel is read from its top: scrolled
@@ -4852,22 +4881,28 @@
     return rows.length ? `<div class="fact"><span>Other cables</span>${rows.join('')}</div>` : '';
   }
 
-  // The pages a device serves (a printer's settings, a camera's picture), as links that open beside the map. The
-  // server works out where each is (page_url in models.py) from what is said of the device, or of its type. A
-  // link with no name of its own goes by its address.
-  const webFact = (d) => (d.pages.length ? `<div class="fact"><span>Web interface</span><ul class="linklist weblinks">${d.pages.map((page) =>
-    `<li><a href="${esc(page.url)}" target="_blank" rel="noopener noreferrer"><span>${page.label ? `<b>${esc(page.label)}</b>` : ''}<code>${esc(page.url)}</code></span>${ui('external')}</a></li>`)
-    .join('')}</ul></div>` : '');
-  // Editing them: a line for each, and an empty one for the next. What a line says is as short as will do: most
-  // pages are at the device's own address, and those follow it.
+  // A device's links (a printer's settings page, a switch over SSH, a share), each with a button that copies it. The
+  // server works out where each leads and how it opens (link_to in models.py) from what is said of the device, or of
+  // its type: a web page opens in a new tab; SSH, a share or mail, in whatever program the computer has for it; what
+  // is no address (\\files\share, a command) is only copied. A link with no name of its own goes by its address.
+  const linksFact = (d) => (d.pages.length ? `<div class="fact"><span>Links</span><ul class="linklist weblinks">${d.pages.map((page) => {
+    const words = `<span>${page.label ? `<b>${esc(page.label)}</b>` : ''}<code>${esc(page.url)}</code></span>`;
+    const what = page.how === 'web' ? `<a href="${esc(page.url)}" target="_blank" rel="noopener noreferrer" title="Open in a new tab">${words}${ui('external')}</a>`
+      : page.how === 'app' ? `<a href="${esc(page.url)}" rel="noopener noreferrer" title="Open in the program this computer has for it">${words}${ui('arrow')}</a>`
+        : `<div class="text">${words}</div>`;
+    return `<li>${what}<button type="button" class="small icon copies" data-copy="${esc(page.url)}" data-said="Link copied." data-ask="Copy this link" title="Copy"
+      aria-label="Copy ${esc(page.label || page.url)}"><span class="swap">${ui('copy')}${ui('check')}</span></button></li>`;
+  }).join('')}</ul></div>` : '');
+  // Editing them: a line for each, and an empty one for the next. What a line says is as short as will do: many
+  // links are to the device's own address, and those follow it.
   const linkRow = (link) => `<div><input type="text" name="w_label" value="${esc(link.label || '')}" placeholder="Name" aria-label="Link name" maxlength="40">
-    <input type="text" name="w_at" value="${esc(link.at || '')}" placeholder="http, or an address" aria-label="Link address" maxlength="200" autocapitalize="off" autocomplete="off" spellcheck="false"></div>`;
+    <input type="text" name="w_at" value="${esc(link.at || '')}" placeholder="http, ssh or an address" aria-label="Link address" maxlength="200" autocapitalize="off" autocomplete="off" spellcheck="false"></div>`;
   const linksSaid = (rows) => [...rows.children].map((row) => ({ label: row.querySelector('[name=w_label]').value.trim(), at: row.querySelector('[name=w_at]').value.trim() }))
     .filter((link) => link.at);
-  const typeLinks = (id) => { const { web } = types.get(Number(id)) || {}; return web ? [{ label: '', at: web }] : []; };        // what a type says of its devices' pages
-  const webFormHtml = (d) => `<div class="fact"><span>Web interface</span>
+  const typeLinks = (id) => { const { web } = types.get(Number(id)) || {}; return web ? [{ label: '', at: web }] : []; };        // what a type says of its devices' links
+  const linksFormHtml = (d) => `<div class="fact"><span>Links</span>
     <div class="linkrows" id="linkrows">${[...d.links, {}].map(linkRow).join('')}</div>
-    <div class="via">A name (optional) and the page's address (see Help for the forms). Clear an address to remove a link.</div></div>`;
+    <div class="via">A name (optional) and the link: <code>http</code> or <code>ssh</code> for this device's own address, or any address or path (see Help). Clear a line to remove it.</div></div>`;
 
   // Editing them: a line for each cable recorded on this device. What kind it is, what it is plugged into (a wall
   // jack of that kind, a new one made beside the device, or another device on the floor), and a note.
@@ -5257,7 +5292,7 @@
           <div class="row">${input('subnet', 'Subnet mask', d.subnet, 'text', 'list="subnets" autocomplete="off" placeholder="255.255.255.0"')}
             ${input('gateway', 'Gateway', d.gateway, 'text', 'list="gateways" autocomplete="off"')}</div>
           ${datalist('subnets', d.known.subnets)}${datalist('gateways', d.known.gateways)}</div>`)
-        + (noNet || !cfg.addresses ? '' : webFormHtml(d))
+        + (noNet || !cfg.addresses ? '' : linksFormHtml(d))
         + (noNet || !wiring ? '' : `<div class="fact"><span>Connection</span>
           ${select('connection', 'Connection type', cfg.connections, d.connection)}
           <div id="wiredfields">${wiringFormHtml(d)}</div></div>`)
@@ -5265,7 +5300,7 @@
       : (!noNet && (d.ip || net || d.dhcp) ? `<div class="fact"><span>IP address${d.dhcp && d.ip ? ' · last seen' : ''}</span>
           <b class="ip">${esc(d.ip) || (d.dhcp ? 'Automatic' : '—')}</b> ${d.dhcp ? '<span class="tag">DHCP</span>' : ''}
           ${net ? `<div class="via">${net}</div>` : ''}</div>` : '')
-        + (noNet ? '' : webFact(d))
+        + (noNet ? '' : linksFact(d))
         + (isShelf || isCart ? '' : connectionFact(d) + cablesFact(d)));
     // (Its view as the map has it: one dragged and not yet saved is what the boxes say, as the cone on the map does.)
     const seen = (editing && floor.devices.find((x) => x.id === d.id)) || d;

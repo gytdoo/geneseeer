@@ -7,6 +7,6 @@
 <div class="fields"><label for="newicon">Icon</label><div class="icons" role="radiogroup" aria-label="Icon"><input type="text" id="newicon" name="new-icon" value="other" hidden></div></div>
 <label>Behaves as <select name="new-role">{% for v, label in roles %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label>
 <div class="row"><label>Connection <select name="new-connection">{% for v, label in connections %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label>
-  <label>Web interface <select name="new-web">{% for v, label in webs %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label></div>
+  <label>Link <select name="new-web">{% for v, label in webs %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label></div>
 <p class="hint">Who sees it follows each user's permissions (Settings → Users): admins, and users shown every type, see it immediately.</p>
 <button type="submit" class="primary" name="adding" value="type">{% icon 'plus' %} Add device type</button>

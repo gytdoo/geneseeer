@@ -2294,6 +2294,49 @@ def main():
             until(lambda: state()['save'])
             check('a device dragged a few pixels, less than its own marker is wide, is moved by that much: a step', state()['undoes'], f"Undo moving {d['name']}")
             let_go()
+        # (a device let go of within a foot of the line of one just the other side of a wall lines up with it; with Alt
+        # pressed once it is held, it stays exactly where it is let go of. Two that stand a few feet apart in two rooms,
+        # with nothing else near the line they share.)
+        pair = json.loads(q(f"""fetch('/api/floors/{there['id']}/').then((r) => r.json()).then((f) => {{
+            const loose = f.devices.filter((d) => d.holder == null && d.room != null);
+            for (const a of loose) for (const b of loose) {{
+              const apart = Math.hypot(a.x - b.x, a.y - b.y), axis = Math.abs(a.y - b.y) <= Math.abs(a.x - b.x) ? 'y' : 'x';
+              if (a.room === b.room || apart < 2 || apart > 5) continue;
+              if (loose.some((c) => c !== a && c !== b && Math.abs(c[axis] - b[axis]) <= 2.5 && (c.room === a.room || Math.hypot(c.x - a.x, c.y - a.y) <= 9))) continue;
+              return JSON.stringify({{ a: a.id, b: b.id, axis, name: a.name }});
+            }}
+            return 'null'; }})"""))
+        if pair:
+            spot = lambda id: json.loads(q(f"""JSON.stringify((() => {{ const m = [...document.querySelectorAll('#map .leaflet-marker-icon')].find((m) => m.carries?.().device?.id === {id});
+              const r = m.getBoundingClientRect(), d = m.carries().device; return {{ x: r.left + r.width / 2, y: r.top + r.height / 2, fx: d.x, fy: d.y, room: d.room }}; }})())"""))
+            for alt in (False, 'late'):
+                a, b = spot(pair['a']), spot(pair['b'])
+                per_foot = math.dist((a['x'], a['y']), (b['x'], b['y'])) / math.dist((a['fx'], a['fy']), (b['fx'], b['fy']))
+                k = pair['axis']                                    # ('y': side by side, so a's height is moved to 0.7 ft off b's)
+                to = {'x': a['x'], 'y': b['y'] + 0.7 * per_foot} if k == 'y' else {'x': b['x'] + 0.7 * per_foot, 'y': a['y']}
+                # (carried out and back: a fraction of a foot can be less than the few pixels that make a press a drag)
+                page.move(a['x'], a['y'])
+                page._mouse('mousePressed', a['x'], a['y'], button='left', buttons=1, clickCount=1)
+                held = {}
+                try:
+                    for i in range(1, 5):
+                        page._mouse('mouseMoved', a['x'] + 8 * i, a['y'] + 8 * i, button='left', buttons=1)
+                        time.sleep(0.04)
+                    if alt:
+                        page._alt(True)
+                        held = {'modifiers': 1}
+                    for i in range(1, 5):
+                        page._mouse('mouseMoved', a['x'] + 32 + (to['x'] - a['x'] - 32) * i / 4, a['y'] + 32 + (to['y'] - a['y'] - 32) * i / 4, button='left', buttons=1, **held)
+                        time.sleep(0.04)
+                finally:
+                    page._mouse('mouseReleased', to['x'], to['y'], button='left', clickCount=1, **held)
+                    if alt:
+                        page._alt(False)
+                until(lambda: state()['save'])
+                now = spot(pair['a'])
+                check(f"a device let go of {'with Alt held' if alt else ''} 0.7 ft off the line of one across a wall "
+                      f"{'stays where it is let go of' if alt else 'lines up with it'}, in its own room", (now['f' + k] == spot(pair['b'])['f' + k], now['room']), (not alt, a['room']))
+                let_go()
         # (Delete asks, saying what becomes of what it holds: for a stack's top, and for a rack; answered Cancel)
         for h, said in ((holder, 'will be its top'), (racked and racked['rack'], 'will stay where it stands')):
             if not h:

@@ -2,6 +2,26 @@
 
 What each release of Geneseeer changed, newest first. `./geneseeer version` says which one a copy runs.
 
+## 1.1.0: links of any kind
+
+Released 2026-12-11.
+
+From using it. Nothing in the data changes, and no setting.
+
+- **A device's links** (it was **Web interface**) can be of any kind. `ssh`, `telnet`, `smb`, `vnc` or `rdp` alone
+  is that kind at the device's own address (`ssh:2222` at another port), and a whole address of any kind is kept as
+  typed (`smb://files/scans`, `mailto:`, `tel:`). A web page opens in a new tab; any other link opens in the program
+  the computer has for it. What is not an address (a share's `\\server\path`, a note) is kept as text. Each link
+  has a copy button. Refused: what a browser would run rather than open (`javascript:`), a password in an address,
+  more than 200 characters.
+- **Settings → Device types:** the column is **Link**, and says what it does: the web page a type's devices start
+  with, at their IP address.
+- **Snapping:** a device or a wall plate dropped near another's line snaps into line with the nearest one, in its
+  room or just across a wall (two displays back to back on a shared wall), where it took only its own room's. Hold
+  **Alt** (**Option** on a Mac) as you let go to turn snapping off; the foot of the map says so while it is dragged.
+- **A new copy** starts with one device type **Cart**, in place of Chromebook Cart and iPad Cart. A copy that has
+  those keeps them.
+
 ## 1.0.2: outdoor areas off to begin with
 
 Released 2026-12-07.

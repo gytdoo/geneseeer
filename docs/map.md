@@ -154,6 +154,12 @@ map), it goes back where it was, and so it does when the drag is cut short: `Esc
 put down, another floor opened (a camera's aim and a stretch of cable, dragged by their handles, are put back the same
 way; under their drag, as under any, the map keeps still).
 
+A device or a wall plate dropped within a foot of another's line, across or up and down, snaps into line with the
+nearest one: one in the same room, or one just across a wall (two displays back to back on a shared wall). With
+**Alt** held as it is let go of (**Option** on a Mac), snapping is off and it stays exactly where it was dropped; the
+line at the foot of the map says so while it is dragged over the map. Press the key once the drag has begun, on a
+desktop that keeps Alt and a drag for moving windows.
+
 ### Tools in hand
 
 A tool in hand (placing, Move, drawing a room, measuring) is said at the foot of the map, in the highlight color: how
@@ -198,29 +204,34 @@ A **wall jack** has a type (**Jack type**), set in its panel. Network and phone 
 (or a phone block) and are patched on from there; a jack of any other kind, such as an HDMI plate, runs straight to a
 device. A wall plate can hold jacks of several kinds; those of one kind share a cable route.
 
-### Web interface
+### Links
 
-Much of what is on a network serves a page of its own: a printer's settings, a camera's picture, a switch's ports. A
-device's panel links to it, under its IP address, and the link opens in a new tab. Most need nothing typed: a device
-type says in Settings whether its devices serve a page at their IP address (over HTTP or HTTPS), and every device of
+A device's panel lists its links: a printer's settings page, a camera's picture, a switch over SSH, a file share.
+A web page opens in a new tab; any other link (SSH, Telnet, a share, mail) opens in whatever program the computer
+has for it, as the browser asks; and every link has a copy button beside it. Most need nothing typed: a device type
+says in Settings whether its devices serve a web page at their IP address (over HTTP or HTTPS), and every device of
 the type with an address then has the link, which follows the address when it changes.
 
 A device that differs says so in its own panel, a line to a link, with a name if it wants one:
 
 | The line | For |
 |:---|:---|
-| `http` or `https` | Its own address |
-| `:8080`, `/admin` or `:8443/ui` | A port or a path there |
-| A whole address: `printer.example.org`, `10.0.0.9:9090`, `https://console.example.org/site` | A page somewhere else |
+| `http`, `https`, `ssh`, `telnet`, `sftp`, `ftp`, `smb`, `vnc` or `rdp` | Its own address, over that |
+| `https:8443`, `ssh:2222` | The same at another port |
+| `:8080`, `/admin` or `:8443/ui` | A web page at a port or a path there |
+| A whole address: `printer.example.org`, `10.0.0.9:9090`, `https://console.example.org/site` | A web page somewhere else |
+| Any other address: `ssh://admin@10.0.0.9`, `smb://files/share`, `rtsp://10.0.0.7/live`, `mailto:it@example.org` | That, as it is typed |
+| Anything else: `\\files\share`, `ssh admin@10.0.0.5 -p 2222` | Text, to copy |
 
-Where no `http://` or `https://` is typed, a port ending in 443 is opened over HTTPS and anything else over HTTP. A
-server can have a line for each thing it serves, and a device that serves nothing has its line cleared. What a device
-is given stays its own, whatever its type comes to say; typed again as its type has it, it goes by its type once more.
-When a device's type is changed in its form, lines that were still the old type's become the new one's.
+Where no `http://` or `https://` is typed for a web page, a port ending in 443 is opened over HTTPS and anything else
+over HTTP. A server can have a line for each thing it serves, and a device that has no link has its line cleared. What
+a device is given stays its own, whatever its type comes to say; typed again as its type has it, it goes by its type
+once more. When a device's type is changed in its form, lines that were still the old type's become the new one's.
 
-A link is an address in a browser and nothing more: no password is kept with it (one typed into an address is
-refused), and Geneseeer does not open, check or pass on the page itself. In the Inventory list, a device's IP address
-is a link to the first of its pages that is at that address.
+A link is an address and nothing more: no password is kept with it (one typed into an address is refused), what a
+browser would run as a script (`javascript:`, `data:`) is refused, and Geneseeer does not open, check or pass on what
+is at the address. In the Inventory list, a device's IP address is a link to the first of its web pages that is at
+that address.
 
 ### Cameras
 
@@ -451,6 +462,7 @@ Those that change the map take Edit on.
 | `Backspace` | While a route is drawn, takes back a point |
 | `Esc` | Cancels a route, or a drag in the middle (what was dragged goes back where it was); puts down the tool in hand |
 | `Alt` (`Option` on a Mac), while a room is dragged | Snapping off, and only this room's side of a shared wall moves; it can be pressed once the drag has begun |
+| `Alt` (`Option` on a Mac), as a dragged device or wall plate is let go of | Snapping off: it stays exactly where it was dropped |
 | `Alt+↑`, `Alt+↓` (`Option` on a Mac) | On a stack's row the keyboard is on: moves that device up or down the stack |
 | A right-click on a corner of a room that is not an upright rectangle (a long press, by finger) | Removes that corner |
 | A second finger, while a room is dragged | Makes it a pinch: the room goes back where it was, and the map zooms |
