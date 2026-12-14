@@ -4,7 +4,7 @@
 
 NAME is an admin's login there (its password: GENESEEER_PASSWORD, or it is asked for). It looks first (a room and
 a device picked with the pointer, a cable under it, the wheel, the panel's edge, the Layers box switch by switch,
-measuring, printing, another building and floor (one of them deleted elsewhere as the map stands open), the search with
+what its markers are at each distance, measuring, printing, another building and floor (one of them deleted elsewhere as the map stands open), the search with
 the keyboard, links from other pages and addresses typed by hand, a rack or a
 stack opened onto its column), then edits: a device, a wall jack and a room are placed and deleted again, the room is
 moved, reshaped, turned and slid by a wall where it stands, a second one is drawn corner by corner against it (a
@@ -14,9 +14,10 @@ out of its rack or stack and put back, a device and a wall jack moved here are m
 no Undo then puts back), devices are dragged into a rack and out of it (over the panel and back, onto
 a holder's column, a band out onto the map, the map's edges, Esc), stacks made by a drop and merged, reordered on the
 column and in the panel and taken apart again, a rack's column reordered, a cable's route is drawn and taken back, one switch
-port's state is stepped round to where it stood, and every form of the panel is typed into and let go of. Of each
-thing it says whether it went as it should; the exit code says whether all of it did. Nothing it makes is left, but
-it makes and deletes for real: run it against a copy for trying things, never one that is in use.
+port's state is stepped round to where it stood, every form of the panel is typed into and let go of, and the floor of
+a building added for it is drawn by hand, from its first room. Of each thing it says whether it went as it should; the
+exit code says whether all of it did. Nothing it makes is left, but it makes and deletes for real: run it against a
+copy for trying things, never one that is in use.
 
 The copy needs a floor (the one the map opens on) with rooms, devices, wall jacks, a switch, a patch panel, a
 camera with a view, a wired computer plugged into a wall jack a few feet from it, a room with someone in it, a
@@ -55,6 +56,35 @@ SMALL = """(() => { const box = document.getElementById('map').getBoundingClient
       if (r.width < 24 || r.height < 18 || r.width > 160 || r.left < box.left + 80 || r.right > box.right - 80 || r.top < box.top + 130 || r.bottom > box.bottom - 60) continue;
       if (document.elementFromPoint(x, y) === room && (!best || r.width * r.height < best.area)) best = { x, y, area: r.width * r.height }; }
     return JSON.stringify(best); })()"""
+# The largest room in view that is no hall (no more than three times as long as it is wide) and takes a click somewhere
+# about its middle, and how much of the map's box the room of a name takes.
+LARGE = """(() => { const box = document.getElementById('map').getBoundingClientRect(); let best = null;
+    for (const room of document.querySelectorAll('#map path[role=button]')) { const r = room.getBoundingClientRect();
+      if (r.width < 60 || r.height < 60 || r.width > 3 * r.height || r.height > 3 * r.width || r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom) continue;
+      for (const [fx, fy] of [[0.5, 0.5], [0.35, 0.35], [0.65, 0.65], [0.35, 0.65], [0.65, 0.35]]) { const x = r.left + r.width * fx, y = r.top + r.height * fy;
+        if (document.elementFromPoint(x, y) === room && (!best || r.width * r.height > best.area)) best = { x, y, area: r.width * r.height, name: room.getAttribute('aria-label') }; } }
+    return JSON.stringify(best); })()"""
+FILLS = """((name) => { const box = document.getElementById('map').getBoundingClientRect(); const r = [...document.querySelectorAll('#map path[role=button]')].find((p) => p.getAttribute('aria-label') === name)?.getBoundingClientRect();
+    return r ? Math.max(r.width / box.width, r.height / box.height) : 0; })(%s)"""
+# What stands in each room on paper, and what the list printed with it says: the rooms nothing is written in, the numbers alone and letters
+# the list does not explain, a letter given twice, and the names that stand over one another.
+ON_PAPER = """JSON.stringify((() => { const names = [...document.querySelectorAll('#map .roomlabel')]; const is = (e, as) => e.classList.contains(as);
+    const written = (e) => (is(e, 'keyed') ? e.dataset.key : (is(e, 'short') ? e.firstElementChild : e).textContent);
+    const list = [...document.querySelectorAll('#printkey li')].map((li) => [li.firstElementChild.textContent, li.lastElementChild.textContent]);
+    const letters = names.filter((e) => is(e, 'keyed')).map(written); const whole = names.filter((e) => !is(e, 'keyed')).map((e) => [written(e), e.getBoundingClientRect()]);
+    return { rooms: names.length, unnamed: names.filter((e) => getComputedStyle(e).visibility === 'hidden' || !written(e)).map((e) => e.textContent),
+      unlisted: names.filter((e) => (is(e, 'keyed') || is(e, 'short')) && !list.some(([mark, name]) => mark === written(e) && name)).map((e) => e.textContent),
+      twice: letters.filter((l, i) => letters.indexOf(l) !== i),
+      over: whole.flatMap(([a, r], i) => whole.slice(0, i).filter(([, o]) => Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2).map(([b]) => `${a} / ${b}`)) }; })())"""
+NAMES_SEEN = """JSON.stringify([...document.querySelectorAll('#map .roomlabel')].map((e) => { const r = e.getBoundingClientRect(); return getComputedStyle(e).visibility === 'hidden' ? e.textContent : [e.textContent, [...e.classList].sort().join(' '), Math.round(r.x), Math.round(r.y)]; }))"""
+
+
+def as_they_were(then, now):
+    """Every room's name on the screen as it was (NAMES_SEEN, twice), give or take the pixel a place is rounded by."""
+    then, now = json.loads(then), json.loads(now)
+    return len(then) == len(now) and all(a == b or (type(a) is type(b) is list and a[:2] == b[:2] and abs(a[2] - b[2]) <= 1 and abs(a[3] - b[3]) <= 1) for a, b in zip(then, now))
+
+
 # Where the map stands: how far in, and the place at its middle (as Leaflet keeps them for its zooming, in pixels of that zoom).
 VIEW = """(() => { const m = getComputedStyle(document.querySelector('#map .leaflet-proxy')).transform.match(/matrix\\(([^)]+)\\)/); if (!m) return '[0, 0, 0]';
     const p = m[1].split(',').map(Number); return JSON.stringify([Number(p[0].toFixed(3)), Math.round(p[4]), Math.round(p[5])]); })()"""
@@ -176,10 +206,12 @@ FLOOR = """(async () => { const url = performance.getEntriesByType('resource').m
 RACKED = """(async (id) => { const f = await (await fetch(`/api/floors/${id}/`)).json(); const types = new Map(f.types.map((t) => [t.id, t]));
     const rack = f.devices.find((d) => (types.get(d.type) || {}).role === 'rack' && f.devices.some((x) => x.holder === d.id && x.slot));
     return rack ? JSON.stringify({ rack: { kind: 'device', id: rack.id, floor: id, name: rack.name } }) : 'null'; })"""
-# A device's marker (or a holder's) clear in the middle of the map, as a pointer would take it up: where, and what it is.
-LOOSE = """((holder) => { const box = document.getElementById('map').getBoundingClientRect(); const bars = document.querySelector('.mapbars').getBoundingClientRect();
+# The types of device that hold others: a rack, a cart, a shelf. (A stack is drawn as a square as they are, but may be put on another.)
+HOLDING = """(async (id) => JSON.stringify((await (await fetch(`/api/floors/${id}/`)).json()).types.filter((t) => ['rack', 'cart', 'storage'].includes(t.role)).map((t) => t.id)))"""
+# A device's marker (or a square one: of the types given, or any) clear in the middle of the map, as a pointer would take it up: where, and what it is.
+LOOSE = """((holder, types = null) => { const box = document.getElementById('map').getBoundingClientRect(); const bars = document.querySelector('.mapbars').getBoundingClientRect();
     const icon = [...document.querySelectorAll(`#map .leaflet-marker-icon .dev${holder ? '.holder' : ':not(.holder)'}`)].map((d) => d.closest('.leaflet-marker-icon')).find((i) => { const r = i.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
-      return x > box.left + 60 && x < box.right - 60 && y > Math.max(box.top, bars.bottom) + 40 && y < box.bottom - 60 && i.carries && document.elementFromPoint(x, y)?.closest('.leaflet-marker-icon') === i; });
+      return x > box.left + 60 && x < box.right - 60 && y > Math.max(box.top, bars.bottom) + 40 && y < box.bottom - 60 && i.carries && (!types || types.includes(i.carries().device.type)) && document.elementFromPoint(x, y)?.closest('.leaflet-marker-icon') === i; });
     if (!icon) return 'null'; const r = icon.getBoundingClientRect(); const d = icon.carries().device;
     return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, id: d.id, name: d.name, pos: [Math.round(icon._leaflet_pos.x), Math.round(icon._leaflet_pos.y)] }); })"""
 # A place on the map in sight (not under what floats over it, nor on an open holder's column), clear of every marker and
@@ -301,7 +333,7 @@ def main():
                     page._mouse('mouseReleased', to[0], to[1], button='left', clickCount=1)
             page.wait(0.4)
 
-        loose = lambda holder=False: json.loads(q(f'{LOOSE}({json.dumps(holder)})'))
+        loose = lambda holder=False, types=None: json.loads(q(f'{LOOSE}({json.dumps(holder)}, {json.dumps(types)})'))
         carrying = lambda: json.loads(q(CARRY))
         # Something in the panel that is in sight (not under the sheet's grip or the foot of a form): where, and what it says.
         in_sight = lambda selector: json.loads(q(f"""(() => {{ const side = document.querySelector('.side').getBoundingClientRect(); const foot = document.querySelector('#panel .savebar')?.getBoundingClientRect();
@@ -343,18 +375,41 @@ def main():
             return [...document.querySelectorAll('#map path[role=button]')].filter((room) => { const r = room.getBoundingClientRect();
               return over.some((o) => Math.min(r.right, o.right) - Math.max(r.left, o.left) > 1 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 1); }).length; })()"""
         check('with the whole floor in view, no room lies under the legend or the buttons along the top', (int(q(under)), q("document.querySelector('#map .legend') !== null")), (0, True))
+        # ---- the legend: a pill that says what it is, until it is pressed; it stays as it was left
+        key = lambda: json.loads(q("""(() => { const d = document.querySelector('#map .legend details'); if (!d) return 'null'; const seen = (e) => e.getClientRects().length > 0;
+            return JSON.stringify({ open: d.open, says: [...d.querySelectorAll('summary > b, summary > .way')].filter(seen).map((e) => e.textContent).join('|'), rows: d.querySelectorAll(':scope > div').length,
+              tall: Math.round(d.getBoundingClientRect().height), kept: localStorage.getItem('legendOpen') }); })()"""))
+        folded = key()
+        if folded:
+            press('#map .legend summary')
+            page.wait(1.0)
+            opened = key()
+            check('the legend begins folded to a pill that says what it is; pressed, it opens: which way north is, over a row for each kind of room and cable shown',
+                  (folded['open'], folded['says'], folded['kept'], opened['open'], opened['says'], opened['rows'] > 1, opened['tall'] > folded['tall'] + 12 * opened['rows']), (False, 'Legend', None, True, 'North up', True, True))
+            check('...and the whole floor is fitted beside it: no room lies under the legend open either', int(q(under)), 0)
+            page.go('/', settle=3.0)
+            check('...where it stays, the page opened again', (key()['open'], key()['kept']), (True, 'true'))
+            press('#map .legend summary')
+            page.wait(1.0)
+            check('...and folded again, it is a pill again', (key()['open'], key()['says'], key()['kept']), (False, 'Legend', 'false'))
+        else:
+            print('  --  (the legend is left off: how it folds is not seen)')
         # ---- the rooms' names stand clear of the devices' markers: under, over or beside one at a room's middle, wherever
-        # the room has a clear place for it (where it has none, the name stands over the marker, and the map says so on it:
-        # crowded)
+        # the room has a clear place for it, or for its number alone (bare; where it has none, the name stands over the
+        # marker, and the map says so on it: crowded). And each is written inside its room, never on the wall
         names_over = """JSON.stringify((() => { const discs = [...document.querySelectorAll('#map .leaflet-marker-pane .leaflet-marker-icon')].filter((i) => i.carries?.().device && i.firstElementChild && getComputedStyle(i).visibility !== 'hidden')
               .map((i) => i.firstElementChild.getBoundingClientRect()).filter((r) => r.width);
             const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
             const shown = [...document.querySelectorAll('#map .roomlabel')].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden');
-            const over = shown.filter((n) => discs.some((d) => hit(n.getBoundingClientRect(), d)));
-            return { shown: shown.length, crowded: over.filter((n) => n.crowded).length, over: over.filter((n) => !n.crowded).map((n) => n.textContent.trim()) }; })())"""
+            const alone = (n) => n.classList.contains('bare') || n.classList.contains('short'); const read = (n) => (alone(n) ? n.firstElementChild : n).getBoundingClientRect();
+            const over = shown.filter((n) => discs.some((d) => hit(read(n), d)));
+            const wall = (n) => { const r = read(n); const x = r.left + r.width / 2, y = r.top + r.height / 2; const room = document.elementsFromPoint(x, y).find((e) => e.matches('#map path[role=button]'))?.getBoundingClientRect();
+              return room && (r.left < room.left - 1 || r.right > room.right + 1 || r.top < room.top - 1 || r.bottom > room.bottom + 1); };
+            return { shown: shown.length, bare: shown.filter((n) => n.classList.contains('bare')).length, crowded: over.filter((n) => n.crowded).length, over: over.filter((n) => !n.crowded).map((n) => n.textContent.trim()), walls: shown.filter(wall).map((n) => n.textContent.trim()) }; })())"""
         for how in ('whole floor', 'zoomed in a step'):
             said = json.loads(q(names_over))
-            check(f"{how}: no room's name stands over a marker where its room has a clear place for it ({said['shown']} shown, {said['crowded']} over a marker for want of one)", said['over'], [])
+            check(f"{how}: no room's name stands over a marker where its room has a clear place for it ({said['shown']} shown, {said['bare']} by its number alone, {said['crowded']} over a marker for want of one)", said['over'], [])
+            check(f"{how}: every room's name is written inside its room, not on its walls", said['walls'], [])
             if how == 'whole floor':
                 press('#zoomin')
                 page.wait(1.2)
@@ -415,6 +470,18 @@ def main():
             check('...and so is a double tap whose taps the browser counts one at a time', (state()['layer'], alike(view(), came), page.problems[noted:]), (roomkey, True, []))
             to_floor()
             afar()
+        # ---- a large room as well (a gym may be a quarter of its floor): it comes to fill about half of the view
+        large = json.loads(q(LARGE))
+        if large:
+            was = q(FILLS % json.dumps(large['name']))
+            page.click(large['x'], large['y'])
+            page.wait(1.8)
+            fills = q(FILLS % json.dumps(large['name']))
+            check(f"the largest room clicked from afar is come in on too, until it fills about half of the view or more ({was:.0%} of it before, {fills:.0%} after)", (state()['layer'][:1], fills > 0.4, fills < 1), ('r', True, True))
+            to_floor()
+            afar()
+        else:
+            print('  --  (no large room stands clear on this floor: how it is come in on is not tried)')
         marker = json.loads(q("""(() => { const box = document.getElementById('map').getBoundingClientRect();
             const icon = [...document.querySelectorAll('#map .leaflet-marker-icon .dev')].map((d) => d.closest('.leaflet-marker-icon')).find((i) => { const r = i.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
               return x > box.left + 150 && x < box.right - 150 && y > box.top + 150 && y < box.bottom - 150 && document.elementFromPoint(x, y)?.closest('.leaflet-marker-icon') === i; });
@@ -496,6 +563,14 @@ def main():
                 const r = tip.getBoundingClientRect(); return JSON.stringify({ left: r.left, right: r.right, middle: (r.top + r.bottom) / 2 }); })()"""))
             check('a cable under the pointer says what it is, beside the pointer',
                   bool(tip) and abs(tip['middle'] - cable['y']) < 4 and min(abs(tip['left'] - cable['x']), abs(tip['right'] - cable['x'])) < 16)
+            # ---- clicked from afar it is come in on, as a room or a device is: what it belongs to opens, or the cables there are listed
+            how_close = lambda: q("(() => { const m = getComputedStyle(document.querySelector('#map .leaflet-proxy')).transform.match(/matrix\\(([^,]+)/); return m ? Number(m[1]) : 0; })()")
+            was = how_close()
+            page.click(cable['x'], cable['y'])
+            page.wait(1.8)
+            check('...and clicked from afar it is come in on, and what it belongs to is open', (how_close() > was * 1.2, q("document.querySelector('#panel .tiles') === null")), (True, True))
+            to_floor()
+            afar()
             page.move(5, 5)
         # ---- a room is a stop for the keyboard like a marker, says what it is, and Enter opens it
         q("document.querySelector('#map path[role=button]')?.focus()")
@@ -533,6 +608,8 @@ def main():
             page.wait(0.8)
         check('...and back out to where it was, every room name in sight in its place', until(lambda: scale() <= first and q("document.querySelectorAll('#map .roomlabel:not(.fitted):not(.tiny)').length") == 0))       # (one too small to show is fitted as it shows)
         pane = lambda: q("getComputedStyle(document.querySelector('#map .leaflet-map-pane')).transform")
+        page.wheel(mid['x'], mid['y'], -240)       # (a notch in: a whole floor that fits its window is held where it is, and has nowhere to be dragged)
+        page.wait(1.2)
         before = pane()
         page.drag(mid['x'], mid['y'], 120, 70)
         page.wait(0.6)
@@ -541,6 +618,92 @@ def main():
             press('#zoomout')
             page.wait(0.35)
         check('zoomed all the way out, the minus button is off', q("document.getElementById('zoomout').disabled"))
+        # ---- how far out the map is: close up a marker is whole; farther out it shrinks with its room, but more slowly; a
+        # small one loses its icon and is a dot of its color, the wall jacks left off and the network's own places still
+        # markers with their icons; each stands on its place by its middle, whatever its size; a dot is pressed where it
+        # is drawn, and beside it the press is the room's
+        def by_distance():
+            marks = """JSON.stringify((() => { const map = document.getElementById('map'); const m = getComputedStyle(document.querySelector('#map .leaflet-proxy')).transform.match(/matrix\\(([^,]+)/);
+                const root = getComputedStyle(document.documentElement); const rem = parseFloat(root.fontSize); const token = (name) => parseFloat(root.getPropertyValue(name));
+                const wide = (list) => { const w = list.map((d) => d.getBoundingClientRect().width).filter(Boolean); return w.length ? [Math.min(...w), Math.max(...w)] : null; };
+                const all = [...document.querySelectorAll('#map .leaflet-marker-icon .dev:not(.chosen)')]; const plain = all.filter((d) => !d.classList.contains('gear')); const gear = all.filter((d) => d.classList.contains('gear'));
+                const drawn = (list) => list.filter((d) => d.querySelector('svg')?.getClientRects().length).length; const jacks = [...document.querySelectorAll('#map .leaflet-marker-icon .jack')];
+                const pane = document.querySelector('#map .leaflet-marker-pane').getBoundingClientRect(); const off = all.map((d) => { const r = d.getBoundingClientRect(), at = d.parentElement._leaflet_pos; return Math.max(Math.abs(r.left + r.width / 2 - pane.left - at.x), Math.abs(r.top + r.height / 2 - pane.top - at.y)); });
+                return { feet: m ? Number(m[1]) * 2 : 0, marked: ['far', 'dots'].filter((c) => map.classList.contains(c)).join(' '), off: Math.max(...off),
+                  sizes: { disc: token('--marker') * rem, square: token('--marker-holder') * rem, jack: token('--marker-sm') * rem, least: token('--marker-least') * rem, gear: token('--marker-gear') * rem },
+                  discs: wide(plain.filter((d) => !d.classList.contains('holder'))), squares: wide(plain.filter((d) => d.classList.contains('holder'))), icons: [drawn(plain), plain.length],
+                  gear: wide(gear), gearIcons: [drawn(gear), gear.length], jack: wide(jacks), jacks: [jacks.filter((j) => j.getClientRects().length).length, jacks.length] }; })())"""
+            beside = """(() => { const box = document.getElementById('map').getBoundingClientRect();
+                for (const d of document.querySelectorAll('#map .leaflet-marker-icon .dev:not(.gear):not(.chosen)')) { const r = d.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+                  if (x < box.left + 150 || x > box.right - 150 || y < box.top + 150 || y > box.bottom - 150) continue;
+                  for (const dx of [12, -12]) if (document.elementFromPoint(x, y)?.closest('.leaflet-marker-icon') === d.parentElement && document.elementFromPoint(x + dx, y)?.matches('#map path[role=button]')) return JSON.stringify({ x, y, by: x + dx }); }
+                return 'null'; })()"""
+            afar()
+            near = lambda a, b: a is None or all(abs(v - b) < 0.6 for v in a)
+            passed = []
+            for _ in range(10):
+                m = json.loads(q(marks))
+                z = m['sizes']
+                share = min(1, (m['feet'] / 5) ** 0.6)                # (as map.js reckons it)
+                level = 'dots' if share < 0.535 else 'far' if share < 0.8 else 'near' if share < 1 else 'whole'
+                size = max(share, z['least'] / z['disc'])
+                at = f"at {m['feet']:.2f} pixels to the foot a device is {'a dot' if level == 'dots' else 'a marker'} {z['disc'] * size:.0f}px wide"
+                right = (m['marked'], near(m['discs'], z['disc'] * size), near(m['squares'], z['square'] * size), m['off'] < 1)
+                if level == 'dots':
+                    check(f"{at}, without its icon, and no wall jack is drawn", (*right, m['icons'][0], m['jacks'][0]), ('far dots', True, True, True, 0, 0))
+                else:
+                    check(f"{at} with its icon, and every wall jack is drawn", (*right, m['icons'][0] == m['icons'][1], m['jacks'][0] == m['jacks'][1], near(m['jack'], z['jack'] * size)),
+                          ('far' if level == 'far' else '', True, True, True, True, True, True))
+                if level not in passed:
+                    passed.append(level)
+                    if level == 'dots':
+                        if m['gear']:
+                            least = z['gear'] / z['disc']
+                            check('...but the network\'s own places are small markers still, each with its icon', (all(abs(v - z['disc'] * least) < 0.6 or abs(v - z['square'] * least) < 0.6 for v in m['gear']), m['gearIcons'][0]), (True, m['gearIcons'][1]))
+                        else:
+                            print('  --  (no rack, switch or patch panel stands by itself on this floor: what stays a marker far out is not seen)')
+                        if 'labeled' not in passed:       # (once: Labels far out)
+                            passed.append('labeled')
+                            press('#labeltoggle')
+                            page.wait(1.0)
+                            cards = json.loads(q("JSON.stringify([document.querySelectorAll('#map .devlabel:not(.ofjack)').length, [...document.querySelectorAll('#map .devlabel.ofjack')].filter((c) => c.getClientRects().length).length])"))
+                            press('#labeltoggle')
+                            page.wait(0.8)
+                            check("...and with Labels on a dot has its card as a marker has, where there is room for one; no wall jack's card is drawn, its jack left off", (cards[0] > 0, cards[1], q("document.querySelectorAll('#map .devlabel').length")), (True, 0, 0))
+                        spot = json.loads(q(beside))
+                        if spot:
+                            page.click(spot['by'], spot['y'])
+                            page.wait(1.8)
+                            room = state()['layer'][:1]
+                            to_floor()
+                            for _ in range(24):       # (back out to where the dot was pressed beside)
+                                if abs(json.loads(q(marks))['feet'] - m['feet']) < 0.01 or q("document.getElementById('zoomout').disabled"):
+                                    break
+                                press('#zoomout')
+                                page.wait(0.45)
+                            page.wait(0.6)
+                            spot = json.loads(q(beside)) or spot
+                            page.click(spot['x'], spot['y'])
+                            page.wait(1.8)
+                            check('...a press a dot\'s width beside a dot opens the room there, and one on the dot its device', (room, state()['layer'][:1]), ('r', 'd'))
+                            to_floor()
+                            for _ in range(24):
+                                if abs(json.loads(q(marks))['feet'] - m['feet']) < 0.01 or q("document.getElementById('zoomout').disabled"):
+                                    break
+                                press('#zoomout')
+                                page.wait(0.45)
+                            page.wait(0.6)
+                        else:
+                            print('  --  (no dot stands clear with its room beside it: where a dot is pressed is not tried)')
+                if level == 'whole' or q("document.getElementById('zoomin').disabled"):
+                    break
+                press('#zoomin')
+                page.wait(1.0)
+            check('zoomed in from the whole floor, the markers come to their whole size', [p for p in passed if p != 'labeled'][-1], 'whole')
+            if 'dots' not in passed:
+                print('  --  (the whole floor is never far enough out in this window for its devices to be dots: not seen)')
+            afar()
+        by_distance()
         page.go('/', settle=3.0)
         # ---- the panel's edge: dragged, moved with the keys, put back with a double-click; one width for every page
         width = lambda: q("Math.round(document.querySelector('.side').getBoundingClientRect().width)")
@@ -654,6 +817,9 @@ def main():
         q("document.querySelector('#layers button.all').click()")
         page.wait(0.8)
         check('Hide all, at the head of Devices, takes every device and wall jack off the map', (state()['devices'], state()['jacks'], q("document.querySelector('#layers button.all').textContent")), (0, 0, 'Show all'))
+        counted = q("document.querySelector('#panel .tiles [data-listed=devices] b')?.textContent || ''")
+        if counted:
+            check('...and the panel counts none as shown, what is in a rack off the map with it', counted, '0')
         q("document.querySelector('#layers button.all').click()")
         page.wait(0.8)
         check('...and Show all puts them back', counts(), whole)
@@ -699,6 +865,14 @@ def main():
         page.click(free['x'] + 40, free['y'] + 20)
         page.wait(0.5)
         check('two points clicked are measured, and nothing is opened by the clicks', bool(q("/^[\\d.]+ ft/.test(document.querySelector('.leaflet-tooltip.measure')?.textContent || '')")) and not state()['layer'].startswith('r'))
+        drawn = lambda: json.loads(q("JSON.stringify([...new Set([...document.querySelectorAll('#map .measureline, #map .measuredot')].map((p) => getComputedStyle(p).stroke))])"))
+        by_day = drawn()
+        q("document.querySelector('input[name=theme][value=dark]').click()")
+        page.wait(0.4)
+        by_night = drawn()
+        q("document.querySelector('input[name=theme][value=\"\"]').click()")
+        page.wait(0.4)
+        check('...and a theme chosen meanwhile has the line and its ends in its own color', (len(by_day), len(by_night), by_day != by_night, drawn()), (1, 1, True, by_day))
         page.key('Escape')
         page.wait(0.4)
         check('Esc puts the tool away', q("document.getElementById('measurebtn').getAttribute('aria-pressed') === 'false' && !document.querySelector('.leaflet-tooltip.measure') && document.getElementById('measurehint').hidden"))
@@ -709,11 +883,37 @@ def main():
         for _ in range(3):
             press('#turnbtn')
             page.wait(0.5)
-        q("window.print = () => { window.dispatchEvent(new Event('beforeprint')); window.printedAs = JSON.stringify([document.body.classList.contains('printing'), document.getElementById('printtitle').textContent.length > 10, document.querySelector('.legend details')?.open !== false]); window.dispatchEvent(new Event('afterprint')); }")
+        q("window.print = () => { window.dispatchEvent(new Event('beforeprint')); window.printedAs = JSON.stringify([document.body.classList.contains('printing'), document.getElementById('printtitle').textContent.length > 10, document.querySelector('.legend details')?.open !== false]); window.namedAs = %s; window.dispatchEvent(new Event('afterprint')); }" % ON_PAPER)
+        as_seen = q(NAMES_SEEN)
         press('#printbtn')
+        page.wait(0.4)
+        check('Print asks first what goes on the page, with the tracing image left off', json.loads(q("""JSON.stringify([document.getElementById('printbox').open, window.printedAs === undefined,
+            ...['legend', 'list', 'picture'].map((name) => Boolean(document.querySelector(`#printbox [name=${name}]`)?.checked))])""")), [True, True, True, True, False])
+        press('#printbox [data-go]')
         page.wait(0.8)
         check('Print gives the page its title and its whole legend while it prints', json.loads(q('window.printedAs || "[]"')), [True, True, True])
+        named = json.loads(q('window.namedAs || "{}"'))
+        check('...every room has its name on it, or a number or a letter that the list with it explains, and no two are over one another',
+              (named['rooms'] > 5, named['unnamed'], named['unlisted'], named['twice'], named['over']), (True, [], [], [], []))
         check('...and afterward the map is as it was', not q("document.body.classList.contains('printing')") and counts() == whole)
+        check('...its names too, and the list is gone', (as_they_were(as_seen, q(NAMES_SEEN)), q("document.getElementById('printkey').textContent")), (True, ''))
+        kept = "JSON.stringify(Object.entries(localStorage).filter(([key]) => !key.endsWith('print')).sort())"
+        was_kept = q(kept)
+        q("""window.print = () => { window.dispatchEvent(new Event('beforeprint'));
+            window.drawnAs = document.querySelectorAll('#map .leaflet-marker-pane :is(.dev, .jack), #map path.cable, #map .legend').length; window.dispatchEvent(new Event('afterprint')); }""")
+        press('#printbtn')
+        page.wait(0.4)
+        for part in ('legend', 'devices', 'jacks', 'cables'):
+            press(f'#printbox [name={part}]:checked')
+        press('#printbox [data-go]')
+        page.wait(0.8)
+        check('what is unticked there is left off the paper alone, and the map is as it was', (q('window.drawnAs'), counts() == whole, q(kept) == was_kept, as_they_were(as_seen, q(NAMES_SEEN))), (0, True, True, True))
+        press('#printbtn')
+        page.wait(0.4)
+        check('...and it is as it was left the next time, until Esc puts it away', json.loads(q("JSON.stringify(['legend', 'list'].map((name) => document.querySelector(`#printbox [name=${name}]`).checked))")), [False, True])
+        page.key('Escape')
+        page.wait(0.3)
+        check('...which prints nothing', q("!document.querySelector('dialog[open]')"))
         # ---- another building, another floor: the buildings are the panel's top level, the one open its heading among them
         # as small rows (a few) or with them folded away behind it (many); a building's floors, where it has several, a row
         # of buttons under its name in the heading, the floor shown marked: another pressed there is drawn with the stack
@@ -1020,7 +1220,7 @@ def main():
         page.wait(1.3)
         check('typing lists what is found, and says so', q("document.querySelectorAll('#findresults a').length > 0 && document.querySelector('.topbar .find input').getAttribute('aria-expanded') === 'true'"))
         page.key('ArrowUp')
-        check('from the box, the Up arrow goes to the last line', q("document.querySelector('#findresults a[aria-selected=true]') === [...document.querySelectorAll('#findresults a')].pop()"))
+        check('from the box, the Up arrow goes to the last line', q("document.querySelector('#findresults [aria-selected=true]') === [...document.querySelectorAll('#findresults [role=option]:not([hidden])')].pop()"))            # (a thing found, or the button that shows the rest of its kind)
         page.key('ArrowDown')
         check('...and Down from there comes round to the first, which the box names for a screen reader', (q("document.querySelector('#findresults a[aria-selected=true]') === document.querySelector('#findresults a')"), q("document.querySelector('.topbar .find input').getAttribute('aria-activedescendant')")), (True, 'found0'))
         page.key('Enter')
@@ -1094,7 +1294,7 @@ def main():
         some = len(ports())
         if press('#panel button[data-allports]'):
             page.wait(0.5)
-            check('Show all ports shows the free ones too, and the button says how to go back', len(ports()) > some and 'in use' in q("document.querySelector('#panel button[data-allports]').textContent"))
+            check('Show all ports shows the free ones too, and the button says how to go back', (len(ports()) > some, q("document.querySelector('#panel button[data-allports]').textContent")), (True, 'Hide free ports'))
         q("document.querySelector('#panel table.ports thead a.sort').click()")
         page.wait(0.4)
         up = ports()[:3]
@@ -1990,12 +2190,17 @@ def main():
                 check('a drag going on as another floor is put on the map is cut short: nothing of it is left, and letting go does nothing',
                       (saw['carrying'], saw['after']['carrying'], saw['copies'], state()['save']), (True, False, 0, False))
                 open_(rack)
-                h, second = loose(True), None
-                if h:
-                    second = json.loads(q(f"""(() => {{ const box = document.getElementById('map').getBoundingClientRect();
+                kinds, h, second = json.loads(q(f"{HOLDING}({rack['floor']})")), None, None
+                for _ in range(5):          # (seen from further out until two stand clear)
+                    h = loose(True, kinds)
+                    second = h and json.loads(q(f"""(() => {{ const box = document.getElementById('map').getBoundingClientRect();
                         const i = [...document.querySelectorAll('#map .leaflet-marker-icon .dev.holder')].map((d) => d.closest('.leaflet-marker-icon')).find((i) => {{ const r = i.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
-                          return i.carries().device.id !== {h['id']} && x > box.left + 50 && x < box.right - 50 && y > box.top + 50 && y < box.bottom - 50 && document.elementFromPoint(x, y)?.closest('.leaflet-marker-icon') === i; }});
+                          return {json.dumps(kinds)}.includes(i.carries().device.type) && i.carries().device.id !== {h['id']} && x > box.left + 50 && x < box.right - 50 && y > box.top + 50 && y < box.bottom - 50 && document.elementFromPoint(x, y)?.closest('.leaflet-marker-icon') === i; }});
                         if (!i) return 'null'; const r = i.getBoundingClientRect(); return JSON.stringify({{ x: r.left + r.width / 2, y: r.top + r.height / 2, name: i.carries().device.name }}); }})()"""))          # (further in than the edges where the map would move along)
+                    if second:
+                        break
+                    press('#zoomout')
+                    page.wait(0.6)
                 if not second:
                     print('  --  (no two holders stand clear on the map: a holder dragged onto another is left out)')
                 else:
@@ -2208,8 +2413,7 @@ def main():
             # (Alt+Down on a row the keyboard is on: down the stack, the rows following, the keyboard staying on it)
             open_({'kind': 'device', 'id': c['id'], 'floor': there['id']})
             if q(f"(() => {{ const r = document.querySelector('#panel .levels a.layer[data-device=\"{a['id']}\"]'); r?.focus(); return document.activeElement === r; }})()"):
-                page.cmd('Input.dispatchKeyEvent', type='rawKeyDown', key='ArrowDown', code='ArrowDown', windowsVirtualKeyCode=40, modifiers=1)
-                page.cmd('Input.dispatchKeyEvent', type='keyUp', key='ArrowDown', code='ArrowDown', windowsVirtualKeyCode=40, modifiers=1)
+                page.key('ArrowDown', alt=True)
                 until(lambda: state()['undoes'] == f"Undo moving {a['name']} in the stack")
                 check("Alt+Down on a row of a stack moves it down: one step, the rows follow, the panel stays on what it showed and the keyboard on the row",
                       (level()['names'], state()['head'], q("document.activeElement?.querySelector?.('b')?.textContent")), ([c['name'], a['name'], b['name']], c['name'], a['name']))
@@ -2317,19 +2521,19 @@ def main():
                 # (carried out and back: a fraction of a foot can be less than the few pixels that make a press a drag)
                 page.move(a['x'], a['y'])
                 page._mouse('mousePressed', a['x'], a['y'], button='left', buttons=1, clickCount=1)
-                held = {}
+                with_key = {}           # (what goes with the button: Alt, once it is pressed)
                 try:
                     for i in range(1, 5):
                         page._mouse('mouseMoved', a['x'] + 8 * i, a['y'] + 8 * i, button='left', buttons=1)
                         time.sleep(0.04)
                     if alt:
                         page._alt(True)
-                        held = {'modifiers': 1}
+                        with_key = {'modifiers': 1}
                     for i in range(1, 5):
-                        page._mouse('mouseMoved', a['x'] + 32 + (to['x'] - a['x'] - 32) * i / 4, a['y'] + 32 + (to['y'] - a['y'] - 32) * i / 4, button='left', buttons=1, **held)
+                        page._mouse('mouseMoved', a['x'] + 32 + (to['x'] - a['x'] - 32) * i / 4, a['y'] + 32 + (to['y'] - a['y'] - 32) * i / 4, button='left', buttons=1, **with_key)
                         time.sleep(0.04)
                 finally:
-                    page._mouse('mouseReleased', to['x'], to['y'], button='left', clickCount=1, **held)
+                    page._mouse('mouseReleased', to['x'], to['y'], button='left', clickCount=1, **with_key)
                     if alt:
                         page._alt(False)
                 until(lambda: state()['save'])
@@ -2497,7 +2701,7 @@ def main():
         page.go(f"/?floor={there['id']}", settle=2.5)
         page.wait(1.0)                    # (the view settled into its room)
         lone = json.loads(q(f"{LONERS}(1)"))
-        if lone:
+        if lone and page.touch:          # (a Chromium, which can be told that a press a moment later, where the marker has got to, is the second of two)
             d = lone[0]
             page.click(d['x'], d['y'])
             page.wait(0.3)
@@ -2562,20 +2766,31 @@ def main():
         page.wait(0.5)
         spot = json.loads(q("""(() => { for (const i of document.querySelectorAll('#map .leaflet-marker-pane .leaflet-marker-icon')) { const d = i.carries?.().device; if (!d || i.firstElementChild.classList.contains('holder')) continue;
             const r = i.firstElementChild.getBoundingClientRect(); const box = i.getBoundingClientRect(); const map = document.getElementById('map').getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
-            if (x < map.left + 200 || x > map.right - 120 || y < map.top + 120 || y > map.bottom - 120) continue; const bx = x + r.width / 2 + 2;
-            if (bx < box.right - 1 && document.elementFromPoint(bx, y)?.closest('.leaflet-marker-icon') === i && document.elementFromPoint(x, y)?.closest('.leaflet-marker-icon') === i) return JSON.stringify({ x, y, bx }); } return 'null'; })()"""))
+            if (x < map.left + 200 || x > map.right - 120 || y < map.top + 120 || y > map.bottom - 120) continue; const bx = Math.ceil(x + r.width / 2) + 1;          // (a whole pixel, as a mouse is told of, just off the dot: within what the dot takes once it is ringed)
+            if (document.elementFromPoint(bx, y)?.closest('.leaflet-marker-icon') === i && document.elementFromPoint(x, y)?.closest('.leaflet-marker-icon') === i) return JSON.stringify({ x, y, bx, wide: r.width }); } return 'null'; })()"""))
         if not spot:
             print("  --  (no device's marker stands clear with room beside it inside its box: placing beside one is left out)")
             page.key('Escape')
         else:
+            ringed = "(() => { const t = [...document.querySelectorAll('#map .dev.target')]; return JSON.stringify([t.length, t.length ? Math.round(t[0].getBoundingClientRect().width) : 0]); })()"
+            dot = q("document.getElementById('map').classList.contains('dots')")
             page.move(spot['bx'], spot['y'])
             page.wait(0.3)
             beside = q("document.querySelectorAll('#map .dev.target').length")
             page.move(spot['x'], spot['y'])
             page.wait(0.3)
-            on = q("document.querySelectorAll('#map .dev.target').length")
+            on, grown = json.loads(q(ringed))
             page.move(spot['bx'], spot['y'])
             page.wait(0.3)
+            if dot:
+                # (far out, a dot that is ringed is drawn as a small marker, to be seen under the pointer: it is ringed for
+                # as long as the pointer is on that, and a pointer come to the same place from outside is beside a dot)
+                check('...far out, the dot that would take what is in hand is drawn as a small marker while it is ringed, and is ringed as far as that reaches',
+                      (grown > spot['wide'], q("document.querySelectorAll('#map .dev.target').length")), (True, 1))
+                page.move(spot['bx'] + 40, spot['y'])
+                page.wait(0.3)
+                page.move(spot['bx'], spot['y'])
+                page.wait(0.3)
             page.click(spot['bx'], spot['y'])
             page.wait(2.2)
             check("placing, a device's marker is ringed only with the pointer on it as drawn; a click just beside it places what is in hand",
@@ -2585,6 +2800,37 @@ def main():
             answer('ok')
             page.wait(2.0)
         to_floor()
+        # ---- what a camera sees is drawn faintly, and whole for the camera that is open or pointed at
+        seen = lambda camera: json.loads(q(f"""(() => {{ const all = [...document.querySelectorAll('#map .leaflet-views-pane path')]; const own = all.find((p) => p.getAttribute('fill') === 'url(#view{camera})');
+            const others = all.filter((p) => p !== own).map((p) => Number(getComputedStyle(p).opacity));
+            return JSON.stringify({{ own: own ? Number(getComputedStyle(own).opacity) : null, others: others.length ? [Math.min(...others), Math.max(...others)] : null,
+              rest: Number(getComputedStyle(document.documentElement).getPropertyValue('--view-rest')) }}); }})()"""))
+        # (a camera with a view whose marker the pointer can be put on: not under another's, and well inside the map)
+        mark = json.loads(q("""(() => { const box = document.getElementById('map').getBoundingClientRect(); for (const i of document.querySelectorAll('#map .leaflet-marker-icon')) { const d = i.carries?.().device; if (!d || d.aim == null) continue;
+            if (!document.querySelector(`#map .leaflet-views-pane path[fill="url(#view${d.id})"]`)) continue; const r = i.firstElementChild.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+            if (x > box.left + 40 && x < box.right - 40 && y > box.top + 80 && y < box.bottom - 40 && document.elementFromPoint(x, y)?.closest('.leaflet-marker-icon') === i) return JSON.stringify({ x, y, id: d.id }); } return 'null'; })()"""))
+        page.move(5, 5)
+        page.wait(0.5)
+        own = there['camera']['id']
+        at_rest = seen(own)
+        check("a camera's view is drawn faintly while its camera is neither open nor pointed at", (at_rest['own'], 0 < at_rest['rest'] < 1), (at_rest['rest'], True))
+        if mark:
+            before = seen(mark['id'])
+            page.move(mark['x'], mark['y'])
+            page.wait(0.6)
+            pointed = seen(mark['id'])
+            page.move(5, 5)
+            page.wait(0.6)
+            check('...with the pointer on a camera its view is drawn whole, the others as they were, and faintly again with the pointer gone', (pointed['own'], pointed['others'], seen(mark['id'])['own']), (1, before['others'], at_rest['rest']))
+        else:
+            print("  --  (no camera's marker can have the pointer put on it here: a view with the pointer on its camera is not seen)")
+        open_(there['camera'])
+        page.move(5, 5)
+        page.wait(0.6)
+        check('...and whole for as long as its camera is open', seen(own)['own'], 1)
+        to_floor()
+        page.wait(0.4)
+        check('...and faint again once it is let go of', seen(own)['own'], at_rest['rest'])
         # ---- a camera's view: typed, and dragged by its handle
         open_(there['camera'])
         aim = fget('deviceform', 'aim')
@@ -2614,8 +2860,7 @@ def main():
                 open_(there['camera'])
                 handle = center('#map .aimhandle')
                 def ctrl_z():               # (as a hand presses it: the bar's Undo hears it, from wherever the keyboard is)
-                    for kind in ('rawKeyDown', 'keyUp'):
-                        page.cmd('Input.dispatchKeyEvent', type=kind, key='z', code='KeyZ', windowsVirtualKeyCode=90, nativeVirtualKeyCode=90, modifiers=2)
+                    page.key('z', ctrl=True)
                     page.wait(1.0)
                 page.drag(handle['x'], handle['y'], -30, 40, steps=8, midway=ctrl_z)
                 page.wait(1.0)
@@ -2768,6 +3013,103 @@ def main():
             page.go(f"/?floor={there['id']}", settle=3.0)
             sheet = lambda: q("Math.round(document.querySelector('.side').getBoundingClientRect().height)")
             tap = lambda selector: (lambda at: at and page.tap(at['x'], at['y']))(center(selector))
+            # ---- a phone has the legend's pill at the foot of the map; it lies over the plan, folded or open, and nothing is fitted about it
+            pill = lambda: json.loads(q("""(() => { const l = document.querySelector('#map .legend'); if (!l || !l.getClientRects().length) return 'null'; const r = l.getBoundingClientRect();
+                const bars = [...document.querySelectorAll('.mapbars > *')].map((b) => b.getBoundingClientRect()).filter((b) => b.width && b.height); const side = document.querySelector('.side').getBoundingClientRect();
+                return JSON.stringify({ open: l.querySelector('details').open, top: Math.round(r.top), bottom: Math.round(r.bottom), wide: Math.round(r.width), under: Math.round(Math.max(...bars.map((b) => b.bottom))), sheet: Math.round(side.top) }); })()"""))
+            was = pill()
+            if was:
+                view = q(VIEW)
+                tap('#map .legend summary')
+                page.wait(1.0)
+                now = pill()
+                check("on a phone the legend is a pill at the foot of the map, over the sheet; tapped, it opens over the plan, which stays as it was, under the map's buttons and no lower than the sheet",
+                      (was['open'], was['bottom'] <= was['sheet'], was['wide'] < 200, now['open'], q(VIEW), now['top'] >= now['under'], now['bottom'] <= now['sheet']), (False, True, True, True, view, True, True))
+                tap('#map .legend summary')
+                page.wait(0.8)
+                check('...and tapped again it is the pill again, the plan where it was', (pill()['open'], q("localStorage.getItem('legendOpen')"), q(VIEW)), (False, 'false', view))
+                # (Close up, with the floor's corner drawn as far out from under the pill as it goes: where a legend that counted for less, open, would let the plan slip back.)
+                mid = center('#map')
+                for _ in range(3):
+                    page.wheel(mid['x'], mid['y'], -240)
+                    page.wait(0.8)
+                for _ in range(6):
+                    page.swipe(mid['x'] - 60, mid['y'] + 60, 160, -160, steps=8)
+                    page.wait(0.5)
+                view = q(VIEW)
+                tap('#map .legend summary')
+                page.wait(1.0)
+                opened = q(VIEW)
+                tap('#map .legend summary')
+                page.wait(0.8)
+                check("...and close up, the floor's corner drawn out from under the pill: opened and folded, the plan stays there", (opened, q(VIEW)), (view, view))
+                page.go(f"/?floor={there['id']}", settle=3.0)
+            else:
+                print('  --  (the legend is left off: a phone\'s pill is not seen)')
+            # ---- a phone's line for Undo and Save comes down over the top of the map and goes back up: what is on the map stands where it stands
+            mid = center('#map')
+            for _ in range(3):
+                page.wheel(mid['x'], mid['y'], -240)
+                page.wait(0.8)
+            # (One of the floor's marks, near the middle of the map: where it stands on the page, the map's box, and the farthest it was seen from where it stood, frame by frame, while watched.)
+            q("""(() => { const box = document.getElementById('map').getBoundingClientRect(); const mid = [box.left + box.width / 2, box.top + box.height / 2];
+                const far = (el) => { const r = el.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - mid[0], r.top + r.height / 2 - mid[1]); };
+                window.__mark = [...document.querySelectorAll('#map .leaflet-marker-icon')].filter((el) => { const r = el.getBoundingClientRect(); return el.carries?.().device && r.width && r.top > box.top + 130 && r.bottom < box.bottom - 70 && r.left > 30 && r.right < box.right - 30; })
+                  .sort((a, b) => far(a) - far(b))[0] || null; })()""")
+            stands = lambda: json.loads(q("""(() => { const m = window.__mark; if (!m || !m.isConnected) return 'null'; const r = m.getBoundingClientRect(), box = document.getElementById('map').getBoundingClientRect();
+                return JSON.stringify({ at: [Math.round(r.left), Math.round(r.top)], top: Math.round(box.top), tall: Math.round(box.height) }); })()"""))
+            watch = lambda: q("""(() => { const m = window.__mark; const seen = window.__seen = { from: m.getBoundingClientRect().top, most: 0, on: true };
+                const look = () => { if (!seen.on) return; seen.most = Math.max(seen.most, Math.abs(m.getBoundingClientRect().top - seen.from)); requestAnimationFrame(look); }; requestAnimationFrame(look); })()""")
+            watched = lambda: q("(() => { const seen = window.__seen; seen.on = false; return Math.round(seen.most); })()")
+            again = lambda: [(tap('#map .legend summary'), page.wait(0.8)) for _ in range(2)]          # (the legend opened and folded: the map is measured again)
+            was = stands()
+            if was:
+                watch()
+                tap('.editswitch')
+                page.wait(1.4)
+                moved, on = watched(), stands() or {}
+                check("on a phone, close up, Edit switched on: the line for Undo and Save comes down over the top of the map, which has that much less room, and what is on the map stands where it stood throughout",
+                      (on.get('at'), moved <= 1, on.get('top', 0) > was['top'], on.get('tall', 0) + on.get('top', 0)), (was['at'], True, True, was['tall'] + was['top']))
+                again()
+                check('...and stands there still once the map is measured again', (stands() or {}).get('at'), was['at'])
+                watch()
+                tap('.editswitch')
+                page.wait(1.4)
+                moved, off = watched(), stands() or {}
+                check('...and switched off, the line goes back up and uncovers it: the map has its room back, and nothing on it has moved', (off.get('at'), moved <= 1, off.get('top'), off.get('tall')), (was['at'], True, was['top'], was['tall']))
+                again()
+                check('...nor does it once the map is measured again', (stands() or {}).get('at'), was['at'])
+            else:
+                print('  --  (no mark of the floor stands clear near the middle of a phone\'s map: the line for Undo and Save is not watched)')
+            # (...and with the whole floor in view the map settles into the room the line leaves it, and back.)
+            page.go(f"/?floor={there['id']}", settle=3.0)
+            fits = lambda: json.loads(q("""(() => { const box = document.getElementById('map').getBoundingClientRect(); const plan = [...document.querySelectorAll('#map .leaflet-overlay-pane path')].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height);
+                const round = (n) => Math.round(n); const all = (side, most) => round(most(...plan.map((r) => r[side])));
+                return JSON.stringify(plan.length ? { inside: plan.every((r) => r.top >= box.top - 2 && r.bottom <= box.bottom + 2 && r.left >= box.left - 2 && r.right <= box.right + 2), top: round(box.top),
+                  plan: [all('left', Math.min), all('top', Math.min), all('right', Math.max), all('bottom', Math.max)] } : null); })()"""))
+            had = fits()
+            tap('.editswitch')
+            page.wait(1.6)
+            has = fits()
+            tap('.editswitch')
+            page.wait(1.6)
+            if had and has:
+                check('...with the whole floor in view, the plan is fitted again into the room the line leaves, and stands as it did once the line has gone', (had['inside'], has['inside'], has['top'] > had['top'], fits()['plan']), (True, True, True, had['plan']))
+            # ---- the whole floor in view, its devices dots: a finger on a cable presses the room it crosses, which is come in on
+            crossed = json.loads(q("""(() => { const map = document.getElementById('map'), box = map.getBoundingClientRect(); if (!map.classList.contains('dots')) return 'null';
+                for (const path of document.querySelectorAll('#map path.cable')) { const long = path.getTotalLength(), m = path.getScreenCTM(); if (long < 20) continue;
+                  for (const share of [0.5, 0.3, 0.7]) { const at = path.getPointAtLength(long * share); const x = at.x * m.a + at.y * m.c + m.e, y = at.x * m.b + at.y * m.d + m.f;
+                    const there = document.elementsFromPoint(x, y); const room = there.find((e) => e.matches('#map path[role=button]'));
+                    if (room && there.every((e) => e === room || e.matches('path.cable') || e.contains(room)) && y > box.top + 70 && y < box.bottom - 120) return JSON.stringify({ x, y }); } }
+                return 'null'; })()"""))
+            if crossed:
+                was = how_close()
+                page.tap(crossed['x'], crossed['y'])
+                page.wait(1.6)
+                check('...and a finger on a cable presses the room it crosses, which is come in on', (state()['layer'][:1], how_close() > was * 1.2), ('r', True))
+            else:
+                print("  --  (no cable crosses a room in the open where this floor's devices are dots: a finger on one is not tried)")
+            page.go(f"/?floor={there['id']}", settle=3.0)
             half = sheet()
             q("localStorage.removeItem('sheet')")
             grip = center('#grip')
@@ -2872,7 +3214,7 @@ def main():
                     else:
                         carry(band['x'], band['y'], (spot['x'], spot['y']), lambda: saw.update(carrying()), finger=True, rest=0.7, steps=10)
                         until(lambda: state()['save'])
-                        check('...pressed and held a moment, then dragged up onto the map, it is taken out of the rack', (saw['carrying'], state()['undoes']), (True, f"Undo taking {band['name']} out of {racked['rack']['name']}"))
+                        check('...pressed and held a moment, then dragged up onto the map, it is taken out of the rack', (saw['carrying'], saw['nodrop'], state()['undoes']), (True, False, f"Undo taking {band['name']} out of {racked['rack']['name']}"))
                         undo()
                     open_(racked['rack'])
                     q("document.querySelector('#panel .rack .u.free').scrollIntoView({ block: 'center' })")
@@ -2941,12 +3283,12 @@ def main():
                     # ---- a holder swiped by finger to stand by another holder's marker stands there (the floor open, with no card over
                     # them, and seen from further out until one stands clear to be pressed and another in sight)
                     to_floor()
-                    h = second = None
+                    kinds, h, second = json.loads(q(f"{HOLDING}({racked['rack']['floor']})")), None, None
                     for _ in range(5):
-                        h = loose(True)
+                        h = loose(True, kinds)
                         second = h and json.loads(q(f"""(() => {{ const box = document.getElementById('map').getBoundingClientRect(); const bars = document.querySelector('.mapbars').getBoundingClientRect();
                             const i = [...document.querySelectorAll('#map .leaflet-marker-pane .leaflet-marker-icon .dev.holder')].map((d) => d.closest('.leaflet-marker-icon')).find((i) => {{ const r = i.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
-                              return i.carries().device.id !== {h['id']} && x > box.left + 50 && x < box.right - 50 && y > Math.max(box.top, bars.bottom) + 50 && y < box.bottom - 50; }});
+                              return {json.dumps(kinds)}.includes(i.carries().device.type) && i.carries().device.id !== {h['id']} && x > box.left + 50 && x < box.right - 50 && y > Math.max(box.top, bars.bottom) + 50 && y < box.bottom - 50; }});
                             if (!i) return 'null'; const r = i.getBoundingClientRect(); return JSON.stringify({{ x: r.left + r.width / 2, y: r.top + r.height / 2 }}); }})()"""))
                         if second:
                             break
@@ -3062,12 +3404,128 @@ def main():
                 to_floor()
                 tap('.editswitch')
                 page.wait(1.2)
+            # ---- Layers on a phone: a sheet from the foot of the screen, over the panel's, the map in sight over it
             tap('#layersmenu > summary')
-            page.wait(0.6)
-            check('the Layers box takes the width of the phone, inside the window', q("(() => { const b = document.getElementById('layers').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.width > innerWidth * 0.8 && b.bottom <= innerHeight; })()"))
-            tap('#layersmenu > summary')
+            page.wait(0.7)
+            sheet = json.loads(q("""JSON.stringify((() => { const b = document.getElementById('layers').getBoundingClientRect(); const stage = document.querySelector('.mapstage').getBoundingClientRect();
+                return { across: [Math.round(b.left), Math.round(b.right - innerWidth)], foot: Math.round(b.bottom - innerHeight), seen: (Math.min(b.top, stage.bottom) - stage.top) / innerHeight,
+                  over: Boolean(document.elementFromPoint(innerWidth / 2, (b.top + b.bottom) / 2)?.closest('#layers')), tall: b.height / innerHeight }; })())"""))
+            check('on a phone Layers is a sheet from the foot of the screen, as wide, over the panel\'s; the map stands in sight over it', (sheet['across'], sheet['foot'], sheet['over'], sheet['tall'] >= 0.35, sheet['seen'] > 0.3), ([0, 0], 0, True, True, True))
+            before = state()['devices']
+            q("document.querySelector('#layers input[data-type]').click()")
+            page.wait(0.4)
+            gone = state()['devices']
+            q("document.querySelector('#layers input[data-type]').click()")
+            page.wait(0.4)
+            check('...a type switched off in it goes from the map, the sheet staying up, and comes back', (gone < before, state()['devices'], q("document.getElementById('layers').matches(':popover-open')")), (True, before, True))
+            q("document.querySelector('#layers [data-close]').click()")
+            page.wait(0.4)
+            check('...and Close puts it away, the keyboard back on its button', (q("document.getElementById('layersmenu').open"), q("document.getElementById('layers').matches(':popover-open')"), q("document.activeElement?.parentElement?.id")), (False, False, 'layersmenu'))
             page.size(1500, 900)
         page.editing(False)
+        # ---- a floor that opens as dots has no wall jacks on it: those that come as it is zoomed in say what they are,
+        # and have no card left from before when Labels was switched off meanwhile
+        as_dots = lambda: q("document.getElementById('map').classList.contains('dots')")
+        for size in ((1200, 520), (1000, 360), (390, 560)):          # (a window small enough that the whole of it is dots)
+            page.size(*size)
+            page.go(f'/?floor={there["id"]}', settle=2.0)
+            if as_dots():
+                break
+        says = "document.querySelector('#map .leaflet-tooltip.devtip')?.textContent || ''"          # (asked by the keyboard: a finger has no pointer to rest on one)
+        a_jack = "document.querySelector('#map .leaflet-marker-icon:has(> .jack)')"
+
+        def zoomed(button, until):
+            for _ in range(16):
+                if until() or q(f"document.querySelector('{button}').disabled"):
+                    break
+                press(button)
+                page.wait(0.5)
+            page.wait(0.5)
+        if as_dots():
+            zoomed('#zoomin', lambda: not as_dots())
+            q(a_jack + '.focus()')
+            page.wait(0.4)
+            check('a wall jack of a floor that opened as dots says what it is once it has come', bool(q(says)))
+            q('document.activeElement.blur()')
+            press('#labeltoggle')
+            page.wait(0.9)
+            cards = q("document.querySelectorAll('#map .devlabel').length")
+            zoomed('#zoomout', as_dots)
+            press('#labeltoggle')
+            page.wait(0.6)
+            zoomed('#zoomin', lambda: not as_dots())
+            check('...and with Labels switched off while the floor was dots, no card is left as it is zoomed in again', (cards > 0, as_dots(), q("document.querySelectorAll('#map .devlabel').length")), (True, False, 0))
+        else:
+            print('  --  (this floor is no dots even whole: what comes back from dots is not tried)')
+        # ---- a floor drawn by hand, from nothing: there is ground about it for the next room, and nothing moves by itself
+        page.size(1500, 900)
+        page.editing(True)
+        page.go('/settings/', settle=0.8)
+        OURS = """fetch('/settings/').then((r) => r.text()).then((text) => { const page = new DOMParser().parseFromString(text, 'text/html'); const number = (box) => box?.name.match(/[0-9]+/)[0];
+            return JSON.stringify([...page.querySelectorAll('textarea[name^=b][name$=-name]')].filter((box) => box.value === 'Map check').map(number).map((b) => [b, number(page.querySelector(`#floors${b} [name^=floor]`))])); })"""
+        ours_now = lambda: json.loads(q(OURS))          # (each building of that name, and its floor)
+        sent = lambda field, value: (q("(() => { const body = new FormData(); body.append('csrfmiddlewaretoken', UI.csrf()); " + f"body.append({json.dumps(field)}, {json.dumps(value)}); "
+                                       "return fetch('/settings/', { method: 'POST', body, headers: { 'X-Requested-With': 'fetch' } }).then((r) => r.status); })()"), page.wait(0.5))
+        boxes = lambda: json.loads(q("JSON.stringify([...document.querySelectorAll('#map path[role=button]')].map((p) => p.getBoundingClientRect()).map((r) => [r.left, r.top, r.width, r.height]))"))
+        still = lambda a, b, by=1.5: len(a) == len(b) and all(abs(x - y) <= by for one, other in zip(a, b) for x, y in zip(one, other))
+
+        def rectangle(left, top, right, foot):
+            press('#roomshapes button[data-draw=Rectangle]')          # (chosen, and in hand at once: the tool is as it was last used, above, corner by corner)
+            page.click(left, top)
+            page.move((left + right) / 2, (top + foot) / 2)
+            page.move(right, foot)
+            page.click(right, foot)
+            page.wait(1.8)
+            return boxes()
+        sent('newbuilding', 'Map check')
+        ours = ours_now()
+        check('a building is added, to draw its floor by hand', len(ours), 1)
+        try:
+            page.go(f'/?building={ours[0][0]}', settle=2.0)
+            left, top, wide, high = json.loads(q("(() => { const r = document.getElementById('map').getBoundingClientRect(); return JSON.stringify([r.left, r.top, r.width, r.height]); })()"))
+            one = rectangle(left + 120, top + high * 0.6, left + 180, top + high * 0.6 + 60)
+            page.wait(0.8)
+            check('its first room is drawn, and nothing moves once it is', (len(one), still(one, boxes())), (1, True))
+            for _ in range(2):
+                press('.legend summary')
+                page.wait(0.8)
+            check('...nor for the legend opened and folded again', still(one, boxes()))
+            x, y, w, h = one[0]
+            two = rectangle(x + w, y, x + w + 70, y + h)
+            check('the second is drawn beside it, and the first stays where it was', (len(two), still(one, two[:1])), (2, True))
+            page.go(f'/?building={ours[0][0]}', settle=2.0)
+            check('opened again, the two fill the map, and it can still be zoomed out', (len(boxes()), boxes()[0][2] > 200, q("document.getElementById('zoomout').disabled")), (2, True, False))
+            afar()
+            out = boxes()
+            check('...to ground enough on either side of them to draw on', min(r[0] for r in out) - left > 150 and left + wide - max(r[0] + r[2] for r in out) > 150)
+            page.drag(left + wide / 2, top + high - 120, 260, 0)
+            page.wait(0.6)
+            check('...where the map is moved aside, the rooms going along', abs(boxes()[0][0] - out[0][0] - 260) <= 3)
+            press('#editmode')
+            page.wait(1.8)
+            out = boxes()
+            check('with Edit off the whole floor is in view again, and nothing farther', (min(r[0] for r in out) > left, max(r[0] + r[2] for r in out) < left + wide, q("document.getElementById('zoomout').disabled")), (True, True, True))
+            press('#editmode')
+            page.wait(1.2)
+        finally:                                  # (a building with rooms is not deleted: they go first)
+            for building, floor in ours:
+                q(f"fetch('/api/floors/{floor}/').then((r) => r.json()).then((f) => Promise.all(f.rooms.map((room) => fetch(`/api/rooms/${{room.id}}/`, {{ method: 'DELETE', headers: {{ 'X-CSRFToken': window.UI.csrf() }} }})))).then((all) => all.length)")
+            page.go('/settings/', settle=0.8)
+            for building, floor in ours:
+                sent(f'b{building}-remove', 'on')
+        check('...and the building is deleted again with them', ours_now(), [])
+        page.editing(False)
+        # ---- the keyboard on Help, in the panel's foot, which is drawn again with the panel
+        page.size(1500, 900)
+        page.go(f"/?floor={there['id']}", settle=2.0)          # (from the Settings page, where that building went)
+        to_floor()
+        q("document.querySelector('#panel .rowlist a, #panel a[data-device], #panel a.layer.pick[data-type]').click()")
+        page.wait(1.0)
+        level = state()['layer']
+        q("document.querySelector('#help > summary').focus()")
+        page.key('Escape')
+        page.wait(1.0)
+        check('Esc with the keyboard on Help goes a level up, and the keyboard stays on Help', (state()['layer'] != level, q("document.activeElement?.matches?.('#help > summary')")), (True, True))
         check('nothing made by this is left: the floor has the devices, wall jacks and rooms it had', holds(), held)
         # (The devices it added under a name typed for them, Review Probe 1 and 2, put that name in the catalog as a model of
         # its own, as typing a new name does; Undo took the devices back, and the models are deleted here as Inventory

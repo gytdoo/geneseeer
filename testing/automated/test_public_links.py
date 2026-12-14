@@ -52,6 +52,9 @@ class Clock:
         self.patch.stop()
 
 
+OPENED = ('.pdf', '.txt', '.mp4', '.jpg', '.png')          # (what the files of these tests end in that a browser opens by itself: previews.OPENS)
+
+
 def upload(name, body=b'the bytes of a file'):
     return SimpleUploadedFile(name, body, content_type='application/octet-stream')
 
@@ -90,8 +93,9 @@ class LinksBase(Base):
         return b''.join(r.streaming_content) if r.streaming else r.content
 
     def gave(self, r, f):
-        """Whether an answer is the file itself, as a download."""
-        return r.status_code == 200 and r.streaming and self.got(r) == f'bytes of {f.filename}'.encode() and 'attachment' in r['Content-Disposition']
+        """Whether an answer is the file itself: to be opened by the browser, where it can (OPENED), or else to be saved."""
+        how = 'inline' if f.filename.endswith(OPENED) else 'attachment'
+        return r.status_code == 200 and r.streaming and self.got(r) == f'bytes of {f.filename}'.encode() and r['Content-Disposition'].startswith(how + '; filename')
 
     def set(self, f, access='', password='', inside=None):
         Download.objects.filter(pk=f.pk).update(access=access, password=make_password(password) if password else '', inside=inside)
@@ -119,7 +123,7 @@ class OutsidersTests(LinksBase):
         r = self.client.get(self.path(self.handbook), REMOTE_ADDR=OUTSIDE)
         self.assertTrue(self.gave(r, self.handbook))
         self.assertEqual((r['Content-Type'], r['X-Content-Type-Options'], r['Cache-Control'], r['X-Robots-Tag']),
-                         ('application/octet-stream', 'nosniff', 'private, no-store', 'noindex, nofollow'))
+                         ('application/pdf', 'nosniff', 'private, no-store', 'noindex, nofollow'))
         self.assertEqual(self.client.head(self.path(self.handbook), REMOTE_ADDR=OUTSIDE).status_code, 200)
         self.assertTrue(self.gave(self.client.get(self.path(self.trip)), self.trip))            # (a building's too, as Buildings is public by default)
         self.assertTrue(self.gave(self.client.get(self.path(self.vault)), self.vault))          # (a hidden building's: its files follow the default, its directory stays hidden)
@@ -224,8 +228,8 @@ class HeadTests(LinksBase):
         environ = RequestFactory().head(self.path(self.handbook), REMOTE_ADDR=OUTSIDE).environ
         with self.assertNoLogs(security.log, 'INFO'), self.assertNoLogs(security.downloads, 'INFO'):
             status, headers, got = self.wsgi(environ)
-        self.assertEqual((status, got, headers['Content-Length'], headers['Content-Type']), ('200 OK', b'', str(len(body)), 'application/octet-stream'))
-        self.assertEqual(headers['Content-Disposition'], 'attachment; filename="Handbook.pdf"')
+        self.assertEqual((status, got, headers['Content-Length'], headers['Content-Type']), ('200 OK', b'', str(len(body)), 'application/pdf'))
+        self.assertEqual(headers['Content-Disposition'], 'inline; filename="Handbook.pdf"')
         self.client.force_login(self.viewer)                    # (a login's download, the same)
         environ = RequestFactory().head(self.path(self.handbook), HTTP_COOKIE=f'{cookie("sessionid")}={self.client.cookies[cookie("sessionid")].value}').environ
         status, headers, got = self.wsgi(environ)
@@ -278,12 +282,11 @@ class AccessTests(LinksBase):
         r = self.client.post('/accounts/login/', {'username': 'it', 'password': 'x', 'next': self.path(self.handbook)})
         self.assertEqual(r['Location'], self.path(self.handbook))
         self.assertTrue(self.gave(self.client.get(r['Location']), self.handbook))
-        self.client.force_login(self.viewer)                    # (one that may see it: shown it, and not given it)
+        self.client.force_login(self.viewer)                    # (a login with General: not there for it, at its address nor in its folder's list)
         self.assertEqual(self.client.get(self.path(self.handbook)).status_code, 404)
-        page = self.client.get('/downloads/HR/').content.decode()
-        self.assertIn('Handbook.pdf', page)
-        self.assertNotIn(f'href="{self.path(self.handbook)}" download', page)
-        self.assertIn('Admins only', page)
+        page = self.client.get('/downloads/HR/')
+        self.assertEqual((page.context['found'], list(page.context['rows'])), (0, []))
+        self.assertNotContains(page, 'as=save')
 
     def test_the_mark_says_where_a_file_is_not_as_its_directory_is(self):
         secret = self.take('Secret.pdf', folder=self.hr)
@@ -436,7 +439,7 @@ class PasswordTests(LinksBase):
         r = self.client.post(path, {'password': 'tulips-77'})
         self.assertEqual((r.status_code, r['Location']), (303, path))
         grant = r.cookies[cookie(f'file-{self.handbook.pk}')]
-        self.assertEqual((grant['path'], grant['max-age'], bool(grant['httponly']), grant['samesite']), ('/downloads/', links.GRANT, True, 'Lax'))
+        self.assertEqual((grant['path'], grant['max-age'], bool(grant['httponly']), grant['samesite']), ('/downloads/', links.PLAYS, True, 'Lax'))          # (kept that long for a video or a recording that plays: how long it holds for a file is the server's to say, below)
         self.assertTrue(self.gave(self.client.get(path), self.handbook))
         other = self.take('Other.pdf', folder=self.hr)
         self.set(other, 'password', 'tulips-77')
@@ -447,6 +450,22 @@ class PasswordTests(LinksBase):
         self.assertTrue(self.gave(self.client.get(path), self.handbook))
         self.set(self.handbook, 'password', 'roses-88')                               # (a new password ends the grant)
         self.assertEqual(self.client.get(path).streaming, False)
+
+    def test_a_list_of_files_with_passwords_asks_the_database_no_more_for_many_than_for_one(self):
+        """Each row says that its file asks a password, or that it was given here: told from the row itself."""
+        self.client.force_login(self.it)
+        place = paths.folder_path(self.hr, paths.Known())
+        def asked():
+            with CaptureQueriesContext(connection) as said:
+                page = self.client.get(place, {'view': 'list'})
+            return page.content.decode().count('needs a password'), len(said)
+        self.client.get(place)
+        one = asked()
+        for n in range(12):
+            self.set(self.take(f'Secret {n}.pdf', folder=self.hr), 'password', f'tulips-{n}')
+        many = asked()
+        self.assertEqual(many[1], one[1])
+        self.assertGreaterEqual(many[0], one[0])
 
     def test_everyone_is_asked_admins_too_and_a_wrong_one_is_said_and_logged_without_it(self):
         self.client.force_login(self.it)
@@ -630,7 +649,7 @@ class PasswordTests(LinksBase):
             request.user = AnonymousUser()
             answer = links.tried(request, self.handbook, '/', self.handbook)
             answers[n] = 'let in' if answer.status_code == 303 else answer.content.decode()
-        with mock.patch('inventory.links.check_password', side_effect=checking), mock.patch('inventory.links.asking', side_effect=lambda request, f, said: HttpResponse(said)), \
+        with mock.patch('inventory.links.check_password', side_effect=checking), mock.patch('inventory.links.asking', side_effect=lambda request, f, said, level: HttpResponse(said)), \
                 mock.patch('inventory.links.where_said', return_value='General / HR'), mock.patch('inventory.links.paths.file_path', return_value='/'):
             threads = [threading.Thread(target=send, args=(n, password)) for n, password in enumerate(passwords)]
             for thread in threads:
@@ -695,7 +714,7 @@ class PasswordTests(LinksBase):
             turn = request.META[web.Turns.KEY] = web.Turn(threading.BoundedSemaphore(1), 10)
             turn.gate = Taken()
             answers[n] = links.tried(request, self.handbook, '/', self.handbook).status_code
-        with mock.patch('inventory.links.check_password', side_effect=checking), mock.patch('inventory.links.asking', side_effect=lambda request, f, said: HttpResponse(said)):
+        with mock.patch('inventory.links.check_password', side_effect=checking), mock.patch('inventory.links.asking', side_effect=lambda request, f, said, level: HttpResponse(said)):
             threads = [threading.Thread(target=send, args=(n,)) for n in range(60)]
             for thread in threads:
                 thread.start()
@@ -723,7 +742,7 @@ class PasswordTests(LinksBase):
             request.user = AnonymousUser()
             turn = request.META[web.Turns.KEY] = web.Turn(gate, 1)
             with mock.patch('inventory.links.check_password', side_effect=checking), mock.patch('inventory.links.where_said', return_value='General / HR'), \
-                    mock.patch('inventory.links.asking', side_effect=lambda request, f, said: HttpResponse(said)), \
+                    mock.patch('inventory.links.asking', side_effect=lambda request, f, said, level: HttpResponse(said)), \
                     self.assertLogs(security.logins, 'WARNING') if status == 200 else contextlib.nullcontext():
                 answer = links.tried(request, self.handbook, '/', self.handbook)
             self.assertEqual((answer.status_code, free.pop(), turn.held), (status, True, True), password)      # (and in it again for the rest)
@@ -833,7 +852,7 @@ class IPv6Tests(LinksBase):
     def test_guests_are_counted_for_the_address_and_for_its_64_more_generously(self):
         access.set_guest(True)
         each = hosting.load()['throttle_tries'] * security.Login.GUESTS
-        come = lambda at: self.client_class().post('/accounts/login/', {'username': '', 'password': ''}, REMOTE_ADDR=at)
+        come = lambda at: self.client_class().post('/accounts/login/', {'guest': '1'}, REMOTE_ADDR=at)
         with self.assertLogs(security.logins, 'INFO'):
             for _ in range(each):
                 self.assertEqual(come('2001:db8:9::1').status_code, 302)
@@ -858,7 +877,7 @@ class MainLogTests(LinksBase):
     guests from as many networks would push every other line out of the log.)"""
 
     def come(self, at, browser=None):
-        return (browser or self.client_class()).post('/accounts/login/', {'username': '', 'password': ''}, REMOTE_ADDR=at)
+        return (browser or self.client_class()).post('/accounts/login/', {'guest': '1'}, REMOTE_ADDR=at)
 
     def test_the_guest_from_one_64_is_one_line_in_ten_minutes_coming_in_and_one_leaving(self):
         access.set_guest(True)
@@ -1014,7 +1033,7 @@ class NetworkTests(LinksBase):
         self.client.force_login(self.it)
         page = self.client.get('/settings/users/', REMOTE_ADDR=OUTSIDE).content.decode()
         self.assertIn('<span class="tag">You are outside</span>', page)
-        self.assertIn(f'You are at <span class="mono">{OUTSIDE}</span>.', page)
+        self.assertIn(f'<span class="mono">{OUTSIDE}</span></p>', page)
         self.assertIn('<span class="tag good">You are inside</span>', self.client.get('/settings/users/', REMOTE_ADDR=INSIDE).content.decode())
 
 

@@ -183,9 +183,9 @@ class OwnCookiesTests(SimpleTestCase):
         for script in scripts:
             text = script.read_text()
             self.assertEqual(text.count('document.cookie'), 2 if script.name == 'ui.js' else 0, script.name)
-            self.assertIsNone(re.search(r'\b(sessionid|csrftoken|messages|editing|switched|help|kept|mapfloors?|known-[0-9a-f]*|file-\d*|folder-\d*)=', text), script.name)
+            self.assertIsNone(re.search(r'\b(sessionid|csrftoken|messages|editing|switched|help|kept|theme|mapfloors?|known-[0-9a-f]*|file-\d*|folder-\d*)=', text), script.name)
             asked.update(re.findall(r"\b(?:cookie|setCookie)\('([^']+)'", text))
-        self.assertEqual(asked, {'csrftoken', 'help', 'kept', 'editing', 'switched', 'mapfloor', 'mapfloors', 'made'})
+        self.assertEqual(asked, {'csrftoken', 'help', 'kept', 'editing', 'switched', 'mapfloor', 'mapfloors', 'made', 'theme'})          # (theme: light or dark, where the browser chose; access.theme reads it)
 
 
 class EveryCookieTests(LinksBase):

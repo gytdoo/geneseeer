@@ -31,7 +31,7 @@ Known reads what addresses are made of, once for a page that writes many of them
 have what is found there is not this module's business (downloads.sees).
 """
 import unicodedata
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from django.contrib.auth import get_user_model
 from django.db.models import Q
@@ -147,9 +147,15 @@ def file_path(f, known):
     return where(f, known) + encoded(f.filename)
 
 
-def file_page(f, known):
-    """Where a file is opened in Downloads: its folder's page, with the file's name."""
-    return f'{where(f, known)}?file={quote(f.filename, safe="")}'
+def file_page(f, known, g=None):
+    """Where a file is opened in Downloads: its folder's page, with the file's name. g: the address it is opened from there,
+    whose order, and its cards, go along (looked_at), so that the files beside it stand as they did."""
+    return f'{where(f, known)}?file={quote(f.filename, safe="")}' + (f'&{urlencode(looked_at(g))}' if g and looked_at(g) else '')
+
+
+def looked_at(g):
+    """How what is open in Downloads is looked at, of what its address says: its order, and as cards."""
+    return {key: g[key] for key in ('sort', 'view') if g.get(key)}
 
 
 def level_path(level):

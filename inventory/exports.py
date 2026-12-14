@@ -221,10 +221,12 @@ def as_xlsx(rows, title, columns, sheet):
         return made
     bold = Font(bold=True)
     ws.append([cell(col, font=bold) for col in columns])
+    give_way = web.beside()
     # A spreadsheet's cell says what it holds: a count is a number, and text is text, kept as typed. Text that starts
     # like a formula is a text cell marked as Excel marks one typed after an apostrophe (quotePrefix): it runs nothing,
     # even once edited. A CSV, which says no such thing, has such text marked instead (safe_cell).
     for row in rows:
+        give_way()
         values = [v if isinstance(v, (int, float)) and not isinstance(v, bool) else UNPRINTABLE.sub(' ', str(v)) for v in row]
         ws.append([cell(v, data_type='s', quotePrefix=True) if isinstance(v, str) and v.lstrip()[:1] in ('=', '+', '-', '@') else v for v in values])
     out = io.BytesIO()
@@ -286,13 +288,18 @@ def as_pdf(rows, title, columns=COLUMNS, keep=None, widths=None, counted=('line'
     # otherwise (spaces run together, none at its ends, a letter that is not printed) is one too.
     room = [w * inch - 12 for w in widths]          # (a cell's padding: 6 points on each side)
 
+    give_way = web.beside()
+
     def written(value, n):
         text = brief(value)
         if text.isprintable() and text == ' '.join(text.split()) and stringWidth(text, REGULAR, 7.5) <= room[n]:
             return text
         return Paragraph(escape(text), cell)
     heading = [Paragraph(c, head) for c in keep]
-    data = [[written(row[i], n) for n, i in enumerate(idx)] for row in rows]
+    data = []
+    for row in rows:
+        give_way()
+        data.append([written(row[i], n) for n, i in enumerate(idx)])
     style = TableStyle([
         ('FONTNAME', (0, 0), (-1, -1), REGULAR),          # (the table's own, set as each cell is drawn: otherwise a reader's font is named, though no letter is in it)
         ('FONTSIZE', (0, 1), (-1, -1), 7.5),              # (what is written as it is, at a Paragraph cell's size)
@@ -324,6 +331,7 @@ def as_pdf(rows, title, columns=COLUMNS, keep=None, widths=None, counted=('line'
             return made
 
         def wrap(self, availWidth, availHeight):
+            give_way()                                  # (once a page)
             many = WINDOW
             while True:
                 self.whole = self.table(many)

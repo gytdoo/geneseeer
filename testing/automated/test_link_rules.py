@@ -7,13 +7,14 @@ from inside."""
 import hashlib
 import json
 import re
+from html import unescape
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 
 from config import hosting
 from inventory import downloads, links, paths, security
-from inventory.models import Download, Folder, Role, Tag
+from inventory.models import Download, Folder, Product, Role, Tag
 
 from .base import cookie
 from .test_public_links import FETCH, INSIDE, OUTSIDE, Clock, LinksBase, upload
@@ -104,6 +105,43 @@ class AdminsOnlyTests(LinksBase):
         self.client.force_login(self.it)
         self.assertIn('Board', self.client.get('/downloads/HR/').content.decode())
 
+    def test_its_address_typed_another_way_says_no_more_than_a_name_not_there(self):
+        """Put right, with the letters it has, it would say that there is one."""
+        Folder.objects.create(name='Board', parent=self.hr, access='admins')
+        self.set(self.take('Secret.pdf', folder=self.hr), 'admins')
+        for at, right in (('/downloads/hr/SECRET.pdf', '/downloads/HR/Secret.pdf'), ('/downloads/HR/board/', '/downloads/HR/Board/'), ('/downloads/HR/Board', '/downloads/HR/Board/')):
+            self.client.force_login(self.viewer)
+            self.assertEqual(self.client.get(at).status_code, 404, at)
+            self.client.force_login(self.it)
+            self.assertEqual(self.client.get(at)['Location'], right)
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get('/downloads/hr/HANDBOOK.pdf')['Location'], '/downloads/HR/Handbook.pdf')          # (one that is there is)
+
+    def test_a_device_or_a_model_that_has_one_is_deleted_by_an_admin_alone(self):
+        """It would go with them, unseen by whoever deletes them; and what went names it."""
+        _, tech = self.role('Techs', map='edit', inventory='edit', device_files='edit', hidden_buildings=True, all_types=True)
+        other = Product.objects.create(maker='Aruba', name='AP-515-EU')
+        at, p = f'/inventory/models/{self.model.pk}/', f'm{self.model.pk}-'
+        deletes = lambda: self.client.delete(f'/api/devices/{self.ap1.pk}/')
+        merges = lambda: self.client.post(at, {p + 'name': self.model.name, p + 'merge': [other.label, str(other.pk)]}, headers=FETCH).json()
+        removes = lambda: self.client.post(at, {p + 'remove': '1'}, headers=FETCH).json()
+        for f in (self.config, self.firmware):
+            self.set(f, 'admins')
+        self.client.force_login(tech)
+        for said in (deletes().json()['error'], merges()['message'], removes()['message']):
+            self.assertIn('some of what is recorded with it is not shown to your account. Ask an admin.', said)
+            self.assertNotIn('config.txt', said)
+            self.assertNotIn('firmware', said)
+        self.assertEqual(Download.objects.filter(pk__in=[self.config.pk, self.firmware.pk]).count(), 2)
+        for f in (self.config, self.firmware):
+            self.set(f, 'signed')
+        self.assertEqual((deletes().json(), merges()['ok']), ({'ok': True, 'went': 'its 1 file: config.txt'}, True))           # (shown all of it, it may)
+        self.assertEqual(Download.objects.get(pk=self.firmware.pk).product, other)
+        self.set(self.firmware, 'admins')
+        self.client.force_login(self.it)
+        self.assertTrue(self.client.post(f'/inventory/models/{other.pk}/', {f'm{other.pk}-remove': '1'}, headers=FETCH).json()['ok'])
+        self.assertFalse(Download.objects.filter(pk=self.firmware.pk).exists())
+
     def test_the_maps_device_panel_and_a_models_page_leave_it_out_but_for_an_admin(self):
         Role.objects.filter(accounts__user=self.viewer).update(device_files='view')
         self.set(self.config, 'admins')
@@ -132,17 +170,17 @@ class NetworkTests(LinksBase):
             away = self.row(self.client.get('/downloads/HR/', REMOTE_ADDR=OUTSIDE).content.decode(), 'Handbook.pdf')
             self.assertIn('class="removable away"', away)
             self.assertIn('<span class="tag reach" data-away title="Available inside the network only."><span class="ico">', away)
-            self.assertNotIn(' download', away)                    # (no Download, no Copy link)
+            self.assertNotIn('as=save', away)                      # (no Download, no Copy link)
             self.assertNotIn('data-link', away)
             here = self.row(self.client.get('/downloads/HR/', REMOTE_ADDR=INSIDE).content.decode(), 'Handbook.pdf')
             self.assertIn('<span>Signed in · in the network</span>', here)
-            self.assertIn(' download', here)
+            self.assertIn('as=save', here)
             r = self.client.get(self.path(self.handbook), REMOTE_ADDR=OUTSIDE)
             self.assertContains(r, '<b>Handbook.pdf</b> is available inside the network only.', status_code=404)
             self.assertTrue(self.gave(self.client.get(self.path(self.handbook), REMOTE_ADDR=INSIDE), self.handbook))
             level = self.client.get(paths.file_page(self.handbook, paths.Known()), REMOTE_ADDR=OUTSIDE).content.decode()
             self.assertIn('Available inside the network only.', level)
-            self.assertNotIn(f'href="{self.path(self.handbook)}" download', level)
+            self.assertNotIn('as=save', level)
         self.client.cookies[cookie('editing')] = '1'                        # (with Edit on, by its boxes, as a manager changes it from anywhere)
         away = self.row(self.client.get('/downloads/HR/', REMOTE_ADDR=OUTSIDE).content.decode(), 'Handbook.pdf')
         self.assertIn(f'name="f{self.handbook.pk}-access"', away)
@@ -262,9 +300,9 @@ class SharedFolderTests(LinksBase):
         self.assertNotIn('class="topbar', page)
         self.assertIn('<h2>Forms</h2>', page)
         self.assertIn('1 folder · 2 files', page)                  # (what it shares: no count of the rest)
-        self.assertIn(f'href="{self.path(self.leave)}" download', page)
+        self.assertTrue(f'href="{self.path(self.leave)}">Leave<wbr>.pdf</a>' in page and f'href="{self.path(self.leave)}?as=save"' in page)       # (its name opens it, its arrow saves it)
         self.assertIn('href="/downloads/HR/Forms/Trips/"', page)
-        self.assertRegex(page, re.compile(r'Keys\.pdf</a>.*?<span>Password</span>', re.S))          # (its own password: its mark, and it asks)
+        self.assertRegex(page, re.compile(r'Keys<wbr>\.pdf</a>.*?<span>Password</span>', re.S))          # (its own password: its mark, and it asks)
         for absent in ('Salaries', 'Board', 'Minutes', 'General'):
             self.assertNotIn(absent, page)
         self.assertNotIn('HR', self.text(r))                       # (nothing over it said: only in the addresses)
@@ -396,7 +434,7 @@ class RenamingTests(LinksBase):
         self.client.force_login(self.it)
         self.client.cookies[cookie('editing')] = '1'
         page = self.client.get('/settings/').content.decode()
-        self.assertIn(f'name="b{self.north.pk}-name" value="{self.north.name}" required maxlength="100" aria-label="Name of {self.north.name}" '
+        self.assertIn(f'<textarea name="b{self.north.pk}-name" rows="1" cols="12" aria-label="Name of {self.north.name}" maxlength="100" '
                       f'data-warns="1 file of {self.north.name}&#x27;s can be downloaded by its link: renamed, it has a new link, and the old one stops working."', page)
         self.assertIn('data-warns-title="Change links?"', page)
         self.set(self.trip, 'signed')
@@ -420,7 +458,7 @@ class RenamingTests(LinksBase):
         self.client.cookies[cookie('editing')] = '1'
         self.set(self.notes, 'public')
         link = self.path(self.notes)
-        said = lambda sent: ' '.join(str(m) for m in self.client.post('/people/', sent, follow=True).context['messages'])
+        said = lambda sent: unescape(' '.join(str(m) for m in self.client.post('/people/', sent, follow=True).context['messages']))
         self.assertIn("Jane Doe's files have new links, because another person has that name now: the old link to 1 file no longer works.", said({'new-first': 'Jane', 'new-last': 'Doe'}))
         self.assertEqual((self.path(self.notes), self.client.get(link).status_code), (f'/downloads/people/{self.jane.pk}/notes.pdf', 404))
         other = Person.objects.exclude(pk=self.jane.pk).get(last_name='Doe')
@@ -596,6 +634,23 @@ class OpeningTests(LinksBase):
         self.assertEqual(said['message'], 'This makes 2 files and 1 folder open to anyone with their links.')           # (Minutes, Release, and Press's page)
         self.assertTrue(self.save(self.it, '/downloads/HR/', agree=True, **{f'o{self.board.pk}-access': ''})['ok'])
         self.assertEqual(links.Rules().of(Folder.objects.get(pk=self.press.pk))[0], 'public')
+
+    def test_what_opens_behind_a_password_is_said_so(self):
+        """A password given is in the question: what opens is open to who has the link and the password, not the link alone."""
+        said = self.save(self.it, '/downloads/HR/Board/', **{f'o{self.press.pk}-access': 'password', f'o{self.press.pk}-password': 'tulips-77', f'f{self.minutes.pk}-in': 'HR'})
+        self.assertEqual(said['message'], 'This makes 1 file open to anyone with its link.')                    # (Press opens nothing while Board is admins only)
+        box = {f'o{self.board.pk}-access': 'password', f'o{self.board.pk}-password': 'tulips-77'}
+        said = self.save(self.it, '/downloads/HR/', **box)                        # (Minutes and Press say public themselves, and Release is in Press)
+        self.assertEqual(said['message'], 'This makes 2 files and 1 folder open to anyone with their links, and 1 folder open to anyone with its link and password.')
+        self.set(self.minutes, '')
+        self.assertTrue(self.save(self.it, '/downloads/HR/Board/', **{f'o{self.press.pk}-access': ''})['ok'])
+        said = self.save(self.it, '/downloads/HR/', **box)                        # (following Board, all of them ask for its password)
+        self.assertEqual(said['message'], 'This makes 2 files and 2 folders open to anyone with their links and passwords.')
+        Folder.objects.filter(pk=self.board.pk).update(inside=True)
+        said = self.save(self.it, '/downloads/HR/', **box)
+        self.assertEqual(said['message'], 'This makes 2 files and 2 folders open to anyone in the network with their links and passwords.')
+        self.assertTrue(self.save(self.it, '/downloads/HR/', agree=True, **box)['ok'])
+        self.assertEqual(links.Rules().of(Folder.objects.get(pk=self.board.pk))[:2], ('password', True))
 
     def test_opened_in_the_network_only_and_let_out_of_it(self):
         Folder.objects.filter(pk=self.hr.pk).update(inside=True)                 # (HR in the network only)

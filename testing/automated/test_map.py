@@ -547,8 +547,16 @@ class EditSwitchTests(Base):
 
         from config import hosting
         with mock.patch.object(hosting, 'MODE', 'server'):                  # (as when started by the geneseeer command)
-            self.assertContains(self.client.get('/settings/server/'), 'value="restart" disabled')
-            self.assertContains(self.client.get('/settings/server/'), 'value="stop" class="danger" disabled')
+            page = self.client.get('/settings/server/').content.decode()
+            for only_edit in ('value="restart"', 'value="stop"'):              # (what Edit alone can use is not drawn grayed, where a phone has no title to say why: the panel's note says what Edit is for)
+                self.assertNotIn(only_edit, page)
+            self.assertIn('<button type="button" class="link" data-edit-on>Turn on Edit</button> to change them, or to restart or shut down the server.', page)
+            self.client.cookies[cookie('editing')] = '1'
+            page = self.client.get('/settings/server/').content.decode()
+            for there in ('value="restart" title="A restart takes a few seconds, and no work is lost"', 'value="stop" class="danger"'):
+                self.assertIn(there, page)
+            self.assertNotIn(' disabled', page.split('value="restart"')[1].split('>')[0] + page.split('value="stop"')[1].split('>')[0])
+            self.client.cookies[cookie('editing')] = '0'
         self.assertContains(self.client.get('/settings/users/'), 'Editing is off')
         self.assertNotContains(self.client.get(f'/people/{person.pk}/'), f'p{person.pk}-last')
         self.assertContains(self.client.get('/'), 'id="editmode"')

@@ -408,8 +408,12 @@ class PreviewTests(ContactsBase):
         self.assertEqual(self.client.get(f'/people/import/?file={token}').status_code, 200)        # (drawn again, as Edit is switched)
         _, clerk = self.role('Clerk', people='edit', hidden_buildings=True, all_types=True)
         self.client.force_login(clerk)
-        for asked in (f'/people/import/?file={token}', '/people/import/?file=../../secret_key', '/people/import/'):
-            self.assertIn('This import is already done, or no longer open', self.said(self.client.get(asked, follow=True)), asked)
+        for asked in (f'/people/import/?file={token}', '/people/import/?file=../../secret_key'):
+            answer = self.client.get(asked, follow=True)
+            self.assertIn('This import is already done, or no longer open', self.said(answer), asked)
+            self.assertNotContains(answer, 'Not saved.')          # (nothing was to be saved: it is said, not warned of)
+        bare = self.client.get('/people/import/', follow=True)
+        self.assertEqual((bare.redirect_chain[-1][0], self.said(bare)), ('/people/', ''))          # (no import asked for: People, and nothing to say)
         self.client.force_login(self.it)
         self.confirm(page)
         self.assertIn('This import is already done, or no longer open', self.said(self.client.get(f'/people/import/?file={token}', follow=True)))
@@ -746,10 +750,13 @@ class KeptRightTests(ContactsBase):
         _, clerk = self.role('Clerk', people='edit', people_email=True, hidden_buildings=False, all_types=True)
         self.client.force_login(clerk)
         said = self.save(**{'new-first': 'Ada', 'new-last': 'Arkwright'})
+        ada = Person.objects.get(first_name='Ada')
+        said, _, way = said.partition(' <a ')          # (the way to their page comes after what is said)
         self.assertEqual(said, 'Saved. Added Ada Arkwright. Ada Arkwright has no email address: the usual one (first initial and last name) is already in use. Enter one for them.')
+        self.assertIn(f'href="/people/{ada.pk}/"', way)
         user.refresh_from_db()
         self.assertEqual(user.username, 'aarkwright@school.example')
-        self.assertEqual(Person.objects.get(first_name='Ada').address('school.example', people.shared('school.example')), '')
+        self.assertEqual(ada.address('school.example', people.shared('school.example')), '')
 
     def test_an_address_in_the_file_that_is_someones_here_is_never_taken(self):
         hidden = Person.objects.create(first_name='Zoe', last_name='Hidden', email='zoe@school.example')

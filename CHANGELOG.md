@@ -2,6 +2,55 @@
 
 What each release of Geneseeer changed, newest first. `./geneseeer version` says which one a copy runs.
 
+## 1.2.0: dark mode, file previews, and every page gone over
+
+Released 2026-12-14.
+
+Nothing in the data changes, and no setting. An update from any earlier release keeps everything as it is. The data
+folder gains `cache/`, copies of pictures made for showing, which is in no backup and safe to delete.
+
+- **Dark mode:** **Theme** in the menu under your name is Auto (as the device is), Light or Dark, remembered by each
+  browser. The map is dark too, with each room's and cable's color kept apart from the next. What is printed is always
+  light.
+- **Previews:** a file opened in Downloads shows what is in it: pictures, PDFs, videos, recordings, text, sheets
+  (.csv) and the names of what a .zip holds. Whoever may download a file may look at it; a password is asked first.
+  The text of a device's or a model's file, and any private key, waits for **Show contents**. Two arrows, or ← and →,
+  go to the file before and after. A picture is its own small icon wherever files are listed.
+- **Links to files** open a PDF, a picture, a video, a recording or a .txt file in the browser, where they downloaded
+  it. Anything else is downloaded as before, and the Download button always downloads.
+- **Cards in Downloads:** Cards or List, as in Inventory, each file under its picture.
+- **The map:** a marker shrinks with its room as you zoom out, and a room's name finds a clear place in it. A room
+  that is clicked is brought in close, however large it is. Camera views are faint until the camera is pointed at or
+  opened. The legend is a button until it is pressed, on a phone too, and Layers on a phone leaves the map in sight.
+- **Print** on the map asks first: the paper, which way up, and what goes on the page (the legend, the room list,
+  devices, cables and so on). The tracing image is left off unless it is ticked. Every room is named: smaller, up a
+  narrow room, or by a number or letter that the room list explains, under the plan or on a page after it.
+- **Search** lists what it finds in groups (rooms, devices, people, models, files and so on), each drawn as it is
+  everywhere else, with what you typed marked. A device is found by what it is ("printer"), and a room as it is said
+  ("room 111").
+- **Lists** show only the columns that say something, stay tables for as long as they fit, and keep their buttons in
+  place whatever is filtered. **Show all** stops at 2,000 rows; exports still have everything.
+- **Editing** no longer makes a list jump: what you read stays where it was. No box hides what you are changing: notes
+  and long names are shown whole as they are typed, and notes keep their line breaks. A person's room can be typed as
+  its number alone. Merging one person or model into another asks first, as deleting does, and the note of a save that
+  added someone or something has a link to it.
+- **On a phone,** what a page is for comes first, and its Help after it. A list is easier to press and to read.
+- **Settings** shows the buttons you can use, and marks only what waits for a restart.
+- **The login page** has a button for each way in: **Log in**, and **Continue as guest** where guests are let in.
+- **Faster, and lighter:** scripts and styles are compressed once, and large files go out in larger pieces, so that
+  pages no longer wait while others download, nor while a very long list is exported. In use, the program holds about a
+  quarter less memory on an ordinary computer, and three quarters less on a server with many processor cores. A login
+  that can only look at the map no longer loads the drawing tools, and every movement keeps one set of timings.
+- **Fixed:** the Download button of a file with a password saved the page that asks for it, under the file's name. A
+  floor being drawn by hand could not be zoomed out, or moved aside, past the rooms it had. On a phone, turning Edit on
+  and off could leave the map 48 pixels off. Less movement, asked of the system while the map was open, was not heard
+  until the next page. A device or a model with an admins-only file on it could be deleted, file and all, by a login
+  that manages device files; only an admin can now. The address of an admins-only file, typed in other letters, no
+  longer tells anyone that there is one. Giving a folder a password was asked as opening it "to anyone with its link";
+  the question names the password now. A device plugged into a switch that a login is not shown said "Port unknown";
+  it says why now. Asked for a page's headers alone (a HEAD request), the server sent the page after them, and spoiled
+  what was asked for next on that connection.
+
 ## 1.1.0: links of any kind
 
 Released 2026-12-11.

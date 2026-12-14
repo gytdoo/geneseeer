@@ -1,0 +1,3 @@
+{% comment %}What a file is for, in a list of files for more than one thing (downloads_page: for_column): a device, with where it stands under it,
+as under a name the search finds; a person, a local account, a building or a model. It leads to that thing's own level here, as its
+choice in the panel does (its own page is a press away from there). f: the file.{% endcomment %}{% load assets %}{% if f.device %}{% ref f.device to=f.home %}<small>{{ f.device.floor.building.name }}{% if f.device.room %}, {{ f.device.room.label }}{% endif %}</small>{% elif f.person %}{% ref f.person to=f.home %}{% elif f.account %}{% ref f.account to=f.home %}{% elif f.building %}{% ref f.building to=f.home %}{% elif not of_model %}{% ref f.product to=f.home %}{% endif %}

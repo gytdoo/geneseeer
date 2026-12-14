@@ -15,7 +15,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from . import cables
-from .models import UNKNOWN_PORT, Cable, Device, Drop, SwitchPort, check_place, natural
+from .models import UNKNOWN_PORT, Cable, Device, Drop, SwitchPort, check_place, kept_lines, natural
 from .pages import check_seen
 
 _shown = contextvars.ContextVar('shown', default=None)
@@ -302,7 +302,7 @@ def set_cables(device, rows):
             raise ValueError('each cable must be an object')
         cable = have.get(row.get('id')) or Cable(device=device)
         was = (cable.kind, cable.to_device_id, cable.to_jack_id)
-        cable.kind, cable.notes = row.get('kind'), ' '.join(str(row.get('notes') or '').split())
+        cable.kind, cable.notes = row.get('kind'), kept_lines(row.get('notes'))
         cable.clean_fields(exclude=['device', 'to_device', 'to_jack', 'route'])       # (its kind is one there is, before anything is made for it)
         cable.to_device = cable.to_jack = None
         if isinstance(row.get('new_jack'), str):
@@ -412,9 +412,11 @@ def save_jack(jack, data):
         jack.kind = data['kind']
         if jack.pk and jack.to_panel != ran_to_panel:           # a panel port is no place for an HDMI run to end, nor a projector for a network one
             jack.panel, jack.panel_port, jack.switch_port, jack.live = None, '', None, None
-    for f in ('label', 'notes', 'route_notes'):
+    if 'label' in data:
+        jack.label = str(data['label'] or '').strip()
+    for f in ('notes', 'route_notes'):
         if f in data:
-            setattr(jack, f, str(data[f] or '').strip())
+            setattr(jack, f, kept_lines(data[f]))
     if 'route' in data:
         jack.route = data['route']
     jack.clean()

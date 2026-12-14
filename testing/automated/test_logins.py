@@ -772,7 +772,7 @@ class GuestPeopleTests(LoginsBase):
         for hidden in ('big.bob@', '555-0142', 'Bob iPad', 'Allergic', 'Equipment'):
             self.assertNotContains(person, hidden)
         self.assertContains(person, 'Show on the map')
-        self.assertEqual([r['detail'] for r in self.client.get('/api/search/?q=big').json()['results'] if r['kind'] == 'person'], ['5th grade'])
+        self.assertEqual([r['type'] for r in self.client.get('/api/search/?q=big').json()['results'] if r['kind'] == 'person'], ['5th grade'])
         self.assertEqual([r for r in self.client.get('/api/search/?q=555-0142').json()['results'] if r['kind'] == 'person'], [])
         occupants = [o for r in self.client.get(f'/api/floors/{self.floor.pk}/').json()['rooms'] for o in r['occupants']]
         self.assertEqual({(o['email'], o['phone'], o['photo']) for o in occupants}, {('', '', '')})
@@ -826,6 +826,8 @@ class AdminSideTests(LoginsBase):
         self.assertNotContains(page, 'Reset password</button>')               # (nothing to reset until they set up their account)
         card = page.content.decode().split('id="login"')[1]
         self.assertEqual(re.findall(rf'name="login{self.bob.pk}-role" value="(\w+)"', card), ['email', 'guest', 'custom'])         # (an admin is a local account)
+        self.assertIn('big.bob@school.example', page.content.decode().split('id="login"')[0].replace('<wbr>', ''))         # (their address is said once, with their facts in the panel:
+        self.assertNotIn('What they log in with', card)                                                                   # the card says it again only where there is more to it, as for a login renamed)
         self.assertIn('needs a first and a last name', self.client.get(f'/people/{self.garner.pk}/').context['login']['why'])
         self.assertIn('no password to reset', self.client.post(f'/people/{self.bob.pk}/password/', {'confirm-password': 'x'}).json()['message'])
         self.created(self.bob)                                  # (they set up their account, and forget its password)
@@ -1135,9 +1137,9 @@ class GuardsTests(LoginsBase):
         self.client.force_login(access.set_guest(True))
         page = self.client.get('/downloads/')
         self.assertContains(page, 'setup')
-        self.assertNotContains(page, '>by it<')
+        self.assertNotContains(page, 'by <b>it</b>')          # (under the day, to a login shown details)
         self.client.force_login(self.viewer)
-        self.assertContains(self.client.get('/downloads/'), 'by it')
+        self.assertContains(self.client.get('/downloads/'), 'by <b>it</b>')
 
 
 class LoginsHoldTheirAddressesTests(LoginsBase):

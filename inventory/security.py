@@ -3,6 +3,7 @@ all (Limits), the activity log, the login page and its throttle, a new copy's se
 password asked again before a change (confirm_it_is_you), a record of who is about, and pictures served only to logins
 that may see them (but the logo, which anyone is sent: brand)."""
 import codecs
+import gzip
 import hashlib
 import ipaddress
 import logging
@@ -33,18 +34,19 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.dispatch import receiver
 from django.forms.utils import ErrorDict
-from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseNotFound, HttpResponseRedirect, JsonResponse
 from django.middleware.csrf import rotate_token
-from django.middleware.gzip import GZipMiddleware
+from django.middleware.gzip import GZipMiddleware, re_accepts_gzip
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils.cache import patch_vary_headers
 from django.utils.crypto import constant_time_compare
 from django.views.decorators.http import require_http_methods
 from django.views.static import serve
 
 from config import hosting, web
 
-from . import access
+from . import access, pictures
 from .models import Account
 
 # Everything the pages load comes from this app itself: no outside scripts, styles, fonts or images.
@@ -135,13 +137,15 @@ class Sparing:
     - what Django reports besides (an error inside the app, a request its security checks refuse: for a name
       this server does not answer to, from a form somewhere else, with far too much in it) is worth a line, but
       the same line is not written again for ten minutes, nor more than a few different ones of one sort in
-      that time. Each sort has its own allowance, so a flood of one does not silence another.
+      that time. Each sort has its own allowance, so a flood of one does not silence another. (An answer that the
+      server is busy, to try again in a moment, is a sort of its own, and one line whatever was asked for: a folder
+      of photos opened by many at once brings hundreds, and they said nothing of the error that came after them.)
 
     Everything the app itself writes is kept: logins, changes, what the server did."""
     WAIT, MOST = 600, 20
 
     def __init__(self):
-        self.said = {}              # (which logger, the line) -> when it was last let through
+        self.said = {}              # (its sort: which logger, and the status answered; the line) -> when it was last let through
 
     def __call__(self, record):
         if not hasattr(record, 'kept'):             # (asked once for each place the log is written to: decided once)
@@ -149,13 +153,15 @@ class Sparing:
         return record.kept
 
     def keep(self, record):
-        if record.name == 'django.request' and getattr(record, 'status_code', 500) < 500:
+        status = getattr(record, 'status_code', 500)
+        if record.name == 'django.request' and status < 500:
             return False
         if not record.name.startswith('django'):
             return True
-        now, line = time.time(), (record.name, record.getMessage())
+        now, sort = time.time(), (record.name, status)
+        line = sort, '' if status == 503 else record.getMessage()
         self.said = {said: when for said, when in self.said.items() if now - when < self.WAIT}
-        if line in self.said or sum(sort == record.name for sort, _ in self.said) >= self.MOST:
+        if line in self.said or sum(of == sort for of, _ in self.said) >= self.MOST:
             return False
         self.said[line] = now
         return True
@@ -421,13 +427,70 @@ def _login_failed(sender, credentials, request=None, **kwargs):
 
 class Compress(GZipMiddleware):
     """Text goes out compressed: pages, JSON, scripts and styles shrink to a quarter of their size or less.
-    Pictures, fonts and files to download are left as they are; they are already as small as they get."""
+    Pictures, fonts and files to download are left as they are; they are already as small as they get.
+
+    A page is compressed as it is made. The app's own scripts and styles do not change while it runs, so each is
+    compressed once, the first time it is asked for, and kept (KEPT): compressing the map's script anew for every
+    visitor who did not have it yet took 17 thousandths of a second each time, and handing over the kept one takes none."""
     TEXT = ('application/json', 'application/javascript', 'image/svg+xml')
+    KEPT = {}               # {(a script's or style's address, when it was last changed, its size): it, compressed}
+    MOST_KEPT = 256         # (far more than the app has)
+
+    def process_request(self, request):
+        # A browser asking whether a script it has is still the one names it by the mark a compressed answer carries
+        # (W/"..."), and what serves the scripts knows only the mark it gave (WhiteNoise): the two never matched, so
+        # the answer was never "it is", and the whole script went out again.
+        asked = request.META.get('HTTP_IF_NONE_MATCH', '')
+        if asked.startswith('W/') and request.path.startswith(settings.STATIC_URL):
+            request.META['HTTP_IF_NONE_MATCH'], request.asked_by_that_mark = asked.removeprefix('W/'), True
 
     def process_response(self, request, response):
+        # "It is still the one" is said of the copy the browser named: by the mark it asked by, and of the way that
+        # copy was sent (an answer that says so otherwise is one a careful cache may not go by).
+        if response.status_code == 304 and getattr(request, 'asked_by_that_mark', False):
+            mark = response.get('ETag', '')
+            if mark.startswith('"'):
+                response.headers['ETag'] = 'W/' + mark
+            patch_vary_headers(response, ('Accept-Encoding',))
+            return response
         kind = response.get('Content-Type', '').split(';')[0].strip()
-        if kind.startswith('text/') or kind in self.TEXT:
-            return super().process_response(request, response)
+        if not (kind.startswith('text/') or kind in self.TEXT):
+            return response
+        # A part of a file goes out as it is: it says which bytes of the file it is, and compressed it would be
+        # those bytes of nothing anyone has. (Until 1.2 a part of a script was sent so. No browser asks for one.)
+        if response.status_code == 206 or response.has_header('Content-Range'):
+            patch_vary_headers(response, ('Accept-Encoding',))
+            return response
+        # (Only a file asked for whole, with GET, and answered whole: an answer with no body (HEAD) is nothing to
+        # keep, and goes out as it always did. Nor is anything kept where the files are being worked on, under
+        # `geneseeer dev`: one saved twice in a second, at the same size, would be kept as it first was.)
+        if (request.method == 'GET' and response.status_code == 200 and response.streaming and request.path.startswith(settings.STATIC_URL)
+                and not response.has_header('Content-Encoding') and response.has_header('Last-Modified') and response.has_header('Content-Length')
+                and not settings.WHITENOISE_AUTOREFRESH and re_accepts_gzip.search(request.META.get('HTTP_ACCEPT_ENCODING', ''))):
+            return self.kept(request, response)
+        return super().process_response(request, response)
+
+    def kept(self, request, response):
+        """One of the app's own scripts or styles, answered with what it compressed to the first time it was asked for.
+        What is kept is the file as this answer was about to send it, and only if that is all of it: as long as the
+        answer says the file is. (Anything else is sent as it came, compressed as a page is, and nothing is kept: what
+        is kept goes to everyone who asks after.)"""
+        key = (request.path, response['Last-Modified'], response['Content-Length'])
+        small = self.KEPT.get(key)
+        if small is None:
+            whole = b''.join(response.streaming_content)
+            if str(len(whole)) != response['Content-Length']:
+                response.streaming_content = [whole]
+                return super().process_response(request, response)
+            if len(self.KEPT) >= self.MOST_KEPT:
+                self.KEPT.clear()
+            small = self.KEPT[key] = gzip.compress(whole, 9, mtime=0)
+        response.streaming_content = [small]            # (the file it was to be read from is closed with the answer, as ever)
+        response.headers['Content-Encoding'], response.headers['Content-Length'] = 'gzip', str(len(small))
+        patch_vary_headers(response, ('Accept-Encoding',))
+        mark = response.get('ETag')
+        if mark and mark.startswith('"'):               # (compressed, it is another run of bytes than the file: its mark says so, as Django's own does)
+            response.headers['ETag'] = 'W/' + mark
         return response
 
 
@@ -436,7 +499,14 @@ class Headers:
         self.get_response = get_response
 
     def __call__(self, request):
-        response = self.get_response(request)
+        # Nothing under the address of the app's own scripts and styles is a page: what the server of those files,
+        # just before this (WhiteNoise), did not have, nothing has, and that is said at once. Those addresses wait
+        # for no turn (config/web.py: Turns), so none of them may be work: without this, one that is no file was a
+        # whole page, with the login looked up for it.
+        if request.path.startswith(settings.STATIC_URL):
+            response = HttpResponseNotFound('Not found.\n', content_type='text/plain')
+        else:
+            response = self.get_response(request)
         user = getattr(request, 'user', None)
         logged_in = getattr(user, 'is_authenticated', False)
         if logged_in and request.session.session_key:
@@ -727,22 +797,27 @@ class Login(LoginView):
         return {**super().get_context_data(**kwargs), 'guest_on': access.guest_button() is not None, 'no_admin': needs_setup(), 'email_on': on(),
                 'approval': on() and approval(), 'waits': getattr(self.request, 'waits', False)}          # (waits: the right password, of an account that waits for approval: LoginForm)
 
-    def too_many(self, request, minutes, elsewhere=False):
+    def refuse(self, request, why):
+        """The page again, saying why, with nothing looked at of what was typed."""
         form = self.form_class(request)
         form.cleaned_data = {}
         form._errors = ErrorDict()
-        wait = f'{minutes} minute{"" if minutes == 1 else "s"}'
-        form.add_error(None, f'Too many failed attempts for this username. Wait {wait}, or log in from a browser you have logged in with before.' if elsewhere
-                       else f'Too many failed attempts. Wait {wait} and try again.')
+        form.add_error(None, why)
         return self.form_invalid(form)
+
+    def too_many(self, request, minutes, elsewhere=False):
+        wait = f'{minutes} minute{"" if minutes == 1 else "s"}'
+        return self.refuse(request, f'Too many failed attempts for this username. Wait {wait}, or log in from a browser you have logged in with before.' if elsewhere
+                           else f'Too many failed attempts. Wait {wait} and try again.')
 
     def post(self, request, *args, **kwargs):
         limits = hosting.load()
         tries, minutes = limits['throttle_tries'], limits['throttle_minutes']
         pause, digest = minutes * 60, lambda text: hashlib.sha256(text.encode()).hexdigest()
-        # Nothing typed, and guests are allowed: this is the "Continue as guest" button.
-        guest = None if request.POST.get('username', '').strip() or request.POST.get('password') else access.guest_button()
-        if guest:
+        if 'guest' in request.POST:             # the "Continue as guest" button, whatever the boxes hold (a browser fills them in by itself)
+            guest = access.guest_button()
+            if guest is None:                   # (turned off since the page was opened)
+                return self.refuse(request, 'Guest access is off. Log in with an account.')
             if not access.is_guest(request.user):       # (a guest who is already in keeps the session they have)
                 if not tried_from(request, 'guests', tries * self.GUESTS, pause)[1]:
                     return self.too_many(request, minutes)
@@ -1203,10 +1278,14 @@ def brand(request, name):
 def media(request, path):
     # The address is tidied first, so that "//people/x" or "models/../people/x" is judged as what it really is.
     path = posixpath.normpath(path).lstrip('/')
-    if path.startswith('..') or not access.may_be_sent(request.user, path):
+    cut = path.startswith(f'{pictures.TRIMMED}/')           # (a model's picture as it is shown: a copy, cut to the product)
+    name = path.replace(pictures.TRIMMED, 'models', 1) if cut else path
+    if path.startswith('..') or not access.may_be_sent(request.user, name):
         raise Http404
-    response = serve(request, path, document_root=settings.MEDIA_ROOT)
+    copy = pictures.trimmed(name) if cut else None
+    response = serve(request, copy.name, document_root=copy.parent) if copy else serve(request, name, document_root=settings.MEDIA_ROOT)
     # A browser keeps a picture and does not ask again: no picture ever changes under its address (a new or
-    # replaced one gets an address of its own: models.KeptIn), so a page of them is not a request for each.
-    response['Cache-Control'] = 'private, max-age=31536000, immutable'
+    # replaced one gets an address of its own: models.KeptIn), so a page of them is not a request for each. (One that
+    # could not be cut this time is sent whole, and asked for again.)
+    response['Cache-Control'] = 'private, no-cache' if cut and not copy else 'private, max-age=31536000, immutable'
     return response

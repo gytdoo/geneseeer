@@ -4,7 +4,7 @@
 
 Each building's floors as plans, with what is in them where it stands: rooms, devices, wall jacks and cable runs.
 
-![The map of a school's first floor: rooms, devices and cable runs, a camera's field of view in the cafeteria, the legend, and the camera's own panel at the left](screenshots/map.png)
+![The map of a school's first floor: rooms, devices and cable runs, a camera's field of view in the cafeteria, and the camera's own panel at the left](screenshots/map.png)
 
 **On this page**
 
@@ -37,8 +37,11 @@ place, one line for the building and its floor ("High School · 2nd floor", wher
 room. Click any of them to go back up to it: the place's line, to the floor.
 
 A room, device or wall jack clicked on the map from farther out than its row in the panel would show it is brought
-nearer, as its row brings it. Already that close, or closer, the map stays where it is. So it does with a tool in
-hand (a room being drawn, a cable routed, a distance measured, something being placed): the click is the tool's.
+nearer, as its row brings it: a room until it and what stands next to it fill the view, a gym as much as a classroom.
+A cable is brought nearer about the place on it that was clicked. Already that close, or closer, the map stays where it
+is. So it does with a tool in hand (a room being drawn, a cable routed, a distance measured, something being placed):
+the click is the tool's. On a phone or a tablet, zoomed out to where devices are dots, a cable takes no tap: the tap
+goes to the room the cable crosses.
 
 **The floor's lists.** With nothing open, the panel shows the floor: how many rooms it has, and how many devices. Each
 count is a button. **Rooms** lists the floor's room types with how many rooms each has, the building's first and then
@@ -59,17 +62,20 @@ moves to one that is reached while out of sight. (A cable is opened from what it
 
 ## Layers
 
-**Layers** (a menu at the top right of the map) shows or hides device types, wall jacks, camera views and each kind of
-cable, and **Hide all** at the head of Devices and of Cables switches all of them off at once, or back on. Under
-**Map** it has a button apiece for the outdoor areas, the tracing image, the legend, labels and room sizes; the
-tracing image and the legend are shown to begin with, the outdoor areas, the labels and the room sizes are not. (A login shown no device types and no wiring, a guest as it
-starts, has no Devices part there and no Labels, and its rooms' panels and its Help say nothing of devices.)
+**Layers** (a menu at the top right of the map) says what the map shows. Under **Map** it has a button apiece for the
+outdoor areas, the tracing image, the legend, labels and room sizes; the tracing image and the legend are shown to
+begin with, the outdoor areas, the labels and the room sizes are not. Under it are the device types, wall jacks, camera
+views and each kind of cable, and **Hide all** at the head of Devices and of Cables switches all of them off at once, or
+back on. On a phone it opens as a sheet from the foot of the screen, over the panel's, so that the map stays in sight
+while what it shows is switched. (A login shown no device types and no wiring, a guest as it starts, has no Devices part
+there and no Labels, and its rooms' panels and its Help say nothing of devices.)
 
 **Labels** puts a card with its name beside each marker that has room for one: where markers stand close together (a
 whole floor in view) cards are left off rather than piled up, and appear as the map is zoomed in. A card stands clear
-of the rooms' names, and a room's name of a marker at the room's middle: it goes under the marker, as a caption, or
-over it, or beside it (in a hallway), wherever its room has the room for both; in a room too small for both, the name
-stands over the marker.
+of the rooms' names, and a room's name of the markers in its room: it goes to the nearest clear place under, over or
+beside one of them. Where its room has no clear place for all of it, the number stands there alone, and the words come
+back as the map is zoomed in; in a room too small for that, it stands over the marker. (With **Room sizes**
+on, a name is never cut to its number; paper has ways of its own, below.)
 
 With **Outdoor areas** off, as they start, the map is the building alone: the lots, walks and fields go, and with them what stands
 out on them (a camera on a pole in a lot) and what the cameras on the building see of them, while what is on the
@@ -86,6 +92,27 @@ The view of the whole floor keeps clear of what floats over the map: where a roo
 the buttons along the top, the plan is fitted beside them, and at any zoom the floor's edge can be panned out from
 under them.
 
+With Edit on there is ground about a floor to draw the next room on. Zoomed in, a floor with no tracing image can be
+moved aside until no more than its edge is in view. One that is only begun (less than half of its tracing image drawn
+over; with none, less than 150 feet across) also zooms out past what is drawn so far, to the whole image or to 150
+feet. Nothing moves by itself as its first rooms are drawn.
+
+The **legend**, at the foot of the map, begins as a pill with the compass on it. Pressed, it opens: which way north
+is, and a row for each kind of room and cable shown on this floor. It stays as it was left. On a phone it lies over
+the plan, folded or open: the map there is too small to stand a plan beside it, so nothing is fitted about it (the
+floor's edge can still be panned out from under the pill), and open it is never taller than the map leaves it. On
+paper it is always whole.
+
+What stands on the map is drawn smaller as the map is zoomed out, so that the plan and the rooms' names stay in sight.
+Close up a marker is whole; from there it shrinks along with its room, but more slowly, and is never too small to make
+out. Where an icon could no longer be read, a device is a dot in its type's color (a square one for a cart, a shelf or
+a stack), without its icon or what stands on its corners, and the wall jacks are left off. A dot is still its
+device: pointed at, it says its name, and a click opens it (beside the dot, the click is the room's). The network's own
+places keep their icons at any distance, to be found on a whole floor: a rack, and a switch or a patch panel that stands
+outside one. So does the one that is open, ringed, and the one that would take what is being placed or carried. With
+**Labels** on, a dot has its card as a marker has, wherever there is room for one; the network's own places are seen to
+first. On paper every marker has its icon, however small, and every wall jack is there.
+
 The map comes with its page already drawn on the floor it opens on (the one asked for, else the last one looked at),
 its view set and its panel filled; a drag, a swipe or a pinch stops at the floor's edges rather than sliding back from
 beyond them, and pointing at another building's or floor's choice in the panel (or reaching it with Tab) starts
@@ -96,11 +123,33 @@ in its place once the floor has come.
 
 While the panel's edge is dragged the map holds still: what is on it stays where it is on the screen, and the panel
 covers or uncovers it. Let go, the map settles into the room it has, in one movement (a view of the whole floor is
-fitted again). The panel keeps its width with Edit on or off.
+fitted again). The panel keeps its width with Edit on or off. A phone's line for Undo and Save does the same from
+above: it comes down over the top of the map as Edit is switched on, the map's buttons going down before it, and goes
+back up as it is switched off, and what is on the map stays where it is on the screen meanwhile.
 
-**Measure** measures the distance between two points. **Print** prints the floor as Layers has it, on a page turned to
-its shape, with the legend beside the plan wherever it would otherwise lie over a room. **Help**, at the foot of the
-panel, summarizes the controls.
+**Measure** measures the distance between two points. **Help**, at the foot of the panel, summarizes the controls.
+
+### Printing
+
+**Print** asks what the page is to be before the browser's own print window opens:
+
+- **Paper** and **Orientation**: Letter or A4 (whichever the printer has), Legal, Tabloid or A3, turned to the floor's
+  shape unless you choose.
+- **On the page**: the title and date, the legend, the room list, room sizes, outdoor areas, devices, wall jacks,
+  labels, camera views and cables, of those the floor has. They start as Layers has them, and what you choose here
+  changes nothing on the screen. Of devices and cables, the types shown in Layers are printed. The **tracing image** is
+  left off unless you tick it.
+
+If the browser's print window shows another paper, choose the same one there.
+
+The browser remembers the paper, and whether the title, the legend and the room list are printed. The browser's own
+Print command prints the same page without asking.
+
+Every room's name is on it: paper cannot be zoomed, so a name with no room for the size it has on the screen is written
+smaller, or up a narrow room. A room too small for that has its number alone, or a letter, and the room list, which says
+what those stand for, is under the plan, or on a page after it where the plan would be much smaller for it. With the room
+list off, such a room has its number, or nothing. The plan is beside the legend or above it wherever the legend would
+otherwise lie over a room.
 
 ## Editing the map
 
@@ -187,7 +236,8 @@ markers at the cable's ends: a press on the device's marker always takes the dev
 the zoom the map has gets its square once zoomed in.
 
 **Auto-route** draws a typical route: out of the room, along the hallways, to the wiring closet. On one cable it draws
-that cable; on the floor's panel it draws every cable that is recorded and has no route yet. Something just outside
+that cable; on the floor's panel it draws every cable that has no route yet, one whose other end is not recorded too
+(to the closet nearest to it, by the hallways). Something just outside
 the building (a camera on an outside wall, an access point under a canopy) is cabled straight in through the wall. No
 cable is drawn across an outdoor area: a run to a sign at the road is underground, and is drawn by hand. Between two
 things in one room (a player and its screen) a device's other cable is one straight run. Auto-route works on a
@@ -237,7 +287,9 @@ that address.
 
 A **camera** can show its field of view as a cone. Turn it on in the camera's panel, set its width and range (60
 degrees and 130 feet to start with), and aim it by dragging the handle at the end of the cone or by typing a compass
-direction (0 is north, 90 is east). The cone stops at walls and fades with distance.
+direction (0 is north, 90 is east). The cone stops at walls and fades with distance. It is drawn faintly, so that a
+hall's cameras do not cover the plan between them, and in full while its camera is selected or pointed at; on paper
+every cone is in full.
 
 Hallways and entrances that adjoin are treated as open to each other; every other room outline is a wall, unless the
 room is marked an **Open area** in its panel (a kitchen's stations, a dining room, a commons): such a room has no wall
@@ -305,7 +357,7 @@ device's own files, what is recorded in a cart, what is plugged into a switch; w
 the activity log says what went. Undo right after placing something deletes it again, and asks. Deleting is not
 undone. The others are a room's, a device's or a wall jack's **reference photo** (saved as it is chosen; removing it
 asks first), a device's **files** (each kept as it is chosen, and deleted at once, which asks first), a switch port's
-**state** (its tag is pressed to step it through unknown, enabled and disabled), and **Record a panel port**, a small
+**status** (its tag is pressed to step it through unknown, enabled and disabled), and **Record a panel port**, a small
 form of its own under a patch panel's ports (its own button records the port at once; a port typed there and left is
 saved by Save with the rest).
 

@@ -13,6 +13,7 @@ each model's and device's, and each login's own.
 - [Addresses](#addresses)
 - [Links and access](#links-and-access)
 - [Files](#files)
+- [Previews](#previews)
 - [Adding files](#adding-files)
 - [Changing and moving files](#changing-and-moving-files)
 - [Files on the map and on pages](#files-on-the-map-and-on-pages)
@@ -23,15 +24,16 @@ each model's and device's, and each login's own.
 
 **Downloads** keeps files to download, each in its place, at an address of its own. The panel lists the collections a
 login has at its top, the one open full size; the page opens on the first of them (**My files**, for a login that has
-them). For an admin, the bar over the list shows how the disk is used at a glance: what this copy keeps, part by part
-(its files by kind, backups, pictures, database and logs), everything else on the disk as **System** (only the data
-folder is looked into), and what is free; pressed, it lists each part with its size.
+them). For an admin, **Storage** at the foot of the panel, over Help, shows how the disk is used at a glance: what is
+free, a bar of the disk, and under it what this copy keeps (**Installation**) and everything else on the disk
+(**System**: only the data folder is looked into); pressed, it opens onto each part with its size (its files by kind,
+backups, pictures, database and logs).
 
 | Collection | What it holds | Who reads it |
 |:---|:---|:---|
 | **General** | The files tied to nothing: apps, installers, licenses, OS images | Every login given General |
 | **Buildings** | A directory for each building | Whoever is given General and shown the building, once it holds files; its managers and the admins, even empty |
-| **Devices & models** | The files for every device of one model, and each device's own | The logins given Devices & models (neither shared role, to begin with) |
+| **Devices & models** | The files for every device of one model, and each device's own | The logins given Devices & models (neither shared preset, to begin with) |
 | **Users** | Everyone's own files: each person's and each local account's | The admins |
 | **My files** | A login's own files | That login, with My files on, and the admins (in Users) |
 
@@ -41,7 +43,9 @@ folder is looked into), and what is free; pressed, it lists each part with its s
 
 They are kept in **folders**, up to ten deep, which go with the files: the list on the stage has the folders of what
 is open first (each saying how many files it holds, however deep, and how large they are), then its files. A folder
-opened is the heading of the panel's stack, alone, with the place and the folders over it as lines above it.
+opened is the heading of the panel's stack, alone, with the place and the folders over it as lines above it. What is
+known of it (where it is, its tags, what it holds, its access, when it was added) is under that; on a phone, behind
+**About this folder**, so that its files come first.
 
 Files and folders carry **tags**, as a Mac's do: a name and one of seven colors, shown as a dot before it, any number
 to each. The tags carried in what is open (in it or in any folder under it) are listed in the panel, each with how
@@ -80,7 +84,7 @@ at once, marked as added, its × taking it away again, and each × on one there 
 managers and the admins see it even empty; a manager given no General has Buildings alone.
 
 Replaced from a map file, a building keeps its directory, and who may see it here (said, where the file differs); one
-whose directory holds files is not deleted from Settings.
+whose directory holds files or folders is not deleted from Settings.
 
 ### Devices & models
 
@@ -92,7 +96,7 @@ device's panel on the map (its own, and under **For every** *model*, its model's
 
 > [!NOTE]
 > Because a configuration can hold passwords, they are a permission of their own, and a login without it is shown no
-> sign of them: not the collection, not a device's Files, not a search result. Neither shared role (Email logins,
+> sign of them: not the collection, not a device's Files, not a search result. Neither shared preset (Email logins,
 > Guest) has it to begin with. A device's own files go with it: whoever cannot see the device cannot see them, and
 > deleting the device deletes them; deleting a model deletes its files.
 
@@ -123,9 +127,9 @@ Every file has an address that is its place, its folders and its name, and every
 
 | Address | What it is |
 |:---|:---|
-| `/downloads/HR/Staff-Handbook.pdf` | Downloads that file |
+| `/downloads/HR/Staff-Handbook.pdf` | The file itself: a picture, a PDF, a video, a recording or a .txt file opens in the browser, anything else is downloaded |
 | `/downloads/HR/` | Opens Downloads in that folder |
-| `/downloads/HR/?file=Staff-Handbook.pdf` | Opens the file there |
+| `/downloads/HR/?file=Staff-Handbook.pdf` | Opens the file in Downloads, with its [preview](#previews) |
 | `/downloads/buildings/Lakeview/` | Where a building's begin |
 | `/downloads/models/HP LaserJet Pro M402n/` | Where a model's begin |
 | `/downloads/devices/9027/` | Where a device's begin, by its id: device names repeat |
@@ -163,7 +167,8 @@ for as long as that stays as it is. Each mark is an icon and a word.
 An admins-only file or folder is not listed, counted, found nor opened, anywhere (the map's device panel, a model's
 page and a person's too), as a device's files are not for a login without Devices & models; an admins-only folder goes
 with everything in it, and closes it: whatever its own access, all of it is admins only, by its link too (a password
-in it, its own or a folder's, is still asked of the admins, marked with the lock and "· password").
+in it, its own or a folder's, is still asked of the admins, marked with the lock and "· password"). A device or a model
+that has one is deleted, and such a model merged into another, by an admin alone: the file would go unseen.
 
 What is not there for a login is not named to it either: a name one of them has is refused saying only that it can't
 be used (two can't have one address), a file added under it is numbered without saying why, and a tag only they carry
@@ -173,8 +178,8 @@ is no tag to it.
 
 Any of the four can be **in the network only** ("· in the network" after its word): then it is downloaded only from
 inside the network, by everyone, admins too. Outside it, a login that may see such a file is shown it muted, marked
-**In the network only**, without its Download or Copy link, and its address says it is available inside the network
-only; a folder so is listed muted and not opened; anyone not logged in is asked to log in.
+**In the network only**, without its preview, Download or Copy link, and its address says it is available inside the
+network only; a folder so is listed muted and not opened; anyone not logged in is asked to log in.
 
 ### Defaults
 
@@ -213,8 +218,8 @@ anyone with their links."
 
 ### A file's password
 
-Opened by someone not logged in, a link downloads a public file at once; one with a password asks for it on a page of
-its own. Wrong passwords are counted twice over:
+A public file's link opens or downloads it at once. One with a password asks for it first: on a page of its own, or,
+with the file open in Downloads, where its preview will stand. Wrong passwords are counted twice over:
 
 | Wrong passwords | How many, as a copy starts |
 |:---|:---|
@@ -242,17 +247,17 @@ Tries that come together are checked as they come, as many at once as are left b
 it is), and only a wrong one counts: a class typing the right one together is let in.
 
 The count ends an hour after the last wrong one, or with a new password. A right one holds for that file in that
-browser for ten minutes.
+browser for ten minutes, and for four hours for a video or a recording already playing.
 
 </details>
 
 ### A folder's page
 
 A folder made public, or given a password, itself or by a folder over it, gives anyone with its link a bare page: its
-name, and what of it lets them in too, its folders (each a page of its own, a level down) and its files (each
-downloaded at its address), and nothing else of the app; of what is over it, only a line back up to the folder it is
-in, where that folder is such a page that lets them in too; its password is asked once, and holds for ten minutes for
-everything in it under that password.
+name, and what of it lets them in too, its folders (each a page of its own, a level down) and its files (a name opens
+its file, as its link does; the arrow beside it downloads it), and nothing else of the app; of what is over it, only a
+line back up to the folder it is in, where that folder is such a page that lets them in too; its password is asked
+once, and holds for ten minutes for everything in it under that password.
 
 A folder that only follows General's or Buildings' public default is no such page: its files are public, each by its
 own link.
@@ -263,14 +268,53 @@ beside it (Settings → Activity).
 
 ## Files
 
-A file has one name, its own: what it is listed and downloaded as. Its name opens it, a level under its folder, with
-what is known of it in the panel (where it is, its tags, its size, who added it and when, its SHA-256 whole, its
-notes), the other files of the folder listed under it, and on the stage what kind of file it is, with **Download** (on
-a phone, where the panel stands over the stage, **Download** and **Copy link** stand under its heading). The download
-button in each row downloads it without opening it.
+A file has one name, its own: what it is listed and downloaded as. Its name opens it, and so does its icon, a level
+under its folder: what is in it on the stage (its [preview](#previews)), with **Download**, **Open** (in a new tab, what
+a browser opens) and **Copy link** over it; in the panel what is known of it (where it is, its tags, its access, its
+size, who added it and when, its SHA-256 whole, its notes), and under that the other files of the folder. On a phone
+what is known of it comes after the preview. The download button in each row downloads a file without opening it.
 
-A file is always downloaded, never opened in the browser, whatever it is. Each shows the start of its SHA-256; click
-it to copy the whole, to check a download against what its maker publishes.
+The two arrows over a preview go to the file before it and the one after it, in the order the list had, and so do ← and
+→ on the keyboard. Back up from a file, the list stands where that file is in it.
+
+### List and Cards
+
+**List** has a row for each file. It has a **Tags** and a **Notes** column where a file or folder it lists has any, and
+with Edit on, where each is something to set. Each file shows the start of its SHA-256, with its size: click it to copy
+the whole, to check a download against what its maker publishes (it is whole at the file's own level). Under the day a
+file was added is who added it, for a login that may see notes; the time is the day's title.
+
+**Cards** has a card for each, for finding a file by how it looks: its picture, or its ending where it is none, its
+name, its tags, its size and its day, and its Download. The folders come first, as in the list. The choice goes along
+to the folders and the files opened from there.
+
+![A folder of photos in Downloads as cards, each file under its own picture](screenshots/cards.png)
+
+## Previews
+
+Whoever may download a file may look at it first. A preview is asked for as the download is: the password of a file
+that has one is asked first, and a file kept in the network is shown only inside it.
+
+| The file | What is shown |
+|:---|:---|
+| A picture: .jpg, .png, .webp, .gif | The picture, at most 1,600 pixels on its longer side (**Open** and **Download** give the file itself) |
+| A .pdf | Its pages, in the browser's own viewer. On a touch screen, **Open** shows them instead |
+| A video: .mp4, .m4v, .mov, .webm, .ogv | A player |
+| A recording: .mp3, .m4a, .aac, .wav, .ogg, .oga, .opus, .flac | A player |
+| Text: .txt, .log, .conf, .md, .json, and any other file that turns out to be text (a drawing or a page written as text, as .svg, .dxf and .rtf are, aside) | Its first 4,000 lines, up to 128 KB |
+| A sheet: .csv, .tsv | Its rows, up to 128 KB, 6,000 cells and 40 columns |
+| A .zip | The names, sizes and dates of the files in it, up to 1,000 of them. Nothing is unpacked |
+| Anything else | What kind of file it is |
+
+A part says that it is one ("The first 4,000 lines"). What cannot be shown says so in place of its preview: a picture
+that is none or is too large to open (64 MB, or 50 million pixels), a video of a kind the browser does not play.
+
+The text of a device's or a model's file, and of any file that holds a private key, is covered until **Show contents**
+is pressed: a configuration can hold passwords, and others may be looking at the screen.
+
+A picture is its own icon wherever files are listed: in Downloads, on the map, on a model's page and a person's, in
+the search and on a shared folder's page. One whose password has not been given shows its ending. The small pictures
+and the previews are copies, made when first looked at and kept in the data folder's `cache/`, which is in no backup.
 
 ## Adding files
 
@@ -279,7 +323,9 @@ each as large as the login's own limits allow (Max file size, Storage quota), in
 typed for them: a general file, a building's, a model's (choosing the model, at the front of Devices & models), a
 device's own, a person's or a local account's (at the front of Users: **Whose** finds anyone as a name is typed,
 people with their face or initials and job title, local accounts by their icon; a name typed and not picked is taken
-as typed) or one's own.
+as typed) or one's own. With a tag chosen, the list being what carries it, **Add files** and **Add folder** stay over
+the list, and the tag's name is already in the first **Tags** box of each: what is added there carries it, and so is
+listed there, unless the name is taken out.
 
 The upload's progress is shown under the bar, and the page holds still until it is done. On the map, a device's upload
 shows its progress in the device's panel, whatever else is opened meanwhile, and leaving the page while one goes asks
@@ -289,27 +335,31 @@ Each keeps its file's name; one named as a file or a folder already in that fold
 numbered, "Guide (2).pdf", as a browser numbers a second download (a name too long for its number is cut short before
 it).
 
-**Add folder** makes a folder in the folder open, Edit on or not (not in one ten deep already). An upload that would
+**Add folder** makes a folder in the folder open, with the tags typed for it, Edit on or not (not in one ten deep
+already). An upload that would
 leave less than 256 MB free on the server's disk is refused.
 
 ## Changing and moving files
 
 With Edit on, a file is renamed where its name stands (its ending, such as .pdf, stays as it is), given notes and tags
-(a tag typed in its row, each box one tag of up to 40 characters; a new name makes a new tag, in the next color),
-taken off a tag (its ×), moved, or deleted, in its row or opened, with Save.
+(a tag typed in **Add a tag** under its tags, each box one tag of up to 40 characters; a new name makes a new tag, in
+the next color), taken off a tag (its ×), moved, or deleted, in its row or opened, with Save. Under its name in the row
+are the folder it is in (the box marked with a folder) and who its link lets in, side by side where both can be read
+whole and one over the other where they cannot. As cards, its name, its folder and Delete are on its card; the rest is
+changed in its row or with the file open. With Edit on, the icon of a file or a folder, or a file's picture, opens it.
 
 A folder is changed in its row of the list the same way: renamed where its name stands, tagged, moved, and deleted
 with everything still in it as the Save leaves it, so what is moved out of it in the same Save stays (Save says first
 what goes with it, counting where every row of the list will be, and a folder whose contents have changed since, even
-one file swapped for another, is not deleted); its icon still opens it. Opened, the same is done at its heading (its
-name, its **In** box, Delete).
+one file swapped for another, is not deleted). Opened, the same is done at its heading (its name, its **In** box,
+Delete).
 
 ### Moving
 
-To move a file or a folder, drag it by its icon onto a folder in the list, onto a line above in the panel (the place's
-top, or a folder over what is open), or, in a search, which lists what is deeper, onto the heading (the folder open,
-or the place's top); or type where it goes in the box under its name; on a touch screen, rest a finger on it a moment
-first.
+To move a file or a folder, drag it by its icon or its picture onto a folder in the list, onto a line above in the
+panel (the place's top, or a folder over what is open), or, in a search, which lists what is deeper, onto the heading
+(the folder open, or the place's top); or type where it goes in the box under its name; on a touch screen, rest a
+finger on it a moment first.
 
 None is offered that it, or a folder in it, would be more than ten deep in, nor a folder in itself, and a Save whose
 moves together would make one so is refused. A move into a folder that has the name already is refused, though a name
@@ -332,6 +382,9 @@ says why).
 
 ## Files on the map and on pages
 
+A device's files are in its panel on the map, a model's and a person's on their pages. A name opens its file in
+Downloads, and the arrow beside it downloads it.
+
 In a device's panel on the map, with Manage, **Add files** at the end of the Files line asks where they go: to that
 device alone, or to every device of its model. With Edit on, each file there has a delete button, which for a model's
 file deletes it for every device of the model (it says so first). These are saved at once, as a photo is. On a model's
@@ -340,13 +393,13 @@ page and a person's, **Add files** and (with Edit on) the trash icons are in the
 ## Long lists
 
 A list of the panel with more than a hundred rows (a district's people, a place's tags) shows a hundred, and its box
-finds the others as it is typed. The stage's list shows a hundred rows to begin with (its folders, then its files),
-with Show more and Show all.
+finds the others as it is typed. The stage's list shows a hundred rows or cards to begin with (its folders, then its
+files), with Show more and Show all (2,000 rows at the most on one page).
 
 ## Logs
 
-Uploads are noted in the activity log, and downloads in the downloads log beside it (Settings → Activity), with who
-did them.
+Uploads are noted in the activity log; downloads, and files looked at (*viewed*), in the downloads log beside it
+(Settings → Activity), with who did them. The small pictures in a list are not noted.
 
 ---
 

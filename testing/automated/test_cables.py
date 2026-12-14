@@ -29,10 +29,10 @@ class CableTests(Base):
         return self.client.get(f'/api/floors/{self.floor.id}/').json()
 
     def test_hdmi_from_a_player_to_its_projector_is_read_from_both_ends(self):
-        r = self.cables(self.player, {'kind': 'hdmi', 'to_device': self.projector.id, 'notes': '  in the   ceiling '})
+        r = self.cables(self.player, {'kind': 'hdmi', 'to_device': self.projector.id, 'notes': '  in the ceiling,  \r\nover the door '})
         self.assertEqual(r.status_code, 200, r.content)
         cable = Cable.objects.get()
-        self.assertEqual(r.json()['cables'], [{'id': cable.id, 'kind': 'hdmi', 'notes': 'in the ceiling', 'drawn': False, 'to_device': self.projector.id,
+        self.assertEqual(r.json()['cables'], [{'id': cable.id, 'kind': 'hdmi', 'notes': 'in the ceiling,\nover the door', 'drawn': False, 'to_device': self.projector.id,
                                                'to_jack': None, 'name': 'Lab projector', 'floor': self.floor.id, 'via': None}])
         self.assertEqual(self.detail(self.projector)['cables_in'], [{'id': cable.id, 'kind': 'hdmi', 'device': self.player.id, 'name': 'Lab Apple TV', 'floor': self.floor.id}])
         self.assertEqual(self.floor_json()['cables'], [{'id': cable.id, 'kind': 'hdmi', 'device': self.player.id, 'to_device': self.projector.id, 'to_jack': None, 'route': []}])
@@ -218,7 +218,7 @@ class CableTests(Base):
         Building.objects.update(hidden=False)
         self.show_guests(*DeviceType.objects.all())
         self.client.logout()
-        self.client.post('/accounts/login/', {'username': '', 'password': ''})
+        self.client.post('/accounts/login/', {'guest': '1'})
         shown = self.detail(self.player)
         self.assertEqual((shown['cables'], shown['cables_in'], shown['runs_here'], self.floor_json()['cables']), ([], [], [], []))
 

@@ -11,14 +11,18 @@ dialogs, which every page may need.{% endcomment %}
     {# (Downloads opens on a login's first collection: its own files, where it has them, and an email login's is called so.) #}
     {% if sees_downloads %}{% if my_files %}{% firstof 'My files' as files_named %}{% else %}{% firstof 'Downloads' as files_named %}{% endif %}<a href="{{ downloads_home }}" {% if request.path|slice:':11' == '/downloads/' %}aria-current="page"{% endif %} aria-label="{{ files_named }}" title="{{ files_named }}">{% icon 'download' %}<span>{{ files_named }}</span></a>{% endif %}
     {# (With accounts waiting for approval, Settings says how many, at its corner: .due.) #}
-    {% if admin %}<a class="wide-only" href="{% url 'settings' %}" {% if request.path|slice:':10' == '/settings/' or request.path|slice:':10' == '/mapfiles/' or request.path|slice:':8' == '/design/' %}aria-current="page"{% endif %} {% if waiting_logins %}title="Settings: {{ waiting_logins }} waiting for approval" aria-label="Settings, {{ waiting_logins }} waiting for approval"{% else %}title="Settings" aria-label="Settings"{% endif %}>{% icon 'gear' %}<span>Settings</span>{% if waiting_logins %}<b class="due" aria-hidden="true">{{ waiting_logins }}</b>{% endif %}</a>{% endif %}
+    {% if admin %}<a class="unless-compact" href="{% url 'settings' %}" {% if request.path|slice:':10' == '/settings/' or request.path|slice:':10' == '/mapfiles/' or request.path|slice:':8' == '/design/' %}aria-current="page"{% endif %} {% if waiting_logins %}title="Settings: {{ waiting_logins }} waiting for approval" aria-label="Settings, {{ waiting_logins }} waiting for approval"{% else %}title="Settings" aria-label="Settings"{% endif %}>{% icon 'gear' %}<span>Settings</span>{% if waiting_logins %}<b class="due" aria-hidden="true">{{ waiting_logins }}</b>{% endif %}</a>{% endif %}
   </nav>
   <div class="find" role="search">
     {# (A login searches what it is shown, and says so.) #}
     {% if details %}{% firstof 'Search everything' as searches %}{% elif sees_map and sees_people %}{% firstof 'Search the map and people' as searches %}{% elif sees_map %}{% firstof 'Search the map' as searches %}{% elif sees_inventory and sees_people %}{% firstof 'Search inventory and people' as searches %}{% elif sees_people %}{% firstof 'Search people' as searches %}{% elif sees_inventory %}{% firstof 'Search inventory' as searches %}{% else %}{% firstof 'Search' as searches %}{% endif %}
-    <label>{% icon 'search' %}<input type="search" id="find" {% if sees_inventory %}data-inventory="1"{% endif %} {% if sees_people %}data-people="1"{% endif %} placeholder="{{ searches }}" aria-label="{{ searches }}" autocomplete="off"
+    <label>{% icon 'search' %}<input type="search" id="find" placeholder="{{ searches }}" aria-label="{{ searches }}" autocomplete="off"
       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="findresults"></label>
-    <ul id="findresults" role="listbox" aria-label="Search results" hidden></ul>
+    {# (What is found, in parts, and under it the lists that hold all of it: ui.js fills the one and leads the others to what was typed. People is offered where someone was found.) #}
+    <div id="findresults" role="listbox" aria-label="Search results" hidden><div class="found"></div>
+      {% if sees_inventory or sees_people %}<div class="allin" role="group" aria-label="See all"><span></span>
+        {% if sees_inventory %}<a class="goto" role="option" tabindex="-1" href="{% url 'inventory' %}?view=list" title="Looks in notes, specs and rooms too">Inventory {% icon 'arrow' %}</a>{% endif %}
+        {% if sees_people %}<a class="goto" role="option" tabindex="-1" href="{% url 'people' %}" data-for="person" title="Looks in rooms and equipment too">People {% icon 'arrow' %}</a>{% endif %}</div>{% endif %}</div>
     <span id="findstatus" class="sr" role="status"></span>
   </div>
   {% if editable %}
@@ -40,19 +44,25 @@ dialogs, which every page may need.{% endcomment %}
   {% endif %}
   <details class="menu who">
     {# (An email login goes by its person's name: me, access.called.) #}
-    {# (On a phone its menu holds Settings: the count of those waiting for approval stands at its corner there.) #}
+    {# (In a phone's bar, which has no room for it among the sections, its menu holds Settings: the count of those waiting for approval stands at its corner there. frame.css: compact.) #}
     <summary title="{% if guest %}Guest{% else %}Logged in as {{ me.name }}{% endif %}"><span class="avatar" aria-hidden="true">{% if guest %}{% icon 'people' %}{% else %}{{ me.initials }}{% endif %}</span>
-      {% if waiting_logins %}<b class="due phone-only" aria-hidden="true">{{ waiting_logins }}</b>{% endif %}<span class="sr">Account: {% if guest %}guest{% else %}{{ me.name }}{% endif %}</span><span class="name" aria-hidden="true"><b>{% if guest %}Guest{% else %}{{ me.short }}{% endif %}</b>{% if my_role_name == 'Admin' %}<small>Admin</small>{% endif %}</span><span class="chev">{% icon 'chevron' %}</span></summary>
+      {% if waiting_logins %}<b class="due if-compact" aria-hidden="true">{{ waiting_logins }}</b>{% endif %}<span class="sr">Account: {% if guest %}guest{% else %}{{ me.name }}{% endif %}</span><span class="name" aria-hidden="true"><b>{% if guest %}Guest{% else %}{{ me.short }}{% endif %}</b>{% if my_role_name == 'Admin' %}<small>Admin</small>{% endif %}</span><span class="chev">{% icon 'chevron' %}</span></summary>
     <form method="post" action="{% url 'logout' %}" class="pop choices">
       {% csrf_token %}
       {% if guest %}
       <p>You are browsing as a <b>guest</b>.</p>
+      <div class="choice"><span>{% icon 'palette' %} Theme</span>{% theme_switch %}</div>
+      {% include 'inventory/_helplink.html' %}
+      <hr>
       <button type="submit">{% icon 'key' %} Log in</button>
       {% else %}
       <p>Logged in as <b>{{ user.username }}</b><br>{% if my_role_name == 'Admin' %}Admin: can change everything and use Settings{% else %}Role: {{ my_role_name }}{% endif %}</p>
-      {% if admin %}<a class="phone-only" href="{% url 'settings' %}">{% icon 'gear' %} Settings{% if waiting_logins %} <b class="due">{{ waiting_logins }}<span class="sr"> waiting for approval</span></b>{% endif %}</a>{% endif %}
+      {% if admin %}<a class="if-compact" href="{% url 'settings' %}">{% icon 'gear' %} Settings{% if waiting_logins %} <b class="due">{{ waiting_logins }}<span class="sr"> waiting for approval</span></b>{% endif %}</a>{% endif %}
       {% if me.person %}<a href="{% url 'person' me.person %}">{% icon 'user' %} My profile</a>{% endif %}
       <a href="{% url 'password' %}">{% icon 'key' %} Change password</a>
+      {# (How this browser shows the pages, light or dark: kept by it, as Edit is, not with the login.) #}
+      <div class="choice"><span>{% icon 'palette' %} Theme</span>{% theme_switch %}</div>
+      {% include 'inventory/_helplink.html' %}
       <hr>
       <button type="submit">{% icon 'logout' %} Log out</button>
       {% endif %}
@@ -68,6 +78,7 @@ question asked on leaving with changes unsaved. The button that goes ahead is th
 <dialog id="askbox" class="ask" aria-labelledby="asktitle" aria-describedby="asktext">
   <h2 id="asktitle"></h2>
   <p id="asktext"></p>
+  <label id="askalso" class="check" hidden><input type="checkbox"> <span></span></label>
   <label id="askpass" hidden>Your password <input type="password" autocomplete="current-password" spellcheck="false"></label>
   <div class="actions"><button type="button" data-do="cancel"></button><button type="button" data-do="ok"></button></div>
 </dialog>

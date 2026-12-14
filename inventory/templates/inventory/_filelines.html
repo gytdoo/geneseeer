@@ -1,0 +1,21 @@
+{% load assets %}{% comment %}What is known of a file open in Downloads, a line each, as a person's page has it: under its heading in the panel on a
+computer, and on a phone under what it shows of itself (the panel's foot: frame.css), which is what it was opened for. With
+Edit on, the folder it is in, its tags, who its link lets in and its notes are boxes where they stand (its mark dragged onto a folder moves it there too),
+and it can be deleted at the foot. Each part of it that holds a box is a row to the page's Save (data-row, ui.js), as a row of the list is: of what was not
+changed here nothing is sent, so a level left open does not put back what someone else has changed since. f: the file.{% endcomment %}
+<div class="lines">
+  {% if f.device %}<div class="line"><span>For</span><div class="v chips">{% ref f.device %}</div></div>
+  {% elif f.product %}<div class="line"><span>For</span><div class="v chips"><span>Every</span>{% ref f.product %}</div></div>
+  {% elif f.person and not mine %}<div class="line"><span>For</span><div class="v chips">{% ref f.person %}</div></div>{% endif %}
+  {% if in_folders %}{% if editing %}<label class="line" data-row><span>In</span><input type="text" name="f{{ f.pk }}-in" value="{{ f.folder_box }}" list="folderpaths" placeholder="{{ place.name }}" autocomplete="off" spellcheck="false" aria-label="Folder of {{ f.filename }}"{% if f.warns %} data-warns="{{ f.warns }}"{% endif %}></label>
+  {% else %}<div class="line"><span>In</span><div class="v">{{ place.name }}{% if f.folder_box %} / {{ f.folder_box }}{% endif %}</div></div>{% endif %}
+  <div class="line" data-row><span>Tags</span><div class="v fields">{% include 'inventory/_filetags.html' with x=f p='f' called=f.filename quiet_none=True %}</div></div>{% endif %}
+  {# Who its link lets in, always said here (its mark, and what the link does), and changed here with Edit on, where this login may. (Kept in the network and looked at from outside it, that it is not available here is said once, where its Download would stand.) #}
+  <div class="line" data-row><span>Access</span><div>{% if f.reach_choices %}{% include 'inventory/_access.html' with x=f p='f' %}{% else %}<p class="chips">{% include 'inventory/_reach.html' with r=f.mark %}</p>{% endif %}
+    <small>{{ f.mark.does }}{% if not f.own_reach %} {{ f.default_said }}{% endif %}</small></div></div>
+  <div class="line"><span>Added</span><div class="v">{{ f.added|date:"M j, Y" }}{% if f.added_by and details %} by <b>{{ f.added_by }}</b>{% endif %}</div></div>
+  {% if f.sha256 %}<div class="line"><span>SHA-256</span><div class="v"><button type="button" class="hash whole" data-copy="{{ f.sha256 }}" title="Click to copy" aria-label="Copy the SHA-256 of {{ f.filename }}"><span>{{ f.sha256|breakable }}</span></button></div></div>{% endif %}
+  {% if editing %}<label class="line" data-row><span>Notes</span>{% grows 'f' f.pk '-notes' said=f.notes hint='e.g. version, what it is for' %}</label>
+  {% elif f.notes %}<div class="line"><span>Notes</span><div class="v">{{ f.notes }}</div></div>{% endif %}
+</div>
+{% if editing %}<p data-row><label class="remove wordy" title="{% if f.product and not f.device %}Delete this file for every device of the model{% else %}Delete this file{% endif %}"><input type="checkbox" name="f{{ f.pk }}-remove" aria-label="Delete {{ f.filename }}">{% icon 'trash' %} <span>Delete this file</span></label></p>{% endif %}

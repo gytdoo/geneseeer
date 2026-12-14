@@ -85,7 +85,7 @@ class Box:
             chosen = [value for value, selected in self.choices if selected]
             self.drawn = chosen[0] if chosen else self.choices[0][0] if self.choices else ''
         elif node.tag == 'textarea':
-            self.drawn = node.words()
+            self.drawn = node.words().removeprefix('\n')           # (the line break straight after the tag is no part of what is in it)
         elif self.type in ('checkbox', 'radio'):
             self.drawn, self.on = 'checked' in held, held.get('value', 'on')
         else:

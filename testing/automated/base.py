@@ -99,6 +99,8 @@ class Base(TestCase):
         from inventory import links, security
         self.addCleanup(setattr, web, 'sending', web.sending)
         web.sending = threading.BoundedSemaphore(web.FILES)
+        self.addCleanup(setattr, web, 'playing', web.playing)
+        web.playing = threading.BoundedSemaphore(web.FILES)
         for kept in ('default', 'addresses'):
             caches[kept].clear()
         links._slowed.clear()

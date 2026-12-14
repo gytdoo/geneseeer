@@ -152,6 +152,14 @@ class HandingOutTests(FilesBase):
         self.assertIn('attachment; filename="report.html"', r['Content-Disposition'])
         self.assertIn('sandbox', r['Content-Security-Policy'])
 
+    def test_a_file_goes_out_in_pieces_of_the_size_the_server_sets(self):
+        # (Django's own pieces are 4 KB: a download ran at a fifth of its speed, and many at once held up the pages.)
+        from config import web
+        self.add(upload('image.iso', b'0' * (2 * web.PIECE + 5)))
+        self.client.force_login(self.viewer)
+        pieces = [len(piece) for piece in self.client.get(self.path(Download.objects.get())).streaming_content]
+        self.assertEqual(pieces, [web.PIECE, web.PIECE, 5])
+
     def test_taking_a_file_is_noted_with_who_took_it(self):
         from inventory import security
         self.add(upload('driver.exe'))
@@ -329,13 +337,13 @@ class FindingTests(FilesBase):
         self.for_model('Aruba AP-515', upload('ap515-fw.bin'))
         self.client.force_login(self.viewer)
         found = lambda q: [(r['name'], r['url'], r['where']) for r in self.client.get(f'/api/search/?q={q}').json()['results'] if r['kind'] == 'file']
-        self.assertEqual(found('upd'), [('UPD-7.1.exe', '/downloads/?file=UPD-7.1.exe', 'File')])     # (to the file itself: its folder's page, the file open)
-        self.assertEqual(found('drivers'), [('UPD-7.1.exe', '/downloads/?file=UPD-7.1.exe', 'File')])
+        self.assertEqual(found('upd'), [('UPD-7.1.exe', '/downloads/?file=UPD-7.1.exe', '')])     # (to the file itself: its folder's page, the file open)
+        self.assertEqual(found('drivers'), [('UPD-7.1.exe', '/downloads/?file=UPD-7.1.exe', '')])
         self.assertEqual((found('config'), found('fw')), ([], []))
         self.client.force_login(self.it)
         # (each leads to Downloads opened on what it is for: the device, the model)
-        self.assertEqual(found('config'), [('ap1-config.txt', f'/downloads/devices/{self.ap1.pk}/?file=ap1-config.txt', 'File · AP-1')])
-        self.assertEqual(found('fw'), [('ap515-fw.bin', '/downloads/models/Aruba%20AP-515/?file=ap515-fw.bin', 'File · Aruba AP-515')])
+        self.assertEqual(found('config'), [('ap1-config.txt', f'/downloads/devices/{self.ap1.pk}/?file=ap1-config.txt', 'AP-1')])
+        self.assertEqual(found('fw'), [('ap515-fw.bin', '/downloads/models/Aruba%20AP-515/?file=ap515-fw.bin', 'Aruba AP-515')])
 
     def test_the_page_opens_on_the_general_files_and_narrows_each_list_its_own_way(self):
         self.add(upload('a.exe'), **{'new-tag': 'Apps'})
@@ -355,6 +363,33 @@ class FindingTests(FilesBase):
         self.assertEqual((under, [(c['name'], c['n']) for c in page['stack']['before']], [(c['name'], c['n']) for c in page['stack']['after']], page['stack']['head']['name']),
                          ({'Models': [('Aruba AP-515', 2)], 'Devices': [('AP-1', 1)]}, [('General', 2), ('Buildings', 0)], [], 'Devices & models'))      # (the collections about the one open; a model counts its own files and its devices')
         self.assertEqual([c['name'] for c in self.client.get(f'/downloads/?tag={apps.pk}').context['stack']['up']], ['General'])        # (a tag is a level down)
+
+    def test_a_row_says_each_thing_once(self):
+        """A row of the list says a file's size, the start of its SHA-256 (all of it copied by a press), the day it was
+        added and by whom. What a model's file is for is said by the line over the model's files and, at the model's own
+        level, by the heading: no column says it again in every row. For and Location are columns where a device has a
+        file of its own."""
+        self.for_model('Aruba AP-515', upload('c.bin'))
+        model = paths.place_path('model', self.ap_model.pk, paths.Known())
+        cols = lambda address: (lambda page: (page.context['for_column'], page.content.decode()))(self.client.get(address))
+        for address, for_column in (('/downloads/models/', True), (model, False)):          # (the model's files alone)
+            f, page = cols(address)
+            self.assertEqual(f, for_column, address)
+            for gone in ('Every one', 'data-label="Location"'):
+                self.assertNotIn(gone, page, address)
+            whole = Download.objects.get(filename='c.bin').sha256
+            self.assertRegex(page, rf'<td class="n" data-label="Size"><div class="fields"><span>\d+\xa0bytes</span><button type="button" class="hash" data-copy="{whole}"[^>]*>SHA-256 {whole[:8]}…</button></div></td>\s*'
+                             r'<td class="quiet" data-label="Added"><div class="fields"><span class="keep" title="Added [^"]+">[^<]+</span><small>by <b>it</b></small></div></td>')
+        self.assertIn('For every device of this model', cols(model)[1])
+        self.put_on(self.ap1, upload('d.cfg'))          # (one of its devices has a file of its own: whose each is, and where that one is)
+        for address in ('/downloads/models/', model):
+            f, page = cols(address)
+            self.assertTrue(f, address)
+            self.assertNotIn('data-label="Location"', page, address)
+            self.assertRegex(page, r'<td class="for" data-label="For"><div class="chips place"><a class="ref ref-device"[^>]*>.*?</a><small>Northgate(, [^<]+)?</small></div></td>', address)          # (where a device is stands under its name, from the outside in)
+        own = self.client.get(model).content.decode()
+        self.assertIn('<td class="for" data-label="For"><div class="chips"></div></td>', own)          # (the model's file, at the model's level: nothing to say)
+        self.assertIn('class="hash whole"', self.client.get(model + '?file=c.bin').content.decode())          # (whole, to copy, at the file's own level)
 
 
 class KeepingTests(FilesBase):
@@ -453,6 +488,19 @@ class OutOfSightTests(FilesBase):
         self.assertEqual((said['ok'], said['message']), (False, f'"{long[:40]}…" is too long: a tag\'s name can be up to 40 characters.'))
         self.assertEqual((Tag.objects.count(), Download.objects.filter(filename='b.iso').exists()), (1, False))
 
+    def test_what_is_added_with_a_tag_open_goes_with_the_tag_however_the_same_save_names_it(self):
+        """With a tag open, the forms that add hold its name (1.2). Found in review: renamed in the same Save, the tag
+        was looked for by the old name once it had the new one, so what was added came with a new tag of the old name,
+        and stood outside the list it was added to. One deleted in the same Save came back likewise."""
+        self.add(upload('a.exe'), **{'new-tag': 'Forms'})
+        tag = Tag.objects.get()
+        self.assertTrue(self.add(upload('b.pdf'), **{f't{tag.pk}-name': 'Paperwork', 'new-tag': 'Forms'})['ok'])
+        self.assertEqual([(t.pk, t.name, t.files.count()) for t in Tag.objects.all()], [(tag.pk, 'Paperwork', 2)])
+        self.assertTrue(self.add(**{f't{tag.pk}-name': 'Office', 'adding': 'folder', 'new-folder': 'HR', 'new-folder-tag': 'Paperwork'})['ok'])
+        self.assertEqual([(t.pk, t.name, t.files.count(), t.folders.count()) for t in Tag.objects.all()], [(tag.pk, 'Office', 2, 1)])
+        self.assertTrue(self.add(upload('c.pdf'), **{f't{tag.pk}-remove': 'on', 'new-tag': ['Office', 'Plans']})['ok'])
+        self.assertEqual([(t.name, t.files.count()) for t in Tag.objects.all()], [('Plans', 1)])
+
     def test_a_long_name_is_kept_whole(self):
         long = 'Very long driver package name ' * 8 + '.zip'
         self.assertTrue(self.add(upload(long))['ok'])
@@ -521,7 +569,7 @@ class FilesByRoleTests(FilesBase):
         self.assertContains(self.client.get('/accounts/login/'), 'Continue as guest')
         Role.objects.filter(key='guest').update(map='')
         self.assertNotContains(self.client.get('/accounts/login/'), 'Continue as guest')
-        self.client.post('/accounts/login/', {'username': '', 'password': ''})
+        self.client.post('/accounts/login/', {'guest': '1'})
         self.assertNotIn('_auth_user_id', self.client.session)
 
     def test_a_restricted_devices_files_are_out_of_every_list_search_and_delete_for_a_role_not_shown_it(self):
@@ -637,6 +685,20 @@ class StaffFilesTests(FilesBase):
             other.delete()                                  # and deleted with them
         self.assertFalse(Download.objects.exists())
 
+
+    def test_added_at_the_front_of_users_they_carry_the_tags_typed(self):
+        """The Add form at Users' front has a Tags box, as the one on a person's own files has: the tags typed are that
+        person's own. With a tag of the front chosen (every user's tag of one name), its name stands in the first box,
+        so that what is added there is listed there."""
+        self.save_as(self.it, f'/people/{self.teacher.pk}/', **{'new-file': [upload('Lesson plans.docx')], 'new-for': 'person', 'new-person-id': self.teacher.pk})      # (Users is there once anything is kept for someone)
+        said = self.save_as(self.it, '/downloads/people/', **{'new-file': [upload('Field trip.mp4')], 'new-for': 'person', 'new-person': 'Avery Collins', 'new-tag': ['Trips', '']})
+        self.assertTrue(said['ok'], said)
+        self.assertEqual(list(self.teacher.downloads.get(filename='Field trip.mp4').tags.values_list('name', 'person')), [('Trips', self.teacher.pk)])
+        page = self.client.get('/downloads/people/?tagged=trips')
+        self.assertEqual((page.context['adds'], [f.filename for f in page.context['rows']]), (True, ['Field trip.mp4']))
+        self.assertContains(page, 'name="new-tag" maxlength="40" list="filetags" value="Trips"')
+        self.assertContains(self.client.get('/downloads/people/'), 'name="new-tag" maxlength="40" list="filetags" placeholder')
+
     def test_they_are_theirs_and_the_admins_and_shown_to_nobody_else(self):
         self.save_as(self.it, f'/people/{self.teacher.pk}/', **{'new-file': [upload('Gradebook.xlsx')], 'new-for': 'person', 'new-person-id': self.teacher.pk})
         f = Download.objects.get()
@@ -647,7 +709,7 @@ class StaffFilesTests(FilesBase):
         self.assertNotContains(self.client.get(f'/people/{self.teacher.pk}/'), 'Gradebook')
         self.assertEqual([r for r in self.client.get('/api/search/?q=gradebook').json()['results'] if r['kind'] == 'file'], [])
         said = self.save_as(office, f'/people/{self.teacher.pk}/', **{'new-file': [upload('x.pdf')], 'new-for': 'person', 'new-person-id': self.teacher.pk})
-        self.assertEqual((said['ok'], 'cannot add or change files for a staff member' in said['message']), (False, True))
+        self.assertEqual((said['ok'], 'cannot add or change files for this person' in said['message']), (False, True))
         self.as_(office)
         self.assertEqual(self.client.post('/downloads/people/', {'new-file': [upload('x.pdf')], 'new-for': 'person', 'new-person': 'Avery Collins'}).status_code, 404)
         Role.objects.filter(key='guest').update(own_files=True, downloads='view')        # (a guest is anyone: no files are its own)
@@ -670,7 +732,7 @@ class StaffFilesTests(FilesBase):
         home = paths.place_path('person', self.teacher.pk, paths.Known())
         self.assertEqual(downloads.first_page(avery), home)        # Downloads opens on their own files, not the general ones
         page = self.client.get(home)
-        self.assertEqual((page.context['view'], page.context['stack']['head']['name'], [f.filename for f in page.context['rows']]),
+        self.assertEqual((page.context['collection'], page.context['stack']['head']['name'], [f.filename for f in page.context['rows']]),
                          ('mine', 'My files', ['Lesson plans.docx']))
         self.assertEqual(page.context['page'].views, ['mine', 'general'])
         self.assertEqual((self.client.get(self.path(mine)).status_code, self.client.get(self.path(not_mine)).status_code), (200, 404))
@@ -722,6 +784,21 @@ class StaffFilesTests(FilesBase):
 
 
 class ModelPageFilesTests(FilesBase):
+    def test_a_models_files_stand_with_what_is_known_of_it_over_the_buildings_it_is_in(self):
+        """On a model's page its files follow what is known of it, in the stack's own part of the panel (drawn again in
+        place with it), and the buildings it is in come after them: the list of those is as long as the buildings are
+        many, and nothing of the model itself waits under it."""
+        from inventory.models import Floor
+        annex = Floor.objects.create(building=Building.objects.create(name='Annex'), name='1')
+        Device.objects.create(floor=annex, type=self.ap, name='AP-2', x=5, y=5, product=self.ap_model)          # (in two buildings: the list of them is offered)
+        self.for_model(self.ap_model.label, upload('ap515-manual.pdf'))
+        html = self.client.get(f'/inventory/models/{self.ap_model.pk}/').content.decode()
+        stack = html.split('<div id="stack" class="flow" data-swap>', 1)[1].split('<div class="foot">', 1)[0]
+        self.assertLess(stack.index('<span>Category</span>'), stack.index('<section class="files" id="files">'))
+        self.assertLess(stack.index('ap515-manual.pdf'), stack.index('popovertarget="narrow"'))
+        self.assertLess(stack.index('popovertarget="narrow"'), stack.index('aria-label="Buildings"'))
+        self.assertEqual(html.count('id="files"'), 1)
+
     def test_a_save_that_merges_the_model_away_takes_along_the_files_added_and_renamed_in_it(self):
         from django.contrib.messages import get_messages
         url, kept = f'/inventory/models/{self.ap_model.pk}/', Product.objects.create(maker='Aruba', name='AP-515 Campus')
@@ -908,10 +985,19 @@ class RoomForUploadsTests(FilesBase):
         page = self.client.get('/downloads/')
         disk = page.context['disk']
         self.assertEqual([p['key'] for p in disk['parts']], ['general', 'device', 'people', 'backups', 'pictures', 'database', 'other', 'system'])
-        self.assertContains(page, 'class="menu usage')
+        # (In the panel's foot, over the page's help: it is about the whole installation, and the list's bar holds only what is about
+        # the list. The foot is drawn again in place as the stack is, and is the same at every level: a file's own too.)
+        html = page.content.decode()
+        self.assertLess(html.index('id="stack"'), html.index('<div class="foot"><div id="footing" class="flow" data-swap>'))
+        self.assertLess(html.index('<div class="foot">'), html.index('<details class="usage" id="usage"'))
+        self.assertLess(html.index('<details class="usage" id="usage"'), html.index('id="help"'))
+        self.assertLess(html.index('id="help"'), html.index('<main'))
+        self.assertNotIn('usage', re.search(r'<header class="listbar">.*?</header>', html, re.S).group(0))
+        self.add(upload('a.txt'))
+        self.assertContains(self.client.get('/downloads/?file=a.txt'), '<details class="usage" id="usage"', 1)
         self.staff_may(downloads='view')
         self.as_(self.viewer)
-        self.assertNotContains(self.client.get('/downloads/'), 'class="menu usage')
+        self.assertNotContains(self.client.get('/downloads/'), 'class="usage')
 
 
 class OneNameTests(FilesBase):
@@ -980,13 +1066,69 @@ class OneNameTests(FilesBase):
         self.assertEqual([(f.filename, f.folder_said) for f in rows], [('handbook.pdf', 'HR'), ('leave.pdf', 'HR / Forms'), ('plain.pdf', 'HR / Forms')])        # (and where each is)
         self.assertEqual((forms.files.count(), hr.files.count()), (2, 1))
 
+    def test_tags_and_notes_are_columns_where_a_row_has_any(self):
+        """A column in which no row drawn says anything is not drawn. While editing, a box for it is something to fill in."""
+        self.add(upload('plain.txt'))
+        self.client.cookies[cookie('editing')] = '0'
+        page = self.client.get('/downloads/')
+        self.assertEqual((page.context['tags_column'], page.context['notes_column'], page.context['columns']), (False, False, 5))          # (the last, for its Delete, kept for who may edit)
+        for gone in ('<th>Tags</th>', '<th>Notes</th>', 'data-label="Tags"', 'data-label="Notes"'):
+            self.assertNotContains(page, gone)
+        self.add(upload('tagged.txt'), **{'new-tag': 'Policy'})
+        self.client.cookies[cookie('editing')] = '0'
+        page = self.client.get('/downloads/')
+        self.assertEqual((page.context['tags_column'], page.context['notes_column'], page.context['columns']), (True, False, 6))
+        self.assertContains(page, '<th>Tags</th>')
+        self.add(upload('noted.txt'), **{'new-notes': 'Read first.'})
+        self.client.cookies[cookie('editing')] = '0'
+        page = self.client.get('/downloads/')
+        self.assertEqual((page.context['notes_column'], page.context['columns']), (True, 7))
+        self.assertContains(page, '<span class="clamp" title="Read first.">Read first.</span>')
+        # Narrowed to the one file that has neither, neither is a column; with Edit on both are boxes.
+        Download.objects.exclude(filename='plain.txt').delete()
+        Tag.objects.all().delete()
+        self.assertEqual(self.client.get('/downloads/').context['columns'], 5)
+        self.client.cookies[cookie('editing')] = '1'
+        page = self.client.get('/downloads/')
+        self.assertEqual((page.context['tags_column'], page.context['notes_column'], page.context['columns']), (True, True, 7))
+
+    def test_the_list_keeps_its_bar_under_a_tag_and_over_nothing(self):
+        """The bar over the list is the same bar wherever the list is. Add and Sort stay with a tag chosen: what is
+        added there carries the tag, whose name stands in the first Tags box of each form. They stay over a list of
+        one, and Sort over a list of none, which says how many it lists all the same."""
+        self.add(upload('loose.txt'), **{'new-tag': 'Policy'})
+        policy = Tag.objects.get(name='Policy')
+        at = f'/downloads/?tag={policy.pk}'
+        page = self.client.get(at)
+        self.assertEqual((page.context['adds'], page.context['adds_folder'], page.context['listed']), (True, True, 1))
+        for seen in ('name="new-tag" maxlength="40" list="filetags" value="Policy"', 'name="new-folder-tag" maxlength="40" list="filetags" value="Policy"', '<details class="menu sorts">'):
+            self.assertContains(page, seen)
+        self.assertNotContains(self.client.get('/downloads/'), 'list="filetags" value=')         # (no tag chosen: nothing is typed for anyone)
+        # Added there as the forms send it: a file and a folder that carry the tag, and so are listed under it at once.
+        self.add(upload('rules.pdf'), at=at, **{'new-tag': ['Policy', '']})
+        said = self.client.post(at, {'new-folder': 'Board', 'new-folder-tag': ['Policy', 'Minutes'], 'adding': 'folder'}, headers={'X-Requested-With': 'fetch'}).json()
+        self.assertTrue(said['ok'], said)
+        self.assertEqual(sorted(Folder.objects.get(name='Board').tags.values_list('name', flat=True)), ['Minutes', 'Policy'])
+        page = self.client.get(at)
+        for seen in ('Added the folder Board.', 'Made the tag Minutes.'):          # (said on the page drawn next, as every save is)
+            self.assertContains(page, seen)
+        self.assertEqual(([o.name for o in page.context['folder_rows']], [f.filename for f in page.context['rows']]), (['Board'], ['loose.txt', 'rules.pdf']))
+        said = self.client.post('/downloads/', {'new-folder': 'Plain', 'new-folder-tag': '', 'adding': 'folder'}, headers={'X-Requested-With': 'fetch'}).json()
+        self.assertEqual((said['ok'], Folder.objects.get(name='Plain').tags.count()), (True, 0), said)          # (none typed, none carried)
+        # Over nothing: it says so, and keeps its Sort. Nothing is added at Buildings' front, a tag of the front chosen or not.
+        empty = self.client.get('/downloads/buildings/')
+        self.assertEqual((empty.context['listed'], empty.context['adds']), (0, False))
+        for seen in ('<b>0</b> files', '<details class="menu sorts">'):
+            self.assertContains(empty, seen)
+        self.assertFalse(self.client.get('/downloads/buildings/?tagged=policy').context['adds'])
+
     def test_a_file_opens_on_its_own_level_under_where_it_is(self):
         self.add(upload('one.pdf'), upload('two.pdf'))
         one = Download.objects.get(filename='one.pdf')
         page = self.client.get('/downloads/?file=one.pdf')
         self.assertEqual((page.context['level'], [layer['name'] for layer in page.context['stack']['up']]), ('file', ['General']))
         self.assertEqual([(c['name'], c['on']) for c in page.context['under'][0]['rows']], [('one.pdf', True), ('two.pdf', False)])
-        self.assertContains(page, 'href="/downloads/one.pdf" download')          # (the room its preview will take: and Download)
+        self.assertContains(page, 'href="/downloads/one.pdf?as=save"')          # (Download, over what it shows of itself)
         self.client.cookies.pop(cookie('editing'), None)                    # (reading: its name a link, not a box)
         self.assertContains(self.client.get('/downloads/'), 'href="/downloads/?file=one.pdf"')       # (its name leads there)
         with self.captureOnCommitCallbacks(execute=True):
@@ -1004,18 +1146,21 @@ class FileLevelTests(LinksBase):
         self.client.cookies[cookie('editing')] = '0'
         return self.client.get(paths.file_page(f, paths.Known()), REMOTE_ADDR=at).content.decode()
 
-    def test_on_a_phone_its_download_stands_under_its_heading(self):
+    def test_what_can_be_done_with_it_stands_over_what_it_shows_and_what_is_known_of_it_after(self):
+        """On a phone the page is read from its top: the file's name, its Download, what it shows of itself, and then what is
+        known of it, in the panel's foot (which a computer draws right under the heading)."""
         level = self.level(self.handbook)
-        under = re.search(r'<div class="actions phone-only">(.*?)</div>', level, re.S)
-        self.assertTrue(under and f'href="{self.path(self.handbook)}" download' in under.group(1) and 'data-link' in under.group(1))     # (Download and Copy link, under the heading)
-        self.assertIn('<div class="actions wide-only">', level)               # (and on the stage beside the panel, on a computer)
+        bar = re.search(r'<header class="listbar">.*?</header>', level, re.S).group(0)
+        self.assertTrue(f'href="{self.path(self.handbook)}?as=save"' in bar and 'data-link' in bar)
+        panel, foot = level.index('<div class="panel">'), level.index('<div class="foot">')
+        self.assertTrue(panel < level.index('<h2>Handbook.pdf</h2>') < foot < level.index('<span>SHA-256</span>') < level.index('<main class="stage'))
 
     def test_kept_in_the_network_it_is_said_once_from_outside(self):
         self.set(self.handbook, 'public', inside=True)
         level = self.level(self.handbook, OUTSIDE)
         self.assertIn('<span>Public · in the network</span>', level)          # (its one mark: who its link lets in)
         self.assertNotIn('data-away', level)                                  # (no second mark saying the same)
-        self.assertEqual(level.count('Available inside the network only.'), 2)        # (where its Download would stand: on the stage, and under its heading on a phone)
+        self.assertEqual(level.count('Available inside the network only.'), 1)        # (in the place of what it would show)
         self.assertNotIn(f'href="{self.path(self.handbook)}" download', level)
         self.assertNotIn('Available inside the network only.', self.level(self.handbook))           # (inside it: nothing of the sort)
 
@@ -1032,6 +1177,46 @@ class FileLevelTests(LinksBase):
         self.client.cookies[cookie('editing')] = '1'
         row = next(r for r in re.findall(r'<tr class="removable[^"]*".*?</tr>', self.client.get('/downloads/HR/').content.decode(), re.S) if 'Handbook' in r)
         self.assertIn('<div class="chips"></div>', row)                       # (empty, so the stylesheet leaves it out: the box that adds one stands by its label)
+
+    def test_a_row_being_edited_stands_as_it_is_read(self):
+        """With Edit on a file's row keeps the shape it is read in: its name in a box the size of its words, and under it,
+        side by side, the folder it is in (a box marked with a folder) and who its link lets in. The place to add a tag
+        stands under its tags as a place to add a mention; at the file's own level it is a box on a line of the panel."""
+        self.client.force_login(self.it)
+        self.client.cookies[cookie('editing')] = '1'
+        row = next(r for r in re.findall(r'<tr class="removable[^"]*".*?</tr>', self.client.get('/downloads/HR/').content.decode(), re.S) if 'Handbook' in r)
+        name, _, pair = row.partition('</td>')[0].partition('<div class="fields beside">')
+        self.assertRegex(name, rf'<textarea name="f{self.handbook.pk}-name" rows="1" cols="12"[^>]* data-one[^>]*>\nHandbook</textarea>')       # (never smaller than a short name needs; a long one folds)
+        self.assertRegex(pair, rf'^<label class="iconbox" title="The folder it is in" style="--letters:4"><span class="ico".*?</span><input type="text" name="f{self.handbook.pk}-in" value="HR" list="folderpaths"')          # (the room of what it says, and so beside the other only where both are whole)
+        self.assertIn(f'<select name="f{self.handbook.pk}-access"', pair)
+        self.assertIn(f'<span class="fields" data-more><input type="text" class="addchip" size="9" name="f{self.handbook.pk}-tag"', row)
+        self.handbook.notes = 'Read before the first day: what the district expects, and whom to ask.'
+        self.handbook.save()
+        row = next(r for r in re.findall(r'<tr class="removable[^"]*".*?</tr>', self.client.get('/downloads/HR/').content.decode(), re.S) if 'Handbook' in r)
+        self.assertIn(f'<textarea name="f{self.handbook.pk}-notes" rows="1" cols="64"', row)       # (nor larger than sixty-four letters: the list shares its room out)
+        level = self.client.get(paths.file_page(self.handbook, paths.Known())).content.decode()
+        self.assertIn(f'<span class="fields" data-more><input type="text" name="f{self.handbook.pk}-tag"', level)
+        self.assertNotIn('class="iconbox"', level.partition('<section class="stage')[0])          # (in the panel the folder's box has its label, In)
+
+    def test_who_added_it_is_drawn_as_a_name_and_its_sha_in_groups(self):
+        """Found in the 1.2 look: an account named it read "Nov 19, 2026 by it"; and the SHA-256 left four letters on a
+        line of their own, where its groups of eight can be compared a group at a time."""
+        level = self.level(self.handbook)
+        self.assertRegex(level, r'<span>Added</span><div class="v">\w+ \d+, \d+ by <b>it</b></div>')
+        self.assertRegex(level, rf'data-copy="{self.handbook.sha256}"[^>]*><span>(?:[0-9a-f]{{8}}<wbr>){{7}}[0-9a-f]{{8}}</span></button>')          # (what is copied is the whole of it; in a piece of its own: straight in the button, a Firefox set its letters far apart)
+        folder = self.client.get('/downloads/HR/').content.decode()
+        self.assertRegex(folder, r'<span>Added</span><div class="v">\w+ \d+, \d+( by <b>it</b>)?</div>')
+
+    def test_the_button_to_what_is_listed_wears_its_mark(self):
+        """On a phone what is a level down waits behind a button: a funnel where it filters what is open (its tags), the
+        mark of the places it leads to where it does not."""
+        from inventory.icons import ICONS
+        self.client.force_login(self.it)
+        mark = lambda at: re.search(r'<button type="button" class="sheetbtn"[^>]*><span class="ico"[^>]*><svg[^>]*>(.*?)</svg></span> <span class="grow">(.*?)</span>', self.client.get(at).content.decode()).groups()
+        self.assertEqual(mark('/downloads/buildings/'), (ICONS['building'], 'All buildings'))
+        self.assertEqual(mark('/downloads/models/'), (ICONS['box'], 'Models and devices'))
+        self.handbook.tags.create(name='Policies', color='#1f6feb')
+        self.assertEqual(mark('/downloads/HR/'), (ICONS['filter'], 'Tags'))
 
     def test_each_collections_front_is_named_for_it(self):
         self.client.force_login(self.it)

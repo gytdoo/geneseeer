@@ -45,6 +45,9 @@
     --raised: #ffffff;                                                /* what floats over the rest: menus, dialogs */
     --scrim: color-mix(in oklab, var(--ink) 45%, transparent);        /* what dims the page behind a dialog or a sheet */
     --glass: color-mix(in oklab, var(--surface) 92%, transparent);    /* a surface the map shows through a little */
+    --plate: transparent;                                             /* laid behind a picture of a model: nothing (a dark page: white, which its maker made the picture to stand on) */
+
+    --screen: #000000;                                                /* round a video that is not as wide or as tall as its place */
 
     /* ---------- color: writing and lines ---------- */
     --ink: color-mix(in oklab, var(--main) 14%, #14181a);            /* text */
@@ -84,9 +87,8 @@
     --info-line: color-mix(in oklab, var(--info) 32%, var(--surface));
 
     /* ---------- color: what a thing is, wherever it is mentioned ---------- */
-    --of-room: color-mix(in oklab, var(--highlight) 87%, black);     /* (a room and what is held are drawn in the highlight's own hue, darkened) */
     --of-building: #1f6feb;
-    --of-held: color-mix(in oklab, var(--highlight) 68%, #060606);   /* held (in a cart, on a shelf, by a person) rather than placed on the map */
+    --of-held: color-mix(in oklab, var(--highlight) 68%, #060606);   /* held (in a cart, on a shelf, by a person) rather than placed on the map: the highlight's own hue, darkened */
     --of-nothing: #d6d9de;           /* a room of no type; a swatch with no color */
     --of-device: #5b6670;            /* a device whose type has no color of its own */
     --of-jack: color-mix(in oklab, var(--main) 15%, #818181);        /* a wall jack whose port is not known to be on or off */
@@ -109,6 +111,9 @@
     --tag-edge: color-mix(in oklab, var(--ink) 28%, transparent);       /* round a dot, so that a pale one is seen on white */
     --map-ground: color-mix(in oklab, var(--main) 7%, #f7f7f7);      /* the map where nothing is drawn */
     --map-paper: #ffffff;            /* the map on paper, and the ring round what stands on it */
+    --room-light: 1;                 /* how light a room's color is drawn, of what was chosen for its type... */
+    --room-strength: 1;              /* ...and how strong: as it was chosen (a dark page: half as light and nearly as strong, a deep color for a pale one) */
+    --map-veil: transparent;         /* the same in a browser that cannot work a color out (of before 2024), laid over the color: nothing (a dark page: most of the dark floor) */
 
     /* ---------- type ---------- */
     --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -142,20 +147,22 @@
     --control: 2.25rem;              /* 36: the height of a button, a box to type in */
     --control-sm: 1.75rem;           /* 28: the same where many sit together: in a row of a list, in a toolbar */
     --touch: 2.75rem;                /* 44: the least a finger should have to hit */
+    --touch-line: 2.25rem;           /* 36: ...and where mentions stand one over another, each a line of its own */
     --badge: 1.25rem;                /* 20: the small mark of a thing in a line of text: a device's badge, a face */
+    --badge-lg: 1.75rem;             /* 28: the same at the head of a row, and a pill that leads somewhere. (A mark is drawn one size, whoever points: a finger has its room round what is drawn.) */
     --tile: 2.25rem;                 /* 36: the mark of the thing that is open, at its heading */
     --thumb: 2.5rem;                 /* 40: a small picture in a row */
     --portrait: 5.5rem;              /* 88: a face or a picture at the head of its own page */
     --bar: 3.25rem;                  /* 52: the bar across the top */
     --editline: calc(var(--control) - 2 * var(--s-0) + 2 * var(--s-1) + var(--rule));      /* the line Undo and Save take under it on a phone, its foot drawn with the bar's */
-    --side: 21.5rem;                 /* 344: the panel beside the stage, until its edge is dragged: then the width it was left at (stack.js) */
+    --side: clamp(17.5rem, 100vw - 57.5rem, 21.5rem);      /* 344: the panel beside the stage, until its edge is dragged: then the width it was left at (stack.js). In a window narrower than a desk's it gives the stage its room first: from 1264 it narrows as the window does, down to 280 at 1200, so that a wider window never has a narrower stage */
     --side-least: 17.5rem;           /* 280: the narrowest the panel is made, which everything in it is drawn to fit, */
     --side-most: min(50vw, 40rem);   /* ...and the widest: half the window, and 640 at the most */
     --sheet-least: 10rem;            /* 160: the least a phone's sheet stands open at: let go lower, it folds to its top line */
     --sheet-gap: calc(var(--control) + var(--s-2) + 2 * var(--touch));      /* what the sheet leaves of the map, pulled up all the way: the map's tools and a strip under them */
     --menu: 15rem;                   /* 240: a menu */
     --form: 22rem;                   /* 352: a form that pops open */
-    --preview: min(60dvh, 28rem);    /* the room a file's preview takes, opened in Downloads */
+    --preview: max(20rem, calc(100dvh - var(--bar) - 2 * var(--s-5) - var(--control) - var(--s-4) - 2 * var(--hair)));      /* the room a file's preview has, opened in Downloads: what the window leaves it under the bar over it */
     --field: 14rem;                  /* 224: a box to type in that stands in a row with others; the least room the search is given */
     --field-sm: 7.5rem;              /* 120: the least a box in a row of a list is given */
     --field-xs: 5rem;                /*  80: a box for a number */
@@ -163,33 +170,37 @@
     --tool: 7rem;                    /* 112: the same for a tool of the map's: Measure, which says Stop while it measures */
     --label-wide: 11rem;             /* 176: the same, on a page of settings */
     --chip: 16rem;                   /* 256: the longest a mention of a thing grows before its name is cut short */
-    --model: 11rem;                  /* 176: the least width of a model's card */
+    --model: 13rem;                  /* 208: the least width of a model's card: its name on one line, most often */
+    --card-field: 17rem;             /* 272: the least room a value and its label are given on a card that a list's row has become, before the next stands under it */
     --dialog: 26rem;                 /* 416: a dialog that asks or says; the card at the door */
     --picker: 58rem;                 /* 928: a dialog to pick one of many from... */
     --picker-tall: 44rem;            /* 704: ...and how tall it may stand */
     --pop-tall: 34rem;               /* 544: the tallest a menu grows before it scrolls */
     --pop-form: 40rem;               /* 640: ...and one that holds a form, a finger's larger boxes and all: its button stays in view */
-    --scroll: 24rem;                 /* 384: the tallest a list within a card grows before it scrolls */
     --search: 34rem;                 /* 544: the widest the search in the bar grows */
-    --name: 20rem;                   /* 320: the room this copy's name is given in the bar */
+    --search-tall: 42rem;            /* 672: the tallest what it finds grows before it scrolls */
+    --name: 20rem;                   /* 320: the most room this copy's name is given in the bar (how much of it, the bar measures: stack.js) */
     --measure: 44rem;                /* 704: the widest a column of reading or a form grows */
     --page: 84rem;                   /* 1344: the widest a stage of lists grows */
     --card: 15rem;                   /* 240: the least width of a card in a grid of them */
     /* Sizes that follow the text they stand in, so that they grow with it, and the most of a window something takes. */
     --icon: 1.25em;                  /* an icon beside its word */
     --icon-sm: 1em;                  /* one the height of its text: in a small mark, the tick before a label, a swatch */
+    --letter: 0.55em;                /* the room a letter of running text takes, or a little over: a box that says how many it holds asks for so many */
     --icon-lg: 1.4em;                /* the compass; the least width of a count on a mark */
+    --one-line: calc(var(--leading) * 1em);     /* a line of running text */
     --tick: 1.15em;                  /* a checkbox */
-    --tick-drop: calc((var(--leading) * 1em - var(--tick)) / 2);     /* how far one is let down to stand at the middle of the first line beside it */
+    --tick-drop: calc((var(--one-line) - var(--tick)) / 2);     /* how far one is let down to stand at the middle of the first line beside it */
     --label-drop: calc((var(--leading) * var(--text) - var(--leading-tight) * var(--text-xs)) / 2);     /* how far a label in small capitals is let down to stand at the middle of the line of text beside it */
     --label-drop-box: calc((var(--control) - var(--leading-tight) * var(--text-xs)) / 2);     /* ...and of the box beside it */
+    --box-drop: calc((var(--control) - var(--one-line)) / 2 - var(--hair));     /* how far under its edge the first line stands in a box that grows with its words: of one line, it is as tall as any box */
+    --box-drop-sm: calc((var(--control-sm) - var(--one-line)) / 2 - var(--hair));     /* the same, among small boxes */
     --figures: 4.4em;                /* room for a few figures: a number in a head, a size, a tile */
     --code: 0.93em;                  /* code and addresses beside text */
     --underline: 0.18em;             /* how far under a link its line stands */
     --most-pop: 70dvh;               /* the tallest a menu grows before it scrolls, */
     --most-form: 82dvh;              /* one that holds a form, */
-    --most-sheet: 82dvh;             /* a phone's sheet, */
-    --most-box: 56dvh;               /* and the Layers box over a phone's map */
+    --most-sheet: 82dvh;             /* and a phone's sheet */
     --hair: 1px;                     /* a line */
     --gutter: 0px;                   /* the room this browser keeps for a scrollbar beside the panel (none, where scrollbars lie over the page): measured by stack.js, and told to the panel */
     --page-gutter: 0px;              /* the same room beside the page, which every page but the map keeps (stack.js): the map's bar keeps it too */
@@ -252,9 +263,14 @@
     --t-hold: 450ms;                 /* how long a finger rests on something in a list before it is taken up to be dragged */
     --t-dwell: 350ms;                /* how long what is carried rests on a device's marker before it would be stacked there */
     --t-typing: 350ms;               /* how long typing in a list's search box rests before the list is asked for again */
+    --t-suggest: 150ms;              /* ...and in a box that offers what it finds as it is typed in: the bar's search, a model's box, a person's */
+    --t-done: 1600ms;                /* how long a button shows that what it did is done: Save's tick, a link copied */
+    --t-said: 8000ms;                /* how long what is said in passing stays: what a save did, under the bar; a line at the foot of the map */
     --ease: cubic-bezier(.2, 0, 0, 1);            /* moving or changing size, in sight throughout */
     --ease-enter: cubic-bezier(0, 0, 0, 1);       /* arriving: fast at first, settling at the end */
     --ease-spring: cubic-bezier(.3, 1.4, .5, 1);  /* a small overshoot, for what answers a press */
+    --ease-spread: cubic-bezier(0, 0, .58, 1);    /* spreading out and fading: a ring that draws the eye */
+    --ease-beat: cubic-bezier(.42, 0, .58, 1);    /* swelling and fading back: a glow that draws the eye */
     --travel: 0.5rem;                /* how far something slides as it arrives */
 
     /* ---------- the map's own: what stands on it, and the words written on it ---------- */
@@ -265,9 +281,9 @@
     --marker-icon: 1rem;
     --marker-sm: 1.25rem;            /* 20: a wall jack; a device in a list */
     --marker-sm-icon: 0.75rem;
-    --marker-far: 0.62;              /* how much smaller a device is drawn when the map is zoomed far out... */
-    --marker-far-sm: 0.7;            /* ...and a wall jack */
-    --marker-print: 0.643;           /* ...and on paper */
+    --marker-least: 0.5rem;          /*  8: the smallest one gets, a whole high school on a phone: a dot of its color... */
+    --marker-gear: 1.0625rem;        /* 17: ...or, with its icon, a rack, a switch or a panel standing by itself, and what is open */
+    --view-rest: 0.4;                /* how strongly a camera's view is drawn while its camera is neither open nor pointed at */
     --handle: 1.125rem;              /* 18: what is dragged to aim a camera or move a wall */
     --handle-sm: 0.75rem;            /* 12: what is dragged to shift a stretch of cable */
     --marker-wave: 0.625rem;         /* 10: the waves on the corner of a device that is on Wi-Fi */
@@ -276,19 +292,17 @@
     --map-text: 0.6875rem;           /* 11: a room's name */
     --map-text-sm: 0.59375rem;       /* 9.5: what kind of room; a device's label */
     --map-text-xs: 0.53125rem;       /* 8.5: the same, in a small room */
+    --map-text-fine: 0.46875rem;     /* 7.5: a name on paper in a room too small for it otherwise (under 6 points, as small as a printed map is read) */
+    --key-column: 9.5rem;            /* 152: a column of the list printed under the plan, of the rooms too small for their names */
   }
 
   /* A finger does the pressing: everything pressed is as tall as a finger needs, the small ones too. */
   @media (pointer: coarse) {
     :root { --control: 2.75rem; --control-sm: 2.75rem; }
   }
-  /* A window narrower than a desk's: the panel gives the stage more of it (until its edge is dragged). */
-  @media (max-width: 74.99rem) {
-    :root { --side: 17.5rem; --name: 13rem; }
-  }
   /* A phone: less air round the page. */
   @media (max-width: 47.99rem) {
-    :root { --bar: 3rem; --s-6: 1rem; --s-5: 1rem; }
+    :root { --bar: 3rem; --s-6: 1rem; --s-5: 1rem; --preview: 68dvh; }
   }
   /* The narrowest phones (under 360px): everything pressed a little smaller, 40px, still a finger wide, so that the
      bar's pieces stand on one line. */

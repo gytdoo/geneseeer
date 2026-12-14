@@ -6,16 +6,24 @@ uploaded (PNG, JPEG, WebP, GIF, straight off a phone) is turned into that as it 
 prepare a picture, and what is kept, served and backed up stays small. Only the picture is kept: what a camera
 writes into a photo besides (where it was taken, when, on what) is left behind. (The logo is the one kept otherwise,
 as a PNG: appearance.keep_logo.)
+
+A model's picture is kept whole, and shown cut to the product in it (trimmed).
 """
 import io
+import os
+import shutil
 import threading
 from contextlib import contextmanager
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.db import models
-from PIL import Image, ImageOps
+from django.utils.crypto import get_random_string
+from PIL import Image, ImageChops, ImageOps
+
+from config import hosting
 
 QUALITY = 82                # past this a picture grows much faster than it improves
 NOT_ONE = 'This file is not a supported image. Use PNG, JPEG, WebP or GIF.'
@@ -34,9 +42,9 @@ TOO_LARGE = 'This picture has too many pixels (more than 50 megapixels). Save a 
 _opening = threading.Lock()
 
 
-def standard(file, most):
-    """The picture in an open file, as the bytes of a WebP no more than `most` pixels on its longer side.
-    ValidationError if the file is not a picture."""
+def standard(file, most, plate=''):
+    """The picture in an open file, as the bytes of a WebP no more than `most` pixels on its longer side; one that is
+    see-through laid on a plate of a color, where one is given. ValidationError if the file is not a picture."""
     try:
         file.seek(0)
         with _opening, Image.open(file, formats=FORMATS) as picture:
@@ -51,6 +59,10 @@ def standard(file, most):
             clear = 'A' in picture.getbands() or 'transparency' in picture.info
             picture = picture.convert('RGBA' if clear else 'RGB')
             picture.thumbnail((most, most), Image.Resampling.LANCZOS)
+            if clear and plate:
+                under = Image.new('RGB', picture.size, plate)
+                under.paste(picture, mask=picture.getchannel('A'))
+                picture = under
             out = io.BytesIO()
             picture.save(out, 'WEBP', quality=QUALITY)
             return out.getvalue()
@@ -60,6 +72,111 @@ def standard(file, most):
         raise ValidationError(TOO_LARGE)
     except Exception:           # whatever the file was, it was not a picture (Pillow has many ways of saying so)
         raise ValidationError(NOT_ONE)
+
+
+def measured(file):
+    """A picture's width and height as it is shown (a phone's photo, the way up it was taken), out of the beginning of an
+    open file, without opening the picture; None where they cannot be told."""
+    try:
+        start = file.read(30)
+        if start[:4] == b'RIFF' and start[8:12] == b'WEBP':             # (by hand: the library reads the whole of one, however large, to say as much)
+            kind, number = start[12:16], lambda a, b: int.from_bytes(start[a:b], 'little')
+            wide, high = ((1 + number(24, 27), 1 + number(27, 30)) if kind == b'VP8X' else (number(26, 28) & 0x3FFF, number(28, 30) & 0x3FFF) if kind == b'VP8 '
+                          else (1 + (number(21, 25) & 0x3FFF), 1 + (number(21, 25) >> 14 & 0x3FFF)) if kind == b'VP8L' else (0, 0))
+            return (wide, high) if wide and high else None          # (cut off before it says so, or damaged: 0 pixels are no size)
+        file.seek(0)
+        with Image.open(file, formats=('PNG', 'JPEG', 'GIF')) as picture:
+            wide, high = picture.size
+            on_its_side = picture.format in PHOTOS and picture.getexif().get(0x0112) in (5, 6, 7, 8)
+            return (high, wide) if on_its_side else (wide, high)
+    except Exception:
+        return None
+
+
+# ---------- a model's picture, as it is shown ----------
+# A maker's picture of a product has an empty border round it, white or see-through, and how wide is the maker's choice:
+# shown as it came, the product stands small in its frame. So what is shown is a copy cut to what the picture shows, made
+# the first time it is asked for and kept in the data folder's cache/. The picture itself stays as it was brought in, the
+# copy is in no backup, and one that is deleted is made again.
+TRIMMED = 'trimmed'         # what its address says, under media/ (security.media), in place of the picture's folder
+FAINT = 8                   # (of 255) how little of a see-through picture is nothing: the last of a soft shadow
+PLAIN = 12                  # how far from the color of the border a dot may be and be border: what saving a picture small does to white
+LIGHT = 225                 # a border is as light as this, or it is the product's own edge (a screen's black frame fills its picture to the corners)
+
+
+def content(picture):
+    """The box of what a picture shows (left, top, right, bottom), without the empty border round it: what can be seen
+    through, and then the one light color all four corners have. A picture with neither, a photo of a thing where it
+    stands, is all of it."""
+    whole = (0, 0, *picture.size)
+    left, top, right, bottom = whole
+    if picture.mode == 'RGBA':
+        seen = picture.getchannel('A').point([0] * (FAINT + 1) + [255] * (255 - FAINT)).getbbox()
+        if not seen:
+            return whole                        # (nothing in it at all)
+        left, top, right, bottom = seen
+    shown = picture.crop((left, top, right, bottom))
+    corners = [shown.getpixel((x, y)) for x in (0, shown.width - 1) for y in (0, shown.height - 1)]
+    plain = corners[0][:3]
+    if (min(min(corner[:3]) for corner in corners) >= LIGHT and all(corner[3:] in ((), (255,)) for corner in corners)
+            and all(abs(a - b) <= PLAIN for corner in corners for a, b in zip(corner, plain))):
+        red, green, blue = ImageChops.difference(shown.convert('RGB'), Image.new('RGB', shown.size, plain)).split()
+        away = ImageChops.lighter(ImageChops.lighter(red, green), blue).point([0] * (PLAIN + 1) + [255] * (255 - PLAIN)).getbbox()
+        if not away:
+            return whole                        # (a picture of one color)
+        left, top, right, bottom = left + away[0], top + away[1], left + away[2], top + away[3]
+    air = 2                                     # (the product's own edge is soft: a little of it is as light as the border)
+    return max(0, left - air), max(0, top - air), min(whole[2], right + air), min(whole[3], bottom + air)
+
+
+def trimmed(name):
+    """Where the copy of a model's picture that is shown is kept (name: the picture's, as its row has it), made if it is
+    not there yet. None where none can be made (the picture is gone, the disk is full): the picture itself is shown."""
+    kept = hosting.DATA / 'cache' / 'models' / PurePosixPath(name).name
+    if kept.is_file():
+        return kept
+    part = kept.with_name(f'{get_random_string(16)}.part')
+    try:
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        with default_storage.open(name, 'rb') as file, Image.open(file, formats=FORMATS) as picture:
+            if picture.width * picture.height > 4_000_000:          # (each is kept at 640 pixels, so this is none of ours)
+                return None
+            picture = picture.convert('RGBA' if 'A' in picture.getbands() or 'transparency' in picture.info else 'RGB')
+            box = content(picture)
+            if box == (0, 0, *picture.size):    # (nothing round it to cut: shown as it is)
+                file.seek(0)
+                with open(part, 'wb') as out:
+                    shutil.copyfileobj(file, out)
+            else:
+                picture.crop(box).save(part, 'WEBP', quality=90)          # (saved small once already: this takes next to nothing more away)
+        os.replace(part, kept)
+        return kept
+    except Exception:
+        part.unlink(missing_ok=True)
+        return None
+
+
+def address(name):
+    """The address a model's picture is shown at ('' for none)."""
+    return default_storage.url(f'{TRIMMED}/{PurePosixPath(name).name}') if name else ''
+
+
+def size(name):
+    """How wide and how tall a model's picture is as it is shown, in pixels, so that a page keeps its room before it has
+    come; None where it cannot be read."""
+    try:
+        with Image.open(trimmed(name) or default_storage.path(name), formats=FORMATS) as picture:         # (its header alone is read)
+            return picture.size
+    except Exception:
+        return None
+
+
+def sweep():
+    """The copies of pictures that are gone, let go of, and one left half made (the server stopped): once a day
+    (cli.upkeep_forever)."""
+    for kept in (hosting.DATA / 'cache' / 'models').glob('*'):
+        if not default_storage.exists(f'models/{kept.name}'):
+            kept.unlink(missing_ok=True)
 
 
 _written = threading.local()

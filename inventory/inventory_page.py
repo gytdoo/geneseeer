@@ -16,9 +16,9 @@ from django.utils import timezone
 
 from . import access, exports, people, stack
 from .map_page import change_device
-from .models import SIZES, Building, Device, DeviceType, Item, Person, Product, Room, catalog_order, natural, picks
+from .models import SIZES, Building, Device, DeviceType, Item, Person, Product, Room, catalog_order, kept_lines, natural, picks
 from .models_page import save_models
-from .pages import batches, by_text, changed_note, for_part, number, ordered, posted, save_from, some, sorting, still_there, text, words
+from .pages import as_a_room, batches, by_text, changed_note, columns, for_part, number, ordered, posted, save_from, shares, some, sorting, still_there, text, words
 
 HELD = 'var(--of-held)'     # the color of things that are held somewhere, not placed on the map (tokens.css)
 
@@ -54,7 +54,7 @@ def devices(request, switch, anywhere=False):
     if number(g, 'switch') and access.sees_wiring(request.user):         # what lands on it: by a network cable, or (a phone on a phone system) by another cable into a jack that does
         qs = qs.filter(Q(drop__switch_port__switch=switch) | Q(switch_port__switch=switch) | Q(cables__to_jack__switch_port__switch=switch)).distinct() if switch else qs.none()
     user = request.user
-    for word in words(q):           # (each found by what this login is shown of it)
+    for word in words(as_a_room(q)):           # (each found by what this login is shown of it)
         found = (Q(name__icontains=word) | Q(type__name__icontains=word) | Q(product__name__icontains=word) | Q(product__maker__icontains=word)
                  | Q(room__number__icontains=word) | Q(room__name__icontains=word) | Q(floor__building__name__icontains=word))
         if access.sees_addresses(user):
@@ -151,6 +151,12 @@ PLACES = {'map': 'on the map', 'cart': 'in carts', 'person': 'with people', 'sto
 ORDER = list(PLACES)          # (where two places hold as many, they are said in this order)
 
 
+def computing():
+    """The types and kinds of things that have memory and storage: those that behave as a computer, and what is
+    placed as one (a laptop in a cart: DeviceType.ALIKE)."""
+    return {*DeviceType.objects.filter(role='computer').values_list('name', flat=True), *DeviceType.ALIKE}
+
+
 def by_address(text):
     """What places a row by its IP address: addresses in number order, then anything else written there."""
     try:
@@ -172,9 +178,10 @@ SORT_MENU = [('type', 'Type'), ('name', 'Name'), ('-qty', 'Quantity'), ('maker',
 NOBODY = ('', '')           # whose a row is, as it is put in order by ('whose': last name, first name, as People lists them): nobody's, or of nobody this login is told of
 
 
-def listed_by(user):
-    """What this login's list may be sorted by: never by what it is not shown (whose a device is, its address)."""
-    return {key: how for key, how in LIST_SORTS.items() if {'person': access.sees_equipment(user), 'ip': access.sees_addresses(user)}.get(key, True)}
+def listed_by(user, kind):
+    """What this login's list may be sorted by: never by what it is not shown (whose a device is, its address), nor by
+    type where one is chosen (every row is of it: the list is then by name, unless another order is asked for)."""
+    return {key: how for key, how in LIST_SORTS.items() if {'person': access.sees_equipment(user), 'ip': access.sees_addresses(user), 'type': not kind}.get(key, True)}
 
 
 def unused(g):
@@ -310,7 +317,9 @@ def save_devices(request, did):
         p = f'd{device.pk}-'
         now = {'name': device.name, 'model': device.model, 'memory': device.memory, 'storage': device.storage, 'notes': device.notes, 'ip': device.ip or ''}
         now = access.writable(now, request.user, access.DEVICE)         # (what this login may change: what it is shown)
-        data = {key: text(request, p + key) for key, value in now.items() if key != 'model' and p + key in request.POST and text(request, p + key) != ' '.join(value.split())}
+        data = {key: text(request, p + key) for key, value in now.items() if key not in ('model', 'notes') and p + key in request.POST and text(request, p + key) != ' '.join(value.split())}
+        if 'notes' in now and p + 'notes' in request.POST and kept_lines(request.POST[p + 'notes']) != kept_lines(device.notes):
+            data['notes'] = kept_lines(request.POST[p + 'notes'])
         if 'model' in now and p + 'model' in request.POST:             # (its model: the one picked, by its number, or the name used as typed)
             said, picked = picks(request.POST.getlist(p + 'model'))[0]
             if picked is not None and picked != device.product_id:
@@ -350,7 +359,8 @@ def save_items(request, did):
         detailed = access.sees_details(request.user)            # (its memory, storage and notes: for the logins shown them)
         name, picked = picks(request.POST.getlist(p + 'what'))[0] if p + 'what' in request.POST else (item.label, item.product_id)       # (its model: picked, by its number, or typed)
         row = {'quantity': sent('qty', str(item.quantity)), 'name': name, 'model_id': picked, 'memory': sent('mem', item.memory) if detailed else item.memory,
-               'storage': sent('sto', item.storage) if detailed else item.storage, 'notes': sent('inote', item.notes) if detailed else item.notes}
+               'storage': sent('sto', item.storage) if detailed else item.storage,
+               'notes': kept_lines(request.POST[p + 'inote']) if detailed and p + 'inote' in request.POST else item.notes}
         if request.POST.get(p + 'remove') or not (row['name'] or row['model_id']):
             removed.append(line_said(item, request.user))
             item.delete()
@@ -403,11 +413,12 @@ def inventory_page(request):
         if not kind or r['kind'] == kind:
             placed[r['place']] = placed.get(r['place'], 0) + r['n']
     asked = lambda r: (not where or r['place'] == where) and (not kind or r['kind'] == kind)
+    first = 'name' if kind else 'type'
     shown = [r for r in counted + lines if asked(r)]
     if each:
         # A row for each device that was asked for (narrowed by the database), with the lines held among them, in order.
         these = (found.filter(type__name=kind) if kind else found) if where in ('', 'map') else found.none()
-        by = sorting(g, listed_by(request.user), 'type')
+        by = sorting(g, listed_by(request.user, kind), first)
         rows = ordered(device_keys(these, by.lstrip('-'), several, admin, named) + [r for r in lines if asked(r)], by, LIST_SORTS)
 
     def as_a_file():
@@ -442,8 +453,8 @@ def inventory_page(request):
     if view == 'cards' and g.get('show') == 'all':          # the unused models are on the list: their kinds are in Types too, at zero
         for unlisted in set(unused({key: g.get(key, '') for key in ('building', 'in', 'where', 'switch', 'q')}).values_list('kind', flat=True)):
             tally.setdefault(unlisted or 'Other items', 0)
-    keys = CARD_SORTS if view == 'cards' else listed_by(request.user)
-    sort = sorting(g, keys, '-qty' if view == 'cards' else 'type')
+    keys = CARD_SORTS if view == 'cards' else listed_by(request.user, kind)
+    sort = sorting(g, keys, '-qty' if view == 'cards' else first)
     sections, count, more = cards_drawn(by_model(request, shown, colors, sort), g) if view == 'cards' else ([], 0, 0)
     listed, count, more = some(rows, g) if view == 'list' else ([], count, more)       # the list draws its first rows, and the cards theirs
     drawn = {d.pk: d for ids in batches(r['id'] for r in listed if r['place'] == 'map')
@@ -451,6 +462,18 @@ def inventory_page(request):
     seen = getattr(see, 'types', None)          # (the device types this login is shown, if not all: what a device is in is said only if it is one)
     listed = [r if r['place'] != 'map' else device_line(drawn[r['id']], admin, sees, named, seen) for r in listed if r['place'] != 'map' or r['id'] in drawn]
     buildings = sorted(Building.objects.filter(hidden__in=see), key=lambda b: natural(b.name))
+    # The list's columns that say something in the rows drawn (pages.columns): a device has no quantity, a line that
+    # is held no address. While editing, a box counts: a device's are its person, its address and its notes, a held
+    # line's its notes, and a computer's its specs too, held or not (specced).
+    editing = access.editing(request)
+    if editing and view == 'list':              # (its memory and storage: boxes on what has them, or of which it is not known)
+        have = computing() | {'Other items'}
+        for r in listed:
+            if r.get('item'):                   # (a device's row says so itself: device_line)
+                r['specced'] = bool(r['specs'] or r['kind'] in have)
+    cols = columns(listed, sort, qty=lambda r: r['qty'] != '', person=lambda r: sees.equipment and (r['person'] or editing and r.get('device')),
+                   specs=lambda r: sees.details and (r['specs'] or editing and r['specced']),
+                   ip=lambda r: admin and (r['ip'] or editing and r.get('device')), notes=lambda r: sees.details and (r['notes'] or editing))
     # The panel's stack: every building's inventory or one building's at the top (the buildings about it, folded away
     # behind it when there are more than a few), then what is on a switch, then a type, each a level down; the types
     # are listed under the stack until one is opened. A type opened at the top of every building's lists the
@@ -488,7 +511,7 @@ def inventory_page(request):
         {**stack.choice(f'where:{key}', stack.address(g, where=key), label, n=placed[key], set=f'where={key}'), 'on': where == key, 'none': not placed[key]}
         for key, label in exports.WHERE.items()]
     return render(request, 'inventory/inventory.html', {
-        'rows': listed, 'found': count, 'more': more, 'total': sum(r['n'] for r in shown), 'g': g, 'where': where, 'kind': kind,
+        'rows': listed, 'cols': cols, 'shares': shares(cols, name='quarter' if cols['qty'] or cols['specs'] else 'third', location='fifth' if cols['qty'] else 'quarter', specs='tenth', ip='eighth', person='tenth', notes=''), 'found': count, 'more': more, 'total': sum(r['n'] for r in shown), 'g': g, 'where': where, 'kind': kind,
         'places': [{'key': key, 'label': label, 'n': placed[key]} for key, label in exports.WHERE.items()],
         'stack': levels, 'types': stack.rows('Types', kinds, find='Find a type') if kinds and not kind else None, 'by_kind': by_kind, 'building': building,
         'kind_homes': stack.rows('Buildings', kind_homes, find='Find a building') if kind_homes and not by_kind else None,

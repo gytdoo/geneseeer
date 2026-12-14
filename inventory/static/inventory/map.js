@@ -28,13 +28,17 @@
   // hundreds of markers each ask for theirs as they are made.)
   const tones = new Map();
   const tone = (name) => { if (!tones.has(name)) tones.set(name, token(`--${name}`)); return tones.get(name); };
+  const inPx = (name) => parseFloat(tone(name)) * (tone(name).trim().endsWith('rem') ? parseFloat(getComputedStyle(document.documentElement).fontSize) : 1);          // (a length, as large as the reader's own text size makes it)
+  // (When the page's theme changes, light to dark or back, they are asked for again as they are next needed. What
+  // stays on the map is not drawn in them: it takes its colors from the stylesheets, and changes with the page.)
+  document.addEventListener('themed', () => tones.clear());
   const ICONS = cfg.icons;          // one icon set for the whole app: inventory/icons.py
   const iconSvg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.other}</svg>`;
   const ui = (name) => `<span class="ico">${iconSvg(name)}</span>`;
-  // The map's help, as {% help %} makes every page's: called Help, at the foot of the panel whatever is open in it
-  // (fill), and open on every page or on none (ui.js keeps which: the panel is drawn again often, and Edit switched draws it again).
-  const helpBlock = (body) => `<details class="fold" id="help" data-fixture="help" ${window.helpOpen?.() ? 'open data-kept' : ''}><summary>${ui('help')}<span>Help</span><span class="chev">${ui('chevron')}</span></summary>
+  // The map's help, as {% help %} makes every page's: called Help, in the panel's foot whatever is open in the panel
+  // (fill), and open on every page or on none (ui.js keeps which: it is drawn again with the panel, and Edit switched draws it again).
+  const helpBlock = (body) => `<details class="fold" id="help" ${window.helpOpen?.() ? 'open data-kept' : ''}><summary>${ui('help')}<span>Help</span><span class="chev">${ui('chevron')}</span></summary>
     <div class="helpbody">${body}</div></details>`;
   // A device marker; devices on Wi-Fi carry a small wave badge on the corner.
   // A rack's, a cart's or a shelf's is square, wherever its type's mark is shown, and so is a stack's (square: in its
@@ -269,7 +273,23 @@
   const jackGroup = L.featureGroup().addTo(map);
   const deviceGroup = L.featureGroup().addTo(map);
   const SNAP = 12;                  // how near, in pixels, a corner being drawn or dragged catches on a corner or an edge
-  map.pm.setGlobalOptions({ snappable: true, snapDistance: SNAP, tooltips: false });         // (for what is drawn; a room in hand is told when it is taken in hand. No words of the library's own beside the pointer: the line at the map's foot says how, in the app's)
+  // The drawing library is sent only to a login that may change the map (map.html): for anyone else there is no
+  // map.pm, and nothing is ever being drawn.
+  const drawingRoom = () => Boolean(map.pm?.globalDrawModeEnabled());
+  map.pm?.setGlobalOptions({ snappable: true, snapDistance: SNAP, tooltips: false });         // (for what is drawn; a room in hand is told when it is taken in hand. No words of the library's own beside the pointer: the line at the map's foot says how, in the app's)
+
+  // The map moved for the reader (to what was opened, to make room for a holder's column) takes as long as any
+  // surface that moves (--t-3), where the library's own pans take a quarter of a second; and for whoever has asked
+  // their system for less movement it is simply there. That is asked each time: the setting can change while the map
+  // is open. more: the move's own options, as the library takes them.
+  const moved = (more = {}) => { const t = ms('--t-3') / 1000; return { duration: t, pan: { duration: t }, ...more, ...(calm.matches ? { animate: false } : {}) }; };
+  // The map's own zooming and fading stop then too. (They stay stopped until the page is asked for again, should the
+  // setting be changed back: the library sets up what moves as each thing is put on the map, and not again.)
+  calm.addEventListener('change', () => {
+    if (!calm.matches) return;
+    map._zoomAnimated = false;
+    map._fadeAnimated = false;
+  });
 
   map.on('mousemove', (e) => {
     $('coords').textContent = editing || measuring ? `${round(e.latlng.lng)} ft, ${round(e.latlng.lat)} ft` : '';
@@ -336,11 +356,14 @@
   // view): each name is then put in its place with the rest of the step, by the size given it here; otherwise each
   // is put in its place here.
   const said = (tip) => `${tip._content}|${window.devicePixelRatio}`;
+  const firstLine = (el) => ({ w: el.firstElementChild.offsetWidth, h: el.firstElementChild.offsetHeight });          // (a room's number: what is left of a name that has no place for more, see dodgeNames)
+  const DIGITS = 0.7;               // (so much of a line's height is what is written in it)
   let fitZoom = null;               // (the zoom the names were last fitted for)
   function fitLabels(views = true, ahead = null, later = false) {
     if (!floor || laying) return;
     const now = typeof ahead !== 'number';
     if (views && now) drawViews();         // (the same moments, a room changed or the zoom did, are when the cameras' cones need drawing again)
+    if (onPaper) { namesOnPaper(); return; }
     fitZoom = now ? map.getZoom() : ahead;
     const pxPerFoot = map.getZoomScale(fitZoom, 0);
     const turned = sideways();
@@ -365,9 +388,10 @@
         if (!marks.contains('tiny')) { marks.remove('small', 'short'); marks.add('tiny'); }
         return;
       }
-      const most = Math.max(w - 4, 0);
+      const most = Math.max(w - 8, 0);          // (its neighbor's name is as far from the wall: two never read as one)
+      const high = h - 2;
       const own = el.natural?.said === said(tip) ? el.natural : null;
-      if (own && own.wide <= most - 1 && own.h <= h) {          // it fits whole, as it did when it was measured: nothing to measure
+      if (own && own.wide <= most - 1 && own.h <= high) {          // it fits whole, as it did when it was measured: nothing to measure
         const wide = `${own.wide}px`; const half = L.point(own.w / 2, own.h / 2, true);
         if (el.style.width !== wide) el.style.width = wide;
         if (el.style.maxWidth) el.style.maxWidth = '';          // (its width is its own, and less than its room's)
@@ -383,7 +407,7 @@
       el.style.maxWidth = `${most}px`;
       el.style.width = '';
       marks.remove('small', 'short', 'tiny');
-      labels.push({ tip, el, h, most });
+      labels.push({ tip, el, high, most });
     });
     // Each is centered on its place by its size as it now stands, whole, and keeps that width (a name that goes on
     // to lose its second line, or to be written smaller, keeps its first where it was: the room's number does not
@@ -391,20 +415,83 @@
     labels.forEach((label) => {
       const w = label.el.offsetWidth; const h = label.el.offsetHeight;
       label.half = L.point(w / 2, h / 2, true); label.wide = Math.ceil(label.el.getBoundingClientRect().width);
+      label.el.first = firstLine(label.el);
       if (!w && !h) label.el.fittedTo = '';        // (not laid out just now: fitted again next time)
       else if (label.wide <= label.most - 1) label.el.natural = { said: said(label.tip), w, h, wide: label.wide };       // (not held in by its room: its own size, kept)
     });
     let open = labels;
     for (const step of ['small', 'short', 'tiny']) {
-      open = open.filter(({ el, h }) => el.offsetHeight > h || el.scrollWidth > el.clientWidth + 1);       // those that still spill
-      open.forEach(({ el }) => el.classList.add(step));
+      open = open.filter(({ el, high }) => el.offsetHeight > high || el.scrollWidth > el.clientWidth + 1);       // those that still spill
+      open.forEach(({ el, most }) => { el.classList.add(step); if (step === 'short') el.style.maxWidth = `${most + 4}px`; });          // (a number alone may come nearer the walls)
     }
-    // (Each put in its place last: nothing is measured after, so the page is not laid out again for it here.)
-    labels.forEach(({ tip, el, half, wide }) => { el.style.width = `${wide}px`; tip._half = half; el.classList.add('fitted'); if (now) tip._updatePosition(); });
+    // (Each put in its place last: nothing is measured after, so the page is not laid out again for it here. One written
+    // smaller, or left with its number alone, begins where the whole of it began: lower, where that is on the wall.)
+    labels.forEach(({ tip, el, high, most, half, wide }) => {
+      if (el.classList.contains('short')) wide = Math.max(wide, Math.min(el.first.w, most + 4));
+      half = L.point(Math.round(wide / 2), Math.round(Math.max(el.first.h / 2, Math.min(half.y, high / 2))));
+      el.style.width = `${wide}px`; tip._half = half; el.classList.add('fitted'); if (now) tip._updatePosition();
+    });
     if (now) dodgeNames();
     if (!floor.learning) { floor.learning = true; idle(learnNames); }
     // (The frame after this one is drawn. A zoom begun meanwhile leaves them: its own end fits them, their fittedTo still clear.)
     if (waits) requestAnimationFrame(() => requestAnimationFrame(() => { if (!map._animatingZoom) fitLabels(false); }));
+  }
+  // On paper every room has its name: a page comes no closer. What has no place for it as the screen writes it is given
+  // one: smaller than a screen shows well (fine), or up the room, where that is taller than it is wide (upright). A room
+  // too small for all of it has its number alone, or a letter, and the rest is listed (keyed), under the plan or on a
+  // page after it: see where it is printed.
+  const WHOLE = [[], ['small'], ['upright'], ['small', 'upright'], ['fine'], ['fine', 'upright']];
+  const ALONE = [['short'], ['short', 'small'], ['short', 'fine'], ['short', 'fine', 'upright']];
+  const LETTERS = 'abcdefghjkmnpqrstuvwxyz';       // (none that is taken for a figure, or a figure for it)
+  let keyed = [];                   // ([what stands in the room, what it stands for], as last written)
+  function namesOnPaper() {
+    const pxPerFoot = map.getZoomScale(map.getZoom(), 0);
+    const turned = sideways();
+    const names = floor.rooms.map((room) => {
+      const tip = roomLayers.get(room.id)?.getTooltip();
+      const el = tip?.getElement();
+      if (!el || !tip._map || !el.textContent) return null;
+      const box = boxOf(room);
+      const number = Boolean(room.number);
+      const words = [...el.children].map((part) => part.textContent).filter(Boolean);          // (what it says, its number first where it has one)
+      return { tip, el, number, words, w: Math.floor((turned ? box.h : box.w) * pxPerFoot - 4), h: Math.floor((turned ? box.w : box.h) * pxPerFoot - 3) };
+    }).filter(Boolean);
+    const write = ({ el, w, h }, as) => {
+      el.classList.remove('small', 'short', 'tiny', 'bare', 'fine', 'upright', 'keyed');
+      el.classList.add('fitted', ...as);
+      const up = as.includes('upright');
+      Object.assign(el.style, { width: '', maxWidth: up ? '' : `${Math.max(w, 1)}px`, maxHeight: up ? `${Math.max(h, 1)}px` : '', translate: '' });
+    };
+    const spills = ({ el, w, h }) => el.offsetWidth > w || el.offsetHeight > h || el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
+    // (One way after another, all the names that still spill at a time: written, then measured.)
+    const without = (list, ways) => ways.reduce((open, as) => { open.forEach((name) => write(name, as)); return open.filter(spills); }, list);
+    const left = without(names, WHOLE);
+    const numbered = left.filter((name) => name.number);
+    const unplaced = new Set([...without(numbered, ALONE), ...left.filter((name) => !name.number)]);
+    if (printing && !printing.list) { unplaced.forEach((name) => write(name, ['tiny'])); unplaced.clear(); }          // (no list to say what a letter stands for: a room with no place for its number has nothing in it)
+    keyed = numbered.filter((name) => !unplaced.has(name) && name.words.length > 1).map(({ words }) => [words[0], words.slice(1).join(' ')])
+      .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
+    if (printing && !printing.list) keyed = [];
+    const at = new Map([...unplaced].map((name) => [name, map.latLngToContainerPoint(name.tip.getLatLng())]));
+    const BAND = 60;                // (lettered as a page is read: across, a band of it at a time)
+    [...unplaced].sort((a, b) => Math.floor(at.get(a).y / BAND) - Math.floor(at.get(b).y / BAND) || at.get(a).x - at.get(b).x).forEach((name, i) => {
+      const letter = (LETTERS[Math.floor(i / LETTERS.length) - 1] || '') + LETTERS[i % LETTERS.length];
+      write(name, ['keyed']);
+      Object.assign(name.el.style, { maxWidth: '', maxHeight: '' });
+      name.el.dataset.key = letter;
+      keyed.push([letter, name.words.join(' ')]);
+    });
+    names.forEach((name) => { name.wide = name.el.offsetWidth; name.high = name.el.offsetHeight; });
+    names.forEach(({ tip, el, wide, high }) => { tip._half = L.point(wide / 2, high / 2, true); el.first = { w: wide, h: high }; el.fittedTo = ''; el.natural = null; tip._updatePosition(); });
+    // (Two letters side by side in rooms narrower than they are read as one: the one goes up its room, the other down.)
+    const marks = [...unplaced].map((name) => ({ ...name, ...at.get(name), up: 0 })).sort((a, b) => a.x - b.x);
+    marks.forEach((b, i) => marks.slice(0, i).forEach((a) => {
+      if (b.x - a.x >= (a.wide + b.wide) / 2 + 3 || Math.abs(a.y + a.up - b.y - b.up) >= (a.high + b.high) / 2) return;
+      const by = (mark) => Math.min(mark.high / 2 + 1, Math.max(0, (mark.h - mark.high) / 2));
+      if (!a.up) a.up = -by(a);
+      b.up = a.up > 0 ? -by(b) : by(b);
+    }));
+    marks.forEach(({ el, up }) => { el.style.translate = up ? `0 ${Math.round(up)}px` : ''; });
   }
   let easing = false;               // (an animated zoom is ending: gestures.js says so, zoomending)
   map.on('zoomending', () => { easing = true; });
@@ -413,7 +500,8 @@
   // where it is first fitted, and the first zoom in on a floor would measure every name at once: so those whose size
   // is not known yet are measured in a quiet moment after the floor has come, still out of sight (too small to show
   // on the whole floor), in one pass.
-  const idle = window.requestIdleCallback ? (work) => window.requestIdleCallback(work, { timeout: 2000 }) : (work) => setTimeout(work, 400);
+  const LATER = 400;                // (where a browser has no quiet moment to offer: this long after, ms)
+  const idle = window.requestIdleCallback ? (work) => window.requestIdleCallback(work, { timeout: 2000 }) : (work) => setTimeout(work, LATER);
   function learnNames() {
     if (!floor || laying) return;
     if (map._animatingZoom) { idle(learnNames); return; }
@@ -426,44 +514,61 @@
     todo.forEach(({ el }) => { el.style.maxWidth = ''; el.style.width = ''; el.classList.remove('small', 'short'); });
     todo.forEach(({ tip, el }) => {
       const w = el.offsetWidth; const h = el.offsetHeight;
-      if (w || h) el.natural = { said: said(tip), w, h, wide: Math.ceil(el.getBoundingClientRect().width) };
+      if (w || h) { el.natural = { said: said(tip), w, h, wide: Math.ceil(el.getBoundingClientRect().width) }; el.first = firstLine(el); }
     });
   }
   // A room's name stands at the middle of its room, and so does many a marker (an access point on a classroom's
-  // ceiling, a detector in a restroom). Where a marker stands under a name, the name goes under the marker, as its
-  // caption, or over it where there is no room under, or else beside it (in a hallway, long and low): always inside
-  // its room and clear of every device's marker. Where its room has no such place (a restroom with the whole floor in view),
-  // the name stands where it stood, at the room's middle, over the marker (crowded: said on the name, for whoever asks
-  // what became of it, testing/maptools.py). Nothing is measured for it (each name's size is known from when it was
-  // fitted). Done once the names are fitted, and whenever the markers have changed (labelNow).
-  function dodgeNames() {
-    if (!floor) return;
-    const r = (document.body.classList.contains('printing') ? PAGE.marker / 2 : halfMark()) + 2;
+  // ceiling, a detector in a restroom). Where a marker stands under a name, the name goes to the nearest clear place
+  // under, over or beside one of the room's markers (under its own, as its caption, as often as not): always inside its
+  // room and clear of every device's marker. Where its room has no such place for the whole of it, the number goes
+  // there alone, the words under it left out until the map is closer (bare: not on paper, which comes no closer; nor
+  // where the words are the room's size, asked for in Layers; nor where the markers are dots, which a name can be read
+  // over). Where there is none for that either (a restroom with the whole floor in view), it stands where it stood, at
+  // the room's middle, over the marker (crowded: said on the name, for whoever asks what became of it,
+  // testing/maptools.py). Nothing is measured for it (each name's size is known from
+  // when it was fitted). Done once the names are fitted, and whenever the markers have changed (labelNow).
+  function dodgeNames() { if (floor) atOnce(moveNames); }
+  function moveNames() {
     const pxPerFoot = map.getZoomScale(map.getZoom(), 0);
     const turned = sideways();
-    const marks = [...markers.values()].filter((m) => map.hasLayer(m)).map((m) => map.latLngToContainerPoint(m.getLatLng()));
+    const marks = floor.devices.map((d) => [d, markers.get(d.id)]).filter(([, m]) => m && map.hasLayer(m)).map(([d, m]) => {
+      const at = map.latLngToContainerPoint(m.getLatLng());
+      at.r = drawnHalf(d) + 2;          // (each as large as it is drawn)
+      return at;
+    });
     floor.rooms.forEach((room) => {
       const tip = roomLayers.get(room.id)?.getTooltip();
       const el = tip?.getElement();
       if (!el || !tip._map || !tip._half) return;
-      let off = [0, 0]; let crowded = false;
+      let at = [0, 0]; let bare = false;
       if (marks.length && !el.classList.contains('tiny')) {
-        const c = map.latLngToContainerPoint(tip.getLatLng()); const half = tip._half;
-        const under = (x, y) => marks.filter((m) => Math.abs(m.x - x) < half.x + r && Math.abs(m.y - y) < half.y + r);
-        const here = under(c.x, c.y);
-        if (here.length) {
-          const box = boxOf(room);          // (how far from its room's middle a name's edges may be, across and down)
-          const most = [(turned ? box.h : box.w) * pxPerFoot / 2 - 1, (turned ? box.w : box.h) * pxPerFoot / 2 - 1];
-          const m = here.reduce((a, b) => (Math.hypot(a.x - c.x, a.y - c.y) <= Math.hypot(b.x - c.x, b.y - c.y) ? a : b));
-          const fits = ([dx, dy]) => Math.abs(dx) + half.x <= most[0] && Math.abs(dy) + half.y <= most[1] && !under(c.x + dx, c.y + dy).length;
-          const places = [[0, m.y + r + half.y - c.y], [0, m.y - r - half.y - c.y], [m.x - r - half.x - c.x, 0], [m.x + r + half.x - c.x, 0]].map((at) => at.map(Math.round));        // under it, over it, to its left, to its right
-          const found = places.find(fits);
-          if (found) off = found; else crowded = true;
+        const c = map.latLngToContainerPoint(tip.getLatLng());
+        const box = boxOf(room);            // (how far from its room's middle a name's edges may be, across and down)
+        const most = [(turned ? box.h : box.w) * pxPerFoot / 2 - 1, (turned ? box.w : box.h) * pxPerFoot / 2 - 1];
+        const near = [];
+        for (const m of marks) {            // (every marker of the floor, asked of every room: nothing is made of one that is not near)
+          const x = m.x - c.x; const y = m.y - c.y;
+          if (Math.abs(x) < most[0] + m.r && Math.abs(y) < most[1] + m.r) near.push({ x, y, r: m.r });
         }
+        // how far so much of the name is to be moved (half: half its size; up: how far its middle is over the whole name's;
+        // tall: half its lines, which keep clear of the walls)
+        const placed = (half, up = 0, tall = half.y) => {
+          const clear = ([x, y]) => !near.some((m) => Math.abs(m.x - x) < half.x + m.r && Math.abs(m.y - y) < half.y + m.r);
+          if (clear([0, -up])) return [0, 0];
+          const [to] = near.flatMap((m) => [[0, Math.ceil(m.y + m.r + half.y)], [0, Math.floor(m.y - m.r - half.y)], [Math.floor(m.x - m.r - half.x), 0], [Math.ceil(m.x + m.r + half.x), 0]])
+            .filter((place) => Math.abs(place[0]) + half.x <= most[0] && Math.abs(place[1]) + tall <= most[1] && clear(place)).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+          return to && [to[0], Math.round(to[1] + up)];
+        };
+        const number = () => placed(L.point(el.first.w / 2, el.first.h * DIGITS / 2), tip._half.y - el.first.h / 2, el.first.h / 2);
+        const alone = el.first && el.classList.contains('short');
+        at = alone ? number() : placed(tip._half);
+        if (!at && el.first && !alone && !onPaper && !showSizes && !dotted() && el.childElementCount > 1) { bare = true; at = number(); }
       }
-      el.crowded = crowded;
+      el.crowded = !at;
+      if (el.classList.contains('bare') !== bare) el.classList.toggle('bare', bare);
       const was = tip.options.offset ? L.point(tip.options.offset) : L.point(0, 0);
-      if (was.x !== off[0] || was.y !== off[1]) { tip.options.offset = L.point(off[0], off[1]); tip._updatePosition(); }
+      const [x, y] = at || [0, 0];
+      if (was.x !== x || was.y !== y) { tip.options.offset = L.point(x, y); tip._updatePosition(); }
     });
   }
 
@@ -478,13 +583,27 @@
   // limits stay as they are. With no picture, the rooms are the floor, with a thumb's width of margin around them.
   // Every move is held to the limits as it is made, at the zoom it is going to: a zoom, a pinch, a swipe, a drag,
   // the keys. Nothing goes past them to be brought back, and nothing moves again once it has stopped.
+  // With Edit on there is somewhere to draw the next room. Zoomed in, a floor with no picture can be moved aside until no
+  // more than its edge is in view (openGround). And one that is only begun, less than half of its picture drawn over or
+  // with none less than PLOT across, can be at any zoom, and zooms out past the whole of what is drawn so far: to the
+  // whole picture, or to PLOT (begun). As the first rooms are drawn nothing moves by itself: what was in view as the
+  // limits were worked out is within them, at that zoom (stood).
   let floorBounds = null; let homeBounds = null; let limiting = true; let edgeMargin = 28;
+  let openGround = false; let begun = false; let stood = null;
+  let blank = false;                // (nothing was drawn yet, and the whole floor is its picture)
+  const PLOT = 150;                 // (feet)
   // The view of the whole floor: {zoom, center}, and the center as the limits hold it (held: on a floor with a
   // picture, centered on the rooms but never past the picture's edge). And on which sides of the screen the floor
   // could be panned with all of it in view (a picture larger than the rooms, a small floor on a large screen): there
   // the limits close in on that view as the zoom comes down to it, so that the whole floor is always seen the same.
   let homeView = null; let roomy = { x: false, y: false };
   const HOLD = 0.5;                 // (how far above the whole floor the closing in begins: a notch of the wheel)
+  // Whether the view is the whole floor's. (Zoomed out as far as it goes, it is: but for a floor only begun, which may be
+  // seen from farther, or moved aside from as near. And a picture with its first room on it is no longer the whole floor:
+  // that is the room now, and the map does not go from the one to the other by itself.)
+  const atHome = () => Boolean(homeView) && Math.abs(map.getZoom() - homeView.zoom) <= 0.02
+    && (!begun || map.project(map.getCenter()).distanceTo(map.project(homeView.center)) < 4)
+    && !(blank && (floor.rooms.length || floor.devices.length));
   // What floats over the map is left clear by the view of the whole floor, wherever a room would lie under it:
   // the buttons along the top, and the legend in its corner (the plan is then fitted beside the legend or above
   // it, whichever leaves the plan larger). And however far the view is zoomed in, the floor's edge can be brought
@@ -494,10 +613,24 @@
   let clear = { tl: L.point(0, 0), br: L.point(0, 0) }; let overhang = { left: 0, top: 0 };
   let floatsOver = [];              // the boxes of what floats over the map, as last measured here: an open holder's column stands clear of them
   const CLEAR = 8;                  // the least there is between a room and what floats over the map
+  const STANDS = CLEAR + 8;         // ...and as the whole floor is fitted: a marker on a wall stands over it by half of itself
+  // (On a phone the legend lies over the plan, a pill in its corner or open: the map there is too small to stand a
+  // plan beside it, so nothing is fitted about it, `over`. The floor's edge can still be brought out from under the
+  // pill, and an open holder's column stands clear of it; open, the legend counts as the pill it folds to, so that
+  // opening it and folding it move nothing.)
+  let pill = null;                  // how large the legend stands folded
   function floating() {
     const box = map.getContainer().getBoundingClientRect();
     const within = (el) => { const r = el?.getBoundingClientRect(); return r && r.width && r.height ? L.bounds([r.left - box.left, r.top - box.top], [r.right - box.left, r.bottom - box.top]) : null; };
-    return { bars: [...document.querySelectorAll('.mapbars > *')].map(within).filter(Boolean), key: showLegend ? within(legend.getContainer()) : null };
+    let key = showLegend ? within(legend.getContainer()) : null;
+    const over = Boolean(key) && window.UI.narrow.matches;
+    const all = over && legend.getContainer().querySelector('details');
+    if (all && !all.open) pill = key.getSize();
+    else if (all) {
+      if (!pill) { all.open = false; pill = within(legend.getContainer())?.getSize(); all.open = true; }          // (left open, and not yet seen folded on this page)
+      key = pill ? L.bounds([key.min.x, key.max.y - pill.y], [key.min.x + pill.x, key.max.y]) : null;
+    }
+    return { bars: [...document.querySelectorAll('.mapbars > *')].map(within).filter(Boolean), key, over };
   }
   // Where the view of the whole floor stands for a given clearance: {zoom, center}.
   function wholeAt(tl, br) {
@@ -509,18 +642,19 @@
   const roomBox = (room) => L.latLngBounds(toLatLngs(room.points));
   function clearance() {
     const size = map.getSize();
-    const { bars, key } = floating();
+    const { bars, key, over } = floating();
     floatsOver = key ? [...bars, key] : bars;
-    overhang = { left: key ? key.max.x + CLEAR : 0, top: bars.length ? Math.max(...bars.map((bar) => bar.max.y)) + CLEAR : 0 };
+    overhang = { left: key ? key.max.x + STANDS : 0, top: bars.length ? Math.max(...bars.map((bar) => bar.max.y)) + STANDS : 0 };
+    const about = (over || !key ? bars : [...bars, key]).map((float) => L.bounds(float.min.subtract([STANDS, STANDS]), float.max.add([STANDS, STANDS])));          // (what the plan is fitted about: not a legend that lies over it)
     const rooms = floor.rooms.filter(roomShown).map(roomBox);
     const tries = [];
     for (const top of new Set([0, overhang.top])) {
-      for (const [left, bottom] of key ? [[0, 0], [overhang.left, 0], [0, size.y - key.min.y + CLEAR]] : [[0, 0]]) {
+      for (const [left, bottom] of key && !over ? [[0, 0], [overhang.left, 0], [0, size.y - key.min.y + STANDS]] : [[0, 0]]) {
         const tl = L.point(left, top); const br = L.point(0, bottom);
         if (size.x - left < 160 || size.y - top - bottom < 160) continue;          // (no room left worth fitting a floor into)
         const { zoom, middle } = wholeAt(tl, br);
         const at = (place) => map.project(place, zoom).subtract(middle).add(size.divideBy(2));
-        const under = rooms.some((room) => { const drawn = L.bounds(at(room.getSouthWest()), at(room.getNorthEast())); return [...bars, key].some((over) => over && over.overlaps(drawn)); });
+        const under = rooms.some((room) => { const drawn = L.bounds(at(room.getSouthWest()), at(room.getNorthEast())); return about.some((float) => float.overlaps(drawn)); });
         tries.push({ tl, br, zoom, under });
       }
     }
@@ -550,14 +684,17 @@
   };
   // The floor's extent, its whole view and its limits, worked out afresh: for a floor just loaded, the map's box
   // resized, the floor turned, what floats over the map changed. homing: the caller puts the view somewhere itself.
-  function limitView(homing = false) {
+  // stays: the view there is is of this floor, and stays as it is while the floor is only begun.
+  function limitView(homing = false, stays = !homing) {
     const picture = pictureBounds();
     const drawn = L.latLngBounds([]);           // (the rooms and the devices that are shown)
     floor?.rooms.filter(roomShown).forEach((room) => drawn.extend(roomBox(room)));
     floor?.devices.filter(deviceShown).forEach((d) => drawn.extend([d.y, d.x]));
-    const bounds = drawn.isValid() ? drawn : picture;           // nothing drawn yet: the tracing picture, if there is one
+    blank = !drawn.isValid();
+    const bounds = blank ? picture : drawn;                     // nothing drawn yet: the tracing picture, if there is one
     if (!bounds) {                                              // nothing at all: no limits, rather than the last floor's
-      floorBounds = homeBounds = homeView = null;
+      floorBounds = homeBounds = homeView = stood = null;
+      begun = false;
       map.setMaxBounds(null);
       leastZoom(-2, homing);
       return;
@@ -567,14 +704,26 @@
     // bare strip shows only where the picture itself runs out.
     homeBounds = picture ? bounds.pad(0.02) : bounds.pad(0.05);
     edgeMargin = picture ? 0 : 28;
+    openGround = editing && !picture;
     map.options.minZoom = -5;                   // (the whole floor is measured at whatever zoom it takes)
     clearance();
     homeView = wholeAt(clear.tl, clear.br);
     const full = limitsAt(homeView.zoom);
     homeView.held = limitCenter.call(map, homeView.center, homeView.zoom, feet(full, homeView.zoom));
     roomy = { x: full.getSize().x > map.getSize().x + 1, y: full.getSize().y > map.getSize().y + 1 };
-    leastZoom(homeView.zoom, homing);
+    const least = editing ? Math.min(homeView.zoom, map.getBoundsZoom(plotOf(bounds, picture), false, clear.tl.add(clear.br)), stays ? map.getZoom() : Infinity) : homeView.zoom;
+    begun = least < homeView.zoom - 0.02;
+    stood = begun && stays ? { zoom: map.getZoom(), box: map.getPixelBounds() } : null;
+    leastZoom(least, homing);
     limitPan();
+  }
+  // What a floor being drawn zooms out to: what is drawn, PLOT across at least, or all of a picture it is less than half of.
+  function plotOf(drawn, picture) {
+    const across = (box) => [box.getEast() - box.getWest(), box.getNorth() - box.getSouth()];
+    const [wide, high] = across(drawn);
+    if (picture) return across(picture).every((side, n) => [wide, high][n] < side / 2) ? picture : homeBounds;
+    const { lat, lng } = drawn.getCenter();
+    return L.latLngBounds([lat - PLOT / 2, lng - PLOT / 2], [lat + PLOT / 2, lng + PLOT / 2]).extend(homeBounds);
   }
   // How far the view may go at a zoom, in pixels: the floor, its margin, and what floats over the map. (Reckoned on
   // the screen, where the margin and what floats over the map are: the map may be turned.) The floor's edge can be
@@ -583,7 +732,12 @@
   // it, off the middle by exactly what is kept clear and no more.
   function limitsAt(zoom) {
     const drawn = L.bounds(map.project(floorBounds.getSouthWest(), zoom), map.project(floorBounds.getNorthEast(), zoom));
-    const more = L.point(edgeMargin + Math.max(0, overhang.left - clear.tl.x), edgeMargin + Math.max(0, overhang.top - clear.tl.y));
+    if (openGround) {
+      const aside = map.getSize().subtract([edgeMargin, edgeMargin]);
+      return L.bounds(drawn.min.subtract(aside), drawn.max.add(aside).subtract([0, overhang.top]));
+    }
+    const more = L.point(Math.max(0, overhang.left - clear.tl.x), Math.max(0, overhang.top - clear.tl.y))
+      .multiplyBy(begun ? Math.min(1, Math.max(0, (zoom - map.getMinZoom()) / HOLD)) : 1).add([edgeMargin, edgeMargin]);          // (a picture seen whole, from as far as there is to go, stands in the middle)
     return L.bounds(drawn.min.subtract(clear.tl).subtract(more), drawn.max.add(clear.br).add(more));
   }
   const feet = (box, zoom) => L.latLngBounds(map.unproject(box.min, zoom), map.unproject(box.max, zoom));
@@ -591,7 +745,8 @@
   // in view, the room the view's middle has to move in closes in on the whole floor's view, there to hold it still.
   function boundsAt(zoom) {
     const box = limitsAt(zoom);
-    const near = Math.max(0, (zoom - map.getMinZoom()) / HOLD);
+    if (stood && Math.abs(zoom - stood.zoom) < 0.001) box.extend(stood.box);
+    const near = begun ? 1 : Math.max(0, (zoom - map.getMinZoom()) / HOLD);
     if (near < 1 && (roomy.x || roomy.y)) {
       const to = map.project(homeView.held, zoom); const half = map.getSize().divideBy(2);
       const pull = (axis) => {
@@ -653,27 +808,82 @@
     if (floorBounds && limiting) map.setMaxBounds(boundsAt(map.getZoom()));
   }
   map.on('zoomend', limitPan);
-  // Zoomed far out (a phone showing a whole floor), markers shrink so they do not bury the map. (At every step of a
-  // pinch, as the zoom passes the mark, not only once the fingers lift.)
-  const farAway = () => map.getContainer().classList.toggle('far', map.getZoomScale(map.getZoom(), 0) < 2.4);
-  map.on('zoomend', farAway);
-  map.on('zoom', farAway);
+  // How large what stands on the map is drawn. Close up (CLOSE, pixels to the foot: a classroom is then some 150 across)
+  // a marker is whole. Farther out it shrinks with the rooms around it, but more slowly than they do: each time the plan
+  // is halved, a marker loses a third. So a room and its name stay in sight between its markers, and a marker can still
+  // be made out. What a small one has no room for goes: the waves on its corner (the map is marked far), then its icon
+  // (dots: the wall jacks are left off too), and it is a dot of its color, as large as its marker would be, and never
+  // smaller than --marker-least. The network's own places (landmark), the marker that is open and one that would take
+  // what is in hand keep their icons, to be found on a whole floor (--marker-gear). A marker's size is written with its
+  // place, for where a zoom is going as the zoom begins: the plan and what stands on it go there in one motion.
+  const CLOSE = 5;
+  const SLOWER = 0.6;                              // (2 to this: what a marker loses as the plan is halved)
+  const SMALL = { far: 0.8, dots: 0.535 };         // (shares of a whole marker, 22px and 15: drawn smaller than that, it is marked so)
+  let sizes = null;                 // (in pixels, read from the tokens once)
+  const sizeOf = () => (sizes ||= { whole: inPx('marker'), square: inPx('marker-holder'), least: inPx('marker-least'), gear: inPx('marker-gear') });
+  let onPaper = false;              // (the page is being printed)
+  let zoomThen = null; let shareThen = 1;         // (one zoom is asked about for every marker there is)
+  // (On paper, which can be neither pointed at nor zoomed, every marker has its icon, however small: what is printed is
+  // finer than what is shown. It is the plan that is read there, so none is larger than PAGE.marker.)
+  const shareAt = (zoom) => {
+    if (zoom !== zoomThen) {
+      const share = Math.max(Math.min(1, (map.getZoomScale(zoom, 0) / CLOSE) ** SLOWER), sizeOf().least / sizeOf().whole);
+      shareThen = onPaper ? Math.min(share, PAGE.marker / sizeOf().whole) : share;
+      zoomThen = zoom;
+    }
+    return shareThen;
+  };
+  // How much of its whole size a marker, a device's or a wall jack's, is drawn at: no less, on the screen, than its own least.
+  const drawnAt = (marker, zoom = map.getZoom()) => Math.max(shareAt(zoom), (!onPaper && marker?.least) || 0);
+  const leastOf = (marker) => {
+    const is = marker.getElement()?.firstElementChild?.classList;
+    if (is?.contains('holder') && is.contains('chosen')) return 1;           // (a holder that is open stands forward with its column)
+    return is?.contains('gear') || is?.contains('chosen') || is?.contains('target') ? sizeOf().gear / sizeOf().whole : 0;
+  };
+  // (Written by the library's own hand, 1.9.4: _setPos, with the scale it leaves out.)
+  const Mark = L.Marker.extend({
+    _initIcon() { L.Marker.prototype._initIcon.call(this); this.least = leastOf(this); },
+    _setPos(pos) {
+      this._icon._leaflet_pos = pos;
+      L.DomUtil.setTransform(this._icon, pos, drawnAt(this, map._animatingZoom ? map._animateToZoom : map.getZoom()).toFixed(4));
+      this._zIndex = pos.y + this.options.zIndexOffset;
+      this._resetZIndex();
+    },
+  });
+  // A marker marked so (chosen: what is open; target: it would take what is in hand) or not, and drawn at the size that goes with it.
+  const markAs = (marker, as, on) => {
+    const is = marker?.getElement()?.firstElementChild?.classList;
+    if (is && is.contains(as) !== on) { is.toggle(as, on); marker.least = leastOf(marker); marker.update(); }
+  };
+  let distance = '';                // ('', far or dots. The marks add up: a map that is dots is far too.)
+  const dotted = () => distance === 'dots';
+  const farAway = (zoom) => {
+    const share = shareAt(zoom);
+    const now = share < SMALL.dots ? 'dots' : share < SMALL.far ? 'far' : '';
+    if (now === distance) return;
+    distance = now;
+    map.getContainer().classList.toggle('far', now !== '');
+    map.getContainer().classList.toggle('dots', now === 'dots');
+  };
+  map.on('zoom zoomend', () => farAway(map.getZoom()));          // (at every step of a pinch too; nothing is written between marks)
+  map.on('zoomanim', ({ zoom }) => { if (zoom > map.getZoom()) farAway(zoom); });          // (coming in, what was left off is there from the start and grows; going out, it goes at the end, when it is small)
   // The map's box changes size with the window, the edit strip, a phone's address bar and the panel under it.
   // Whatever the cause, the map is told before the change is drawn. What is on the map stays where it stands on
   // the page (the box only shows more or less of it), and a view of the whole floor stays a view of the whole floor.
-  let sized = false;
+  let sized = false; let wasHome = false;           // (wasHome: the view was the whole floor's, as the box was last about to be told its size)
   let settling = false;             // (the map settles into its new size by itself, once it has held still: see hold)
   function onResize() {
     sized = true;
     if (settling) return;
-    const atHome = map.getZoom() <= map.getMinZoom() + 0.02;
-    limitView();
-    if (atHome && homeView && limiting) goHome();
+    limitView(wasHome);
+    if (wasHome && homeView) goHome();
   }
   map.on('resize', onResize);
   let mapAt = map.getContainer().getBoundingClientRect();          // where the map's box stood on the page, as it was last told
   function measure() {
     const at = map.getContainer().getBoundingClientRect();
+    if (['left', 'top', 'width', 'height'].some((side) => at[side] !== mapAt[side])) endZoom();          // (worked out for the box as it was, it would end somewhere else)
+    wasHome = limiting && atHome();
     const moved = L.point(Math.round(at.left - mapAt.left), Math.round(at.top - mapAt.top));
     mapAt = at;
     if (moved.x || moved.y) map._rawPanBy(moved);
@@ -682,7 +892,7 @@
     if (!sized && (moved.x || moved.y)) map.fire('move').fire('moveend');
   }
   // (Told as the browser lays the page out, before it draws it: the frame that shows the new size shows the map fitted to it.)
-  new ResizeObserver(() => { if (!document.body.classList.contains('printing') && !holding) measure(); }).observe(map.getContainer());
+  new ResizeObserver(() => { if (!onPaper && !holding && !lineMoving) measure(); }).observe(map.getContainer());
   // While the panel's edge is dragged, or a phone's sheet (or either glides to where it was let go), the map holds still.
   // Laid out again at every step, the floor's hundreds of markers placed again and the view fitted again each time, the
   // movement stuttered: on a district's largest floor a step took 60 ms. And a stage changing size beside the panel
@@ -697,19 +907,20 @@
   // sheet, as the map took hold; least: the narrowest or shortest it may get meanwhile. reach: how far the map's box
   // runs on past the stage, to there.)
   let holding = null;
+  let lineMoving = null;            // (a phone's line for Undo and Save is on its way: see lineMoved)
   let settled = null;               // (what is done once the settling movement after a hold has ended)
   const stage = map.getContainer().parentElement;
   const besideMap = () => ({ bars: document.querySelector('.mapbars'), hints: document.querySelector('.maphints'), coords: $('coords'),
     corner: map.getContainer().querySelector('.leaflet-bottom.leaflet-left') });
   function hold(across, base, least) {
-    if (holding || !floor || document.body.classList.contains('printing')) return;
+    if (holding || !floor || onPaper) return;
     // A movement under way stops where it is (the settling after the last hold, a fling's glide): its next frames would
     // put the map back where they are going, and undo what is done here.
     endZoom();
     if (settled) { map.off('moveend', settled); settled = null; }
     map._stop();
     const reach = Math.max(0, Math.round(base - least));
-    holding = { across, base, reach, home: map.getZoom() <= map.getMinZoom() + 0.02 };
+    holding = { across, base, reach, home: atHome() };
     map.on('viewreset', heldAnew);
     stage.classList.add('holding');
     map.getContainer().style.position = 'absolute';          // (the map library sets its box's own place, where the stylesheet cannot say otherwise: map.css, .holding)
@@ -724,7 +935,7 @@
   // room it has. (Any view laid out afresh meanwhile is put back the same way.)
   function heldAnew() {
     if (!holding) return;
-    holding.home = map.getZoom() <= map.getMinZoom() + 0.02;
+    holding.home = atHome();
     if (holding.across) map._rawPanBy(L.point(-holding.reach, 0));
   }
   // The panel is now so wide (or the sheet so tall).
@@ -752,34 +963,69 @@
     map.getContainer().style.position = 'relative';
     stage.classList.remove('holding');
     if (across) map._rawPanBy(L.point(reach, 0));
-    // Its new size, with the limits let go of meanwhile: what is on it stays where it stands. Then the view of the whole
-    // floor and the limits for that size, and the view taken where they hold it.
+    settleInto(home);
+  }
+  // The map is told the size and the place its box now has, with the limits let go of meanwhile: what is on it stays
+  // where it stands.
+  function sizedAnew() {
     settling = true;
     map.setMaxBounds(null);
     try { measure(); } finally { settling = false; }
+  }
+  // ...and it settles into that: the view of the whole floor and the limits for that size, and the view taken where
+  // they hold it, in one movement. (home: the view was of the whole floor.)
+  function settleInto(home) {
+    sizedAnew();
     limiting = false;
-    limitView(true);
+    limitView(true, !home);
     limiting = true;
     // (An open holder's column is set out again in the room the map now has, the panel or the sheet at its new size, and
     // what floats over the map measured anew just now: more of it where there is more room. Once the view has gone
     // where it is going, again.)
     fanAgain();
     if (!floorBounds) return;
-    const whole = home && homeView;
-    const zoom = whole ? homeView.zoom : Math.max(map.getZoom(), map.getMinZoom());
-    const center = whole ? homeView.center : map._limitCenter(map.getCenter(), zoom, boundsAt(zoom));
+    const zoom = home ? homeView.zoom : Math.max(map.getZoom(), map.getMinZoom());
+    const center = home ? homeView.center : map._limitCenter(map.getCenter(), zoom, boundsAt(zoom));
     if (Math.abs(zoom - map.getZoom()) < 0.001 && map.latLngToContainerPoint(center).distanceTo(map.getSize().divideBy(2)) < 1) { limitPan(); return; }
     settled = () => { settled = null; limitPan(); fanAgain(); };
     map.once('moveend', settled);
-    map.setView(center, zoom, { animate: !calm.matches });
+    map.setView(center, zoom, moved({ animate: true }));
   }
+  // A phone's Undo and Save have a line of their own, which comes down from under the bar over the top of the map and
+  // goes back up under it (stack.js: slide). The map holds still for that as well: what is on it stands where it
+  // stands on the screen, the line covering it or uncovering it as a curtain is drawn, the map's tools going before
+  // the line. The stage gives the line its room once the line is down, and has it back from the first as the line
+  // sets off back up (map.css): the map is told its box as the line sets off and as it arrives, and then settles
+  // into the room it has, as it does once let go of. Nothing else is measured while the line moves: the tools would
+  // be found on their way, and the plan fitted to where they were just then. (lineMoving, home: the view was of the
+  // whole floor as the line set off. Held meanwhile by the panel's edge or a phone's sheet, the map settles once
+  // that lets go.)
+  const topbar = document.querySelector('.topbar');
+  const lineMoved = () => {
+    if (!floor) return;
+    if (topbar.dataset.slide && topbar.classList.contains('compact')) {
+      if (!lineMoving) {
+        endZoom();
+        if (settled) { map.off('moveend', settled); settled = null; }
+        map._stop();
+        lineMoving = { home: atHome() };
+      }
+      sizedAnew();
+    } else if (lineMoving) {
+      const { home } = lineMoving;
+      lineMoving = null;
+      if (holding) sizedAnew(); else settleInto(home);
+    }
+  };
+  if (topbar) new MutationObserver(lineMoved).observe(topbar, { attributes: true, attributeFilter: ['data-slide'] });
   // What floats over the map has come, gone or changed size (the legend, the edit tools): the same again. (The map's
   // own size is asked first: what changed may have changed that too.) Not while a floor is being put on the map: that
-  // is fitted once, when all of it is there (see loadFloor); nor while the map holds still (see hold).
+  // is fitted once, when all of it is there (see loadFloor); nor while the map holds still (see hold, and lineMoved).
   let framing = true;
   const unframed = (work) => { framing = false; try { work(); } finally { framing = true; } };
-  function reframe() {
-    if (!floor || !limiting || !framing || holding || document.body.classList.contains('printing')) return;
+  function reframe(gliding = false) {
+    if (!floor || !limiting || !framing || holding || lineMoving || onPaper) return;
+    if (gliding) { settleInto(false); return; }
     measure();
     if (!sized) onResize();
   }
@@ -1307,7 +1553,7 @@
     const used = new Set([...KINDS.values()].map((k) => k.mark));
     const mark = ['hallway', 'exit'].includes(role) ? '' : role === 'outdoor' ? (used.has('plus') ? '' : 'plus')
       : KIND_MARKS[key] || SPARE_MARKS.find((m) => !used.has(m) && !Object.values(KIND_MARKS).includes(m)) || SPARE_MARKS[KINDS.size % SPARE_MARKS.length];
-    KINDS.set(key, { key, name, color: safeColor(color, tone('of-nothing')), role, mark });
+    KINDS.set(key, { key, name, color: safeColor(color, 'var(--of-nothing)'), role, mark });
   });
   const kindOf = (room) => (KINDS.has(room.kind) ? room.kind : KINDS.keys().next().value);
   const roleOfRoom = (room) => (KINDS.get(room.kind) || {}).role || '';
@@ -1396,7 +1642,8 @@
     [...KINDS.values()].map((kind) => {
       const [tile, shape] = MARKS[kind.mark] || [8, ''];
       return `<pattern id="pat-${kind.key}" width="${tile}" height="${tile}" patternUnits="userSpaceOnUse">
-        <rect width="${tile}" height="${tile}" fill="${kind.color}"/>
+        <rect width="${tile}" height="${tile}" ${kind.color.startsWith('var') ? 'class="nokind"' : `class="floor" style="--tint:${kind.color}"`}/>
+        <rect class="veil" width="${tile}" height="${tile}"/>
         <g class="marks">${shape}</g></pattern>`;
     }).join('')}</defs></svg>`);
 
@@ -1405,15 +1652,16 @@
   function roomStyle(room) {
     const outdoors = roleOfRoom(room) === 'outdoor';
     return {
-      color: tone('of-outline'), weight: !room.measured ? 1.5 : outdoors ? 1 : 2, opacity: outdoors ? 0.55 : 1, fillColor: `url(#pat-${kindOf(room)})`,
+      color: 'currentColor', weight: !room.measured ? 1.5 : outdoors ? 1 : 2, opacity: outdoors ? 0.55 : 1, fillColor: `url(#pat-${kindOf(room)})`,       // (the outline: the color of the layer it is drawn in, map.css)
       fillOpacity: outdoors ? 0.5 : 0.75, dashArray: room.measured ? null : '5 4',
     };
   }
 
   // Legend in the map corner (so it prints with the map): one row per room type on this floor.
   const legend = L.control({ position: 'bottomleft' });
-  // It folds down to its compass (its first line is what opens and shuts it), and stays as it was left; on a map
-  // with little room it begins folded.
+  // It begins folded to a pill, its compass and its name (its first line is what opens and shuts it), and stays as
+  // it was left: open, it lies over a corner of the map, and the view of the whole floor is fitted beside it. Its
+  // first line says what it is while it is folded, and which way north is over its rows (and so on paper).
   legend.onAdd = () => {
     const box = L.DomUtil.create('div', 'legend');
     L.DomEvent.disableClickPropagation(box);
@@ -1433,8 +1681,8 @@
     if (!showLegend) { legend.remove(); legendMoved(); return; }
     legend.addTo(map);
     const present = new Set(floor.rooms.filter(roomShown).map(kindOf));
-    legend.getContainer().innerHTML = `<details ${store.get('legendOpen', map.getSize().x >= 760) ? 'open' : ''}><summary class="north" title="Show or hide the legend"><svg class="compass" width="26" height="26" viewBox="0 0 24 24" style="--turn:${turn * 90}deg">
-      <circle class="rim" cx="12" cy="12" r="10.5"/><path class="north" d="M12 2.500l3.400 9.500H8.600z"/><path class="south" d="M12 21.500l3.400-9.500H8.600z"/></svg>North ${['up', 'right', 'down', 'left'][turn]}</summary>`
+    legend.getContainer().innerHTML = `<details ${store.get('legendOpen', false) ? 'open' : ''}><summary class="north" title="Show or hide the legend"><svg class="compass" width="26" height="26" viewBox="0 0 24 24" style="--turn:${turn * 90}deg">
+      <circle class="rim" cx="12" cy="12" r="10.5"/><path class="north" d="M12 2.500l3.400 9.500H8.600z"/><path class="south" d="M12 21.500l3.400-9.500H8.600z"/></svg><b>Legend</b><span class="way">North ${['up', 'right', 'down', 'left'][turn]}</span><span class="chev">${ui('chevron')}</span></summary>`
       + [...KINDS.values()].filter((kind) => present.has(kind.key)).map((kind) =>
       `<div><svg class="key" width="26" height="14"><rect x="0.5" y="0.5" width="25" height="13" fill="url(#pat-${kind.key})"/></svg>${esc(kind.name)}</div>`).join('')
       + (floor.rooms.filter(roomShown).some((room) => !room.measured) ? `<div><svg class="key" width="26" height="14"><rect x="1" y="1" width="24" height="12" fill="none" stroke-dasharray="5 4"/></svg>Not measured</div>` : '')          // (only where a room shown is not)
@@ -1474,7 +1722,7 @@
   // Rooms may not share floor space, and a room needs some. While one is being drawn, moved, reshaped or turned
   // it shows red wherever letting go would not be allowed; let go there, it goes back to where it was and a line
   // at the bottom of the map says why. (The server checks too, and has the last word.)
-  const WONT_FIT = { color: tone('danger'), fillColor: tone('danger'), fillOpacity: 0.4, dashArray: null };
+  const WONT_FIT = { get color() { return tone('danger'); }, get fillColor() { return tone('danger'); }, fillOpacity: 0.4, dashArray: null };       // (the color as the page has it when it is asked for)
   // Why these outlines cannot be: changes is a Map of room (or null, for a new one) to its new outline. '' if they can.
   function wontFit(changes) {
     for (const [room, points] of changes) {
@@ -1499,7 +1747,7 @@
     }
     $('mapsay').hidden = !text;
     clearTimeout(saying);
-    if (text && !stay) saying = setTimeout(() => { $('mapsay').hidden = true; }, 6000);
+    if (text && !stay) saying = setTimeout(() => { $('mapsay').hidden = true; }, ms('--t-said'));
   }
 
   // named: with its name, as it is drawn (a floor being drawn names its rooms a frame later: loadFloor).
@@ -1509,6 +1757,7 @@
       ? L.rectangle(L.latLngBounds(toLatLngs(room.points)), roomStyle(room))
       : L.polygon(toLatLngs(room.points), roomStyle(room)));
     if (roomShown(room)) layer.addTo(roomGroup);        // (an outdoor area left off in Layers is kept, off the map, to be put back)
+    if (!laying && editing && floorBounds && roomShown(room)) { floorBounds.extend(roomBox(room)); limitPan(); }          // (drawn just now, it is floor to go on from)
     layer.getCenter = () => {                   // where the label sits
       const box = boxOf(room);
       return L.latLng(box.y + box.h / 2, box.x + box.w / 2);
@@ -1575,7 +1824,7 @@
   let roomRing = null;
   function ringRoom(room) {
     roomRing?.remove();
-    roomRing = room && !editing ? L.polygon(toLatLngs(room.points), { color: tone('highlight'), weight: 3, fill: false, interactive: false, pmIgnore: true, className: 'roomring' }).addTo(map) : null;
+    roomRing = room && !editing ? L.polygon(toLatLngs(room.points), { weight: 3, fill: false, interactive: false, pmIgnore: true, className: 'roomring' }).addTo(map) : null;
   }
 
   // A room being drawn shows red, likewise, where it could not be.
@@ -1616,9 +1865,18 @@
   const HOLDERS = ['rack', 'cart', 'storage'];
   const holds = (d) => HOLDERS.includes((types.get(d?.type) || {}).role);         // a rack, a cart or a shelf
   const holderOf = (d) => (d?.holder ? floor.devices.find((x) => x.id === d.holder) || null : null);         // what it is in: a fixture, or its stack's top
-  const heldIn = (h) => floor.devices.filter((x) => x.holder === h.id);
+  // (What asks this of every marker on a floor, as its names and its labels are laid out, has it worked out for all of
+  // them at once first, and nothing on the floor changes until it is done: atOnce. Anything else asks as things stand.)
+  let tally = null;                 // {a holder's id, or a stack's top's: what is in it}, while that lasts
+  const atOnce = (work) => {
+    if (tally) return work();
+    tally = new Map();
+    floor.devices.forEach((x) => { if (!x.holder) return; if (tally.has(x.holder)) tally.get(x.holder).push(x); else tally.set(x.holder, [x]); });
+    try { return work(); } finally { tally = null; }
+  };
+  const heldIn = (h) => (tally ? [...(tally.get(h.id) || [])] : floor.devices.filter((x) => x.holder === h.id));
   const held = (d) => Boolean(holderOf(d));
-  const under = (d) => { let n = 0; for (const x of floor.devices) if (x.holder === d.id) n += 1; return n; };       // (counted, not listed: asked of every marker on a floor)
+  const under = (d) => { if (tally) return tally.get(d.id)?.length || 0; let n = 0; for (const x of floor.devices) if (x.holder === d.id) n += 1; return n; };       // (counted, not listed: asked of every marker on a floor)
   const isTop = (d) => Boolean(d) && !holds(d) && !d.holder && under(d) > 0;          // the top of a stack
   const squared = (d) => holds(d) || isTop(d);          // drawn as a square: what stands for more than itself
   const tallOf = (d) => d.units || (roleOf(d) === 'rack' ? 42 : 1);
@@ -1639,6 +1897,10 @@
   // A click on it opens its face. Anything else stands for itself.
   const faceOf = (d) => (isTop(d) ? inOrder(d).find(deviceShown) || null : d);
   const markShown = (d) => (isTop(d) ? Boolean(faceOf(d)) : deviceShown(d));
+  // The network's own places on a floor: a rack, and a switch or a patch panel that stands by itself (a stack by its
+  // face). The floor's panel lists them first, and they stay markers where the rest are dots (farAway).
+  const GEAR = ['switch', 'panel'];
+  const landmark = (d) => { const role = (x) => (types.get(x?.type) || {}).role; return role(d) === 'rack' || GEAR.includes(role(faceOf(d) || d)); };
   const stackTop = (d) => { if (!d || holds(d)) return null; if (isTop(d)) return d; const h = holderOf(d); return h && !holds(h) ? h : null; };       // the top of the stack it is in, or tops
   // How a marker is to look, as far as what it holds goes: a fixture's count; a stack's face and how many of it are shown.
   const markLook = (d) => { if (holds(d)) return under(d); if (!isTop(d)) return 0; const f = faceOf(d); return `${f?.id}:${f?.type}:${f?.connection}:${inOrder(d).filter(deviceShown).length}`; };
@@ -1649,7 +1911,7 @@
     const shown = isTop(device) ? inOrder(device).filter(deviceShown).length : 0;
     return L.divIcon({
       className: '',
-      html: badge(t, marked, face.connection === 'wifi', holds(device) ? under(device) : shown > 1 ? shown : 0, holds(device) || shown > 1), iconSize: [28, 28], iconAnchor: [14, 14],
+      html: badge(t, `${marked}${landmark(device) ? ' gear' : ''}`, face.connection === 'wifi', holds(device) ? under(device) : shown > 1 ? shown : 0, holds(device) || shown > 1), iconSize: [28, 28], iconAnchor: [14, 14],
     });
   }
   // How many a marker counts, and whether it is square, after what is in what has changed (a device put in, taken
@@ -1787,7 +2049,7 @@
     // Switched off in Layers, or a view of grounds that are off: only that of the camera that is open.
     const shown = d.aim != null && floor && deviceShown(d) && !((!showViews || (groundsOff() && looksOut(d))) && selectedKey !== `d${d.id}` && d !== previewed);
     const key = shown ? [wallsCast, d.x, d.y, d.aim, d.spread, d.reach, d.type].join(' ') : '';
-    if (was && was.key === key) { was.camera = d; shade(was); return; }
+    if (was && was.key === key) { was.camera = d; shade(was); light(was); return; }
     if (was) { viewGroup.removeLayer(was); cones.delete(d.id); }
     document.getElementById(`view${d.id}`)?.remove();
     if (!shown) return;
@@ -1812,7 +2074,30 @@
     path.setAttribute('fill', `url(#view${d.id})`);
     path.setAttribute('fill-opacity', 1);
     shade(cone);
+    light(cone);
   }
+  // A view is drawn faintly: which way its camera looks, without a hall's dozen views taking the floor over. It is
+  // drawn whole for the camera that is open (and so the one being aimed), the one whose boxes are being tried, and the
+  // one the pointer or the keyboard is on (map.css: .lit; on paper every view is whole).
+  let pointedAt = 0;                // the camera the pointer or the keyboard is on, by its id
+  function light(cone) {
+    const id = cone.camera.id;
+    cone.getElement()?.classList.toggle('lit', selectedKey === `d${id}` || previewed?.id === id || pointedAt === id);
+  }
+  function pointAt(e, on) {
+    const icon = e.target.closest?.('.leaflet-marker-icon');
+    if (!on && icon && icon.contains(e.relatedTarget)) return;          // (from one part of a marker to another: still on it)
+    const d = on ? icon?.carries?.().device : null;
+    const id = d && d.aim != null ? d.id : 0;
+    if (id === pointedAt) return;
+    const was = cones.get(pointedAt);
+    pointedAt = id;
+    [was, cones.get(id)].forEach((cone) => { if (cone) light(cone); });
+  }
+  map.getPane('markerPane').addEventListener('pointerover', (e) => pointAt(e, e.pointerType !== 'touch'));        // (a finger has nothing to point with: what it presses is opened)
+  map.getPane('markerPane').addEventListener('pointerout', (e) => pointAt(e, false));
+  map.getPane('markerPane').addEventListener('focusin', (e) => pointAt(e, e.target.matches?.(':focus-visible')));        // (the keyboard's: a marker pressed keeps the keyboard's place without being pointed at)
+  map.getPane('markerPane').addEventListener('focusout', (e) => pointAt(e, false));
   // A cone's shading is set out in the pixels of the drawing, which are other after every zoom, and after the
   // view is laid out afresh.
   function shade(cone) {
@@ -1919,7 +2204,7 @@
     if (!on || on === map || !(on.getLatLng || on.getCenter)) return;
     const at = on.getLatLng ? on.getLatLng() : on.getCenter();
     const p = map.latLngToContainerPoint(at); const size = map.getSize(); const edge = 28;
-    if (p.x < edge + overhang.left || p.x > size.x - edge || p.y < edge + overhang.top || p.y > size.y - edge) map.panTo(at, { animate: !calm.matches });
+    if (p.x < edge + overhang.left || p.x > size.x - edge || p.y < edge + overhang.top || p.y > size.y - edge) map.panTo(at, moved({ animate: true }));
   });
   function byKeyboard(marker, name, outline = false) {
     const say = () => {
@@ -1966,7 +2251,7 @@
     drawCone(device);
     drawRoute(device);
     if (held(device)) return;           // (in a rack, a stack, a cart or a shelf: its holder's marker stands for it)
-    const marker = L.marker([device.y, device.x], { icon: copied(deviceIcon(device)), pmIgnore: true });       // (dragged with Edit on: see takeUp)
+    const marker = new Mark([device.y, device.x], { icon: copied(deviceIcon(device)), pmIgnore: true });       // (dragged with Edit on: see takeUp)
     marker.held = markLook(device);
     marker.on('click', (e) => {
       if (measuring) { measureClick({ latlng: marker.getLatLng() }); return; }
@@ -1997,16 +2282,13 @@
     if (!placing || !e || !floor || (!moving && (addType === 'jack' || HOLDERS.includes(typeInHand()?.role)))) return null;
     const box = map.getContainer().getBoundingClientRect();
     const at = L.point(e.clientX - box.left, e.clientY - box.top);
-    const far = map.getContainer().classList.contains('far') ? Number(tone('marker-far')) || 1 : 1;
     let best = null;
     floor.devices.forEach((d) => {
       const m = !d.holder && markers.get(d.id);
       if (!m || !deviceGroup.hasLayer(m)) return;
       const gap = at.distanceTo(map.latLngToContainerPoint([d.y, d.x]));
       if (gap > 14 || (best && gap >= best.gap)) return;
-      // (as drawn: a disc, or a square, a little narrower; smaller zoomed far out, but the open holder's, drawn whole)
-      const square = squared(d);
-      if (gap > (square ? HALF : 14) * (square && m.getElement()?.firstElementChild?.classList.contains('chosen') ? 1 : far)) return;
+      if (gap > drawnHalf(d)) return;          // (as drawn: a disc, or a square, a little narrower; smaller far out, a dot farther, but the open holder's whole)
       if (moving ? moving !== d && !holds(moving) && !(holds(d) && isTop(moving)) : true) best = { d, gap };
     });
     return best?.d || null;
@@ -2026,9 +2308,9 @@
   let ringedFor = null;
   const ringPlaced = (d) => {
     if (d === ringedFor) return;
-    markers.get(ringedFor?.id)?.getElement()?.firstElementChild?.classList.remove('target');
+    markAs(markers.get(ringedFor?.id), 'target', false);
     ringedFor = d;
-    markers.get(d?.id)?.getElement()?.firstElementChild?.classList.add('target');
+    markAs(markers.get(d?.id), 'target', true);
   };
   map.getContainer().addEventListener('pointermove', (e) => { if (placing || ringedFor) ringPlaced(e.pointerType === 'mouse' ? placedOn(e) : null); });
   // The marker of what holds the device that is open (a rack, a cart, a shelf, its stack's top) is marked with it: it
@@ -2036,7 +2318,7 @@
   function holderMarks(key) {
     const h = holderOf(floor?.devices.find((x) => x.key === key));
     const tops = new Set(floor?.devices.map((x) => x.holder));
-    floor?.devices.filter((x) => holds(x) || tops.has(x.id)).forEach((x) => markers.get(x.id)?.getElement()?.firstElementChild?.classList.toggle('chosen', x === h || x.key === key));
+    floor?.devices.filter((x) => holds(x) || tops.has(x.id)).forEach((x) => markAs(markers.get(x.id), 'chosen', x === h || x.key === key));
     fanOut(key);
   }
   // ---------- what a holder holds, spread out of it while it is open ----------
@@ -2082,14 +2364,13 @@
   function nameWidth(text) {
     if (!ruler) {
       ruler = document.createElement('canvas').getContext('2d');
-      const px = (v) => parseFloat(v) * (String(v).trim().endsWith('rem') ? parseFloat(getComputedStyle(document.documentElement).fontSize) : 1);
-      ruler.font = `${tone('weight-mid')} ${px(tone('map-text'))}px ${tone('font')}`;
+      ruler.font = `${tone('weight-mid')} ${inPx('map-text')}px ${tone('font')}`;
     }
     return Math.ceil(ruler.measureText(text).width) + 10;           // (and its padding and edge)
   }
-  // A device marker's half width as it is drawn just now (smaller zoomed far out: map.css, .far); an open holder's
-  // square is drawn whole at any zoom, standing forward with its column.
-  const halfMark = () => (map.getContainer().classList.contains('far') ? Number(tone('marker-far')) || 1 : 1) * 14;
+  // Half the width a marker is drawn at: a disc's, or a square's, a little narrower (see drawnAt). halfMark: any device's, just now.
+  const halfMark = () => (sizeOf().whole / 2) * shareAt(map.getZoom());
+  const drawnHalf = (d) => ((squared(d) ? sizeOf().square : sizeOf().whole) / 2) * drawnAt(markers.get(d.id));
   const HALF = 12.5;
   // Where its places stand, from the holder's middle: the middle of each, top first, below the marker or over it.
   const placesAt = (side, rows, r) => Array.from({ length: rows }, (_, i) => (side === 'below'
@@ -2176,7 +2457,7 @@
     if (again && place) old.remove();
     else if (old.getLayers().length) {
       old.eachLayer((part) => part.getElement()?.classList.add('closing'));
-      if (calm.matches) old.remove(); else setTimeout(() => old.remove(), ms('--t-2'));
+      if (calm.matches) old.remove(); else setTimeout(() => old.remove(), ms('--t-1'));          // (as long as the stylesheet takes to close it)
     } else old.remove();
     if (was && (was.h !== h || !place)) {             // (one that closes has its own words back: they would have stood over its column)
       markers.get(was.h.id)?.getElement()?.firstElementChild?.setAttribute('title', (types.get(was.h.type) || {}).name || '');
@@ -2185,7 +2466,7 @@
     if (!place) return;
     const { side, flip, ys, box, by } = place;
     fanned = { h, key, side, flip, ys, box };
-    if (by) map.panBy([0, side === 'below' ? by : -by], { duration: ms('--t-3') / 1000, animate: !calm.matches });       // (room made for it: the map moves a little)
+    if (by) map.panBy([0, side === 'below' ? by : -by], moved({ animate: true }));       // (room made for it: the map moves a little)
     marker.unbindTooltip();                             // (its name is on the column, the top's first)
     marker.getElement()?.firstElementChild?.removeAttribute('title');
     const still = again ? ';--fan:none' : '';
@@ -2246,7 +2527,7 @@
   // map for what is open steps aside: an open holder's column, a cable's handles, a camera's aim handle. The map under
   // them takes the tool's clicks, and so does a holder's own marker (a click on it puts what is being placed in it).
   // They come back as the tool is put down. (Told whenever what is in hand changes: toolSays, and drawing a route.)
-  const toolInHand = () => Boolean(routing || measuring || placing || map.pm.globalDrawModeEnabled());
+  const toolInHand = () => Boolean(routing || measuring || placing || drawingRoom());
   let asideFor = false;             // (whether they stand aside for a tool just now)
   function cardFollowsTools() {
     if (toolInHand() === asideFor) return;
@@ -2286,14 +2567,14 @@
   // The device standing by itself (a stack's top, or one that would become one) whose marker a point is right on
   // (but `except`): not near it, which is a move to stand beside it, as any.
   function deviceAt(at, except) {
-    const r = halfMark();
     let best = null;
     floor.devices.forEach((d) => {
       if (d === except || holds(d) || d.holder) return;
       const m = markers.get(d.id);
       if (!m || !deviceGroup.hasLayer(m)) return;
       const gap = at.distanceTo(map.latLngToContainerPoint([d.y, d.x]));
-      if (gap <= r && (!best || gap < best.gap)) best = { d, gap };
+      if (gap > 14 || (best && gap >= best.gap)) return;          // (none is drawn larger: only one this near is asked how large it is, which takes a count of what is under it)
+      if (gap <= drawnHalf(d)) best = { d, gap };
     });
     return best?.d || null;
   }
@@ -2434,7 +2715,7 @@
   // finger in the panel rests): a press let go of before then is a click, and the browser goes on with it.
   function takeUp(down, what) {
     if (pressed || carried || down.button || !down.isPrimary || down.shiftKey || !editing || !floor) return;
-    if (measuring || routing || map.pm.globalDrawModeEnabled() || (placing && !(moving && moving === what.device))) return;
+    if (measuring || routing || drawingRoom() || (placing && !(moving && moving === what.device))) return;
     pressed = true;
     const here = floor;                 // (another floor put on the map meanwhile, from the keyboard or by a second finger: what was carried is not on it)
     const fromPanel = what.from === 'panel';
@@ -2744,7 +3025,7 @@
   const unmark = (to) => {
     if (to?.el) to.el.classList.remove('over');
     else if (to?.kind === 'order') fanGap(null);
-    else if (to?.holder) markers.get(to.holder.id)?.getElement()?.firstElementChild?.classList.remove('target');
+    else if (to?.holder) markAs(markers.get(to.holder.id), 'target', false);
   };
   function aim(c, to) {
     const was = c.to;
@@ -2753,7 +3034,7 @@
     unmark(was);
     if (to?.refused) { /* nothing is marked */ } else if (to?.kind === 'order') fanGap(to.at);
     else if (to?.el) to.el.classList.add('over');
-    else if (to?.holder) markers.get(to.holder.id)?.getElement()?.firstElementChild?.classList.add('target');
+    else if (to?.holder) markAs(markers.get(to.holder.id), 'target', true);
     c.layer.classList.toggle('nodrop', !to || Boolean(to.refused));
     if (to?.refused) say(to.refused, true); else if (was?.refused) say('');
   }
@@ -2897,13 +3178,13 @@
       const was = before.get(drawnAs);
       if (was && was.plate.every((j, i) => j === group[i]) && was.getLatLng().equals([group[0].y, group[0].x])) {
         before.delete(drawnAs);
-        was.getElement()?.firstChild.classList.remove('chosen');            // (as one drawn afresh: the one open is marked again below)
+        markAs(was, 'chosen', false);            // (as one drawn afresh: the one open is marked again below)
         group.forEach((j) => { jackMarkers.set(j.id, was); runs.push(j); });
         if (showJacks && !leftOff(group[0])) was.addTo(jackGroup); else jackGroup.removeLayer(was);
         return;
       }
       const states = new Set(group.map((j) => j.state));
-      const marker = L.marker([group[0].y, group[0].x], {
+      const marker = new Mark([group[0].y, group[0].x], {
         icon: copied(L.divIcon({
           className: '', iconSize: [20, 20], iconAnchor: [10, 10],
           html: `<div class="jack ${states.size === 1 ? group[0].state : 'mixed'}">${iconSvg(jackIcon(group.map((j) => j.cable)))}${
@@ -2926,7 +3207,7 @@
     });
     before.forEach((gone) => jackGroup.removeLayer(gone));
     drawRoutes(runs);
-    if (selectedKey && selectedKey[0] === 'j') jackMarkers.get(Number(selectedKey.slice(1)))?.getElement()?.firstChild.classList.add('chosen');     // the one that is open keeps its ring
+    if (selectedKey && selectedKey[0] === 'j') markAs(jackMarkers.get(Number(selectedKey.slice(1))), 'chosen', true);     // the one that is open keeps its ring
     raiseOpen();
     labelAll();
   }
@@ -2953,6 +3234,7 @@
   // jacks, then its layers): done once, before the next frame is drawn. Printing does it on the spot (labelNow):
   // the page is made as soon as it has been asked for.
   let labelsDue = 0;
+  let laidAsDots = null;            // (whether they were last laid out for a map of dots, which has no wall jacks on it)
   const CROWDED = 0.15;             // how much of a card, or of a marker or another card, may lie under one before it is left off
   function labelAll() {
     cancelAnimationFrame(labelsDue);
@@ -2960,23 +3242,32 @@
   }
   function labelNow() {
     cancelAnimationFrame(labelsDue);
-    if (!floor) return;
+    if (floor) atOnce(layLabels);
+  }
+  function layLabels() {
     dodgeNames();                           // (the markers may have moved: the rooms' names stand clear of them)
-    const onPaper = document.body.classList.contains('printing');
+    // (r: how far from its middle a marker's hover text opens, a whole marker's at any distance, so that none is given
+    // anew as the map is zoomed: see nearer; h: its half as it is drawn, which a card stands against. Far out, where devices are dots
+    // (farAway), the wall jacks are left off and have no card, and the network's own places, still markers, are given
+    // theirs first: a whole floor names its racks before anything else there is room to name.)
+    const dots = !onPaper && dotted();
+    laidAsDots = dots;
     const items = [
       ...floor.devices.filter((d) => markShown(d) && (onPaper || d !== fanned?.h)).map((d) => [d, faceOf(d) || d]).map(([d, f]) => ({          // (an open rack's devices are named on its column: fanOut; a stack goes by its face)
-        marker: markers.get(d.id), x: d.x, y: d.y, r: onPaper ? PAGE.marker / 2 : 14, card: showLabels && !noLabel.has(f.type),
+        marker: markers.get(d.id), x: d.x, y: d.y, r: onPaper ? PAGE.marker / 2 : 14, h: drawnHalf(d), first: dots && landmark(d),
+        card: showLabels && !noLabel.has(f.type),
         lines: [f.name, addressLine(f)].filter(Boolean),
         hover: `<b>${esc(f.name)}</b>${addressLine(f) ? `<br>${esc(addressLine(f))}` : ''}<br><span>${esc((types.get(f.type) || {}).name || '')}</span>`,
       })),
-      ...(showJacks ? plates() : []).filter((group) => !leftOff(group[0])).map((group) => ({
-        marker: jackMarkers.get(group[0].id), x: group[0].x, y: group[0].y, r: onPaper ? 7 : 10,
+      ...(showJacks && !dots ? plates() : []).filter((group) => !leftOff(group[0])).map((group) => ({
+        marker: jackMarkers.get(group[0].id), x: group[0].x, y: group[0].y, r: onPaper ? 7 : 10, h: 10 * drawnAt(jackMarkers.get(group[0].id)), jack: true,
         lines: [group.map((j) => j.label).join(' · ')], card: showLabels && !noLabel.has('jack'),
         hover: group.length > 1 ? `<b>Wall plate</b><br>${group.map((j) => `${esc(j.label)}: <span>${j.cable === 'network' ? '' : `${esc(kindOfCable(j.cable).label)}, `}${jackState(j.cable, j.state)}</span>`).join('<br>')}`
           : `<b>${esc(jackName(group[0]))}</b><br><span>${jackState(group[0].cable, group[0].state)}</span>`,
       })),
     ].filter((i) => i.marker);
     if (fanned && !onPaper) markers.get(fanned.h.id)?.unbindTooltip();
+    if (dots && !showLabels) jackMarkers.forEach((m) => { if (m.getTooltip()?.options.permanent) m.unbindTooltip(); });          // (no card waits on a jack left off for when it comes back)
     // What a marker is to carry, given to it unless it carries that already: one that is the same is left as it
     // is (and stays open under the pointer), so a zoom changes only the cards that move to another side. (Given
     // to the marker as it is drawn now: one drawn afresh since, put back on the map from Layers, has hover text
@@ -3000,7 +3291,7 @@
     const cells = (b, each) => { for (let gx = Math.floor(b[0] / CELL); gx <= Math.floor(b[2] / CELL); gx += 1) for (let gy = Math.floor(b[1] / CELL); gy <= Math.floor(b[3] / CELL); gy += 1) each(`${gx} ${gy}`); };
     const take = (b) => cells(b, (cell) => { if (taken.has(cell)) taken.get(cell).push(b); else taken.set(cell, [b]); });
     const near = (b) => { const found = new Set(); cells(b, (cell) => taken.get(cell)?.forEach((o) => found.add(o))); return [...found]; };
-    items.forEach((i) => take([i.p.x - i.r, i.p.y - i.r, i.p.x + i.r, i.p.y + i.r]));
+    items.forEach((i) => take([i.p.x - i.h, i.p.y - i.h, i.p.x + i.h, i.p.y + i.h]));
     // The rooms' names, as they are written, are taken too: a card stands clear of a name as of a marker.
     floor.rooms.forEach((room) => {
       const tip = roomLayers.get(room.id)?.getTooltip();
@@ -3019,9 +3310,9 @@
     const offPage = (box) => page && (box[0] < SLACK || box[1] < 0 || box[2] > page.x - SLACK || box[3] > page.y
       || (keyBox && box[0] - SLACK < keyBox[2] && box[2] + SLACK > keyBox[0] && box[1] < keyBox[3] && box[3] > keyBox[1]));
     const overlap = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-    items.filter((i) => i.card).sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x).forEach((i) => {
+    items.filter((i) => i.card).sort((a, b) => Boolean(b.first) - Boolean(a.first) || a.p.y - b.p.y || a.p.x - b.p.x).forEach((i) => {
       const w = Math.max(...i.lines.map((t) => t.length)) * 5.6 + 12; const h = i.lines.length * 12 + 6;
-      const { x, y } = i.p; const g = i.r + 3;
+      const { x, y } = i.p; const g = i.h + 3;
       const spots = {
         right: [x + g, y - h / 2, x + g + w, y + h / 2], left: [x - g - w, y - h / 2, x - g, y + h / 2],
         bottom: [x - w / 2, y + g, x + w / 2, y + g + h], top: [x - w / 2, y - g - h, x + w / 2, y - g],
@@ -3039,12 +3330,25 @@
         return;
       }
       take(best.box);
-      const off = { right: [i.r - 3, 0], left: [3 - i.r, 0], bottom: [0, i.r - 3], top: [0, 3 - i.r] }[best.side];
-      give(i, `<b>${esc(i.lines[0])}</b>${i.lines[1] ? `<br>${esc(i.lines[1])}` : ''}`,
-        { permanent: true, direction: best.side, offset: off, className: 'devlabel', interactive: false });
+      const off = { right: [i.h - 3, 0], left: [3 - i.h, 0], bottom: [0, i.h - 3], top: [0, 3 - i.h] }[best.side];
+      // (ofjack: a wall jack's card. The stylesheet leaves it off with its jack as soon as the map is dots, at that step
+      // of a pinch: the cards are laid out again here once the map has come to rest.)
+      const card = { permanent: true, direction: best.side, offset: off, interactive: false };
+      give(i, `<b>${esc(i.lines[0])}</b>${i.lines[1] ? `<br>${esc(i.lines[1])}` : ''}`, i.jack ? { ...card, className: 'devlabel ofjack' } : { ...card, className: 'devlabel' });
     });
   }
-  map.on('zoomend', () => { if (showLabels) labelAll(); });          // hover text does not depend on the zoom; label cards do
+  // A marker's hover text is placed for a whole marker: over a smaller one it is brought that much nearer, as it opens
+  // and for as long as it is open (nobody zooms with more than one open).
+  let pointed = null;
+  const nearer = () => { const m = pointed?._source; if (m) pointed.getElement()?.style.setProperty('--nearer', `${Math.round((1 - drawnAt(m)) * (jackMarkers.has(m.plate?.[0].id) ? 10 : 14))}px`); };
+  map.on('tooltipopen', ({ tooltip }) => { if (tooltip.options.className === 'devtip') { pointed = tooltip; nearer(); } });
+  map.on('tooltipclose', ({ tooltip }) => { if (tooltip === pointed) pointed = null; });
+  map.on('zoom', nearer);
+  // Hover text does not depend on the zoom; label cards do. But as the map turns to dots, or back, the wall jacks go from
+  // it or come: with Labels off, those that come are given their hover text in the first quiet moment (nobody points at
+  // one sooner, and the end of a zoom on a large floor has enough to do).
+  const jacksCame = () => { if (laidAsDots === dotted()) return; if (map._animatingZoom) idle(jacksCame); else labelAll(); };
+  map.on('zoomend', () => { if (showLabels) labelAll(); else idle(jacksCame); });
 
   // ---------- cables and their routes ----------
   // Three things carry a drawn cable, each with x, y, route and a key: a device ("d5": its network cable), a wall
@@ -3076,7 +3380,7 @@
     return new Map([...CABLES.keys()].filter((key) => count.has(key)).map((key) => [key, count.get(key)]));
   }
   // A short stretch of a kind of cable, as it is drawn: for the Layers box, the legend and lists.
-  const wireSample = (w, lit = false) => `<svg class="wire" width="26" height="14" aria-hidden="true"><line x1="1" y1="7" x2="25" y2="7" stroke="${w.color}" stroke-width="2.5"
+  const wireSample = (w, lit = false) => `<svg class="wire" width="26" height="14" aria-hidden="true"><line class="c-${w.key}" x1="1" y1="7" x2="25" y2="7" stroke="${w.color}" stroke-width="2.5"
     stroke-linecap="round" ${lit ? '' : `stroke-dasharray="${w.dashes}"`}/></svg>`;
 
   function forgetRoute(o) {
@@ -3099,7 +3403,7 @@
     if (unseen || (routing && mates(o).includes(routing.owner))) return none();
     const look = {
       color: w.color, weight: lit ? (mates(o).some((m) => m.key === selectedKey) ? 4 : 3) : 2,
-      opacity: lit ? 1 : 0.6, dashArray: lit ? null : w.dashes, className: lit ? 'cable lit' : 'cable', pmIgnore: true,
+      opacity: lit ? 1 : 0.6, dashArray: lit ? null : w.dashes, className: `cable c-${w.key}${lit ? ' lit' : ''}`, pmIgnore: true,       // (c-: its kind, by which a dark page draws it lighter: map.html)
     };
     const drawnAs = JSON.stringify([chain, look]);
     const was = routeLines.get(o.key);
@@ -3109,12 +3413,12 @@
     }
     forgetRoute(o);
     const cable = Object.assign(L.polyline(chain.map(([x, y]) => [y, x]), look), { owner: o, drawnAs });
-    cable.bindTooltip(() => `${esc(ownerName(o))}${o.kind === 'c' ? '' : ` · ${esc(wire(o).label)} cable`}${aboutLong(o, ', ')}`, { sticky: true });
+    cable.bindTooltip(() => `${esc(ownerName(o))}${o.kind === 'c' ? '' : ` · ${esc(wire(o).label)} cable`}${aboutLong(o, ', ')}`, { sticky: true, className: 'cabletip' });
     cable.on('add', () => cable.getElement()?.setAttribute('tabindex', '-1'));         // (not a stop for Tab: a cable is opened from what it connects, and there are hundreds)
     cable.on('click', (e) => {
       if (routing || placing || measuring) return;
       const here = cablesAt(e.latlng);
-      guard(() => (here.length > 1 ? showCables(here) : openOwner(o)));
+      guard(() => { comeTo({ x: e.latlng.lng, y: e.latlng.lat }); if (here.length > 1) showCables(here); else openOwner(o); });
     });
     routeLines.set(o.key, cable);
     cable.addTo(routeGroup);
@@ -3180,13 +3484,14 @@
       const marker = d ? markers.get(d.id) : null;               // (d is false for a jack or a room: false?.x would not stop there)
       const shown = marker?.getElement()?.querySelector(':scope > .dev');
       if (marker) marker.options.icon = deviceIcon(d);                  // (what it is made from when it is put back on the map: Layers)
-      if (shown) shown.classList.toggle('chosen', d.key === selectedKey);           // (its own marker, marked: made anew, its column would go and come back)
+      if (shown) markAs(marker, 'chosen', d.key === selectedKey);           // (its own marker, marked: made anew, its column would go and come back)
       else if (marker) marker.setIcon(marker.options.icon);
       if (d && !(showViews && showGrounds) && before !== key && d !== previewed) drawCone(d);       // (with views left off in Layers, the camera that is open still shows its own)
+      else if (d && cones.has(d.id)) light(cones.get(d.id));           // (and where they are on, the one that is open is drawn whole)
     });
     holderMarks(key);                           // (after them: the holder that was open stays marked when what it holds is opened)
-    jackMarkers.forEach((m) => m.getElement()?.firstChild.classList.remove('chosen'));
-    if (key && key[0] === 'j') jackMarkers.get(Number(key.slice(1)))?.getElement()?.firstChild.classList.add('chosen');
+    jackMarkers.forEach((m) => markAs(m, 'chosen', false));
+    if (key && key[0] === 'j') markAs(jackMarkers.get(Number(key.slice(1))), 'chosen', true);
     raiseOpen();
     setRelated(key ? [key, ...alsoKeys] : alsoKeys, before);
   }
@@ -3219,7 +3524,9 @@
     if (!chosen) return;
     // Its own cable, and the other cables plugged into it at either end.
     const plugged = chosen.kind === 'd' ? cableKeys([chosen.id]) : cableKeys([], [chosen.id]);
-    [mates(chosen)[0], ...floor.cables.filter((c) => plugged.includes(c.key))].forEach(handlesOn);
+    const standing = (m, half) => (m && map.hasLayer(m) ? [Object.assign(map.latLngToContainerPoint(m.getLatLng()), { clear: half + HANDLE })] : []);
+    const marks = [...floor.devices.flatMap((d) => standing(markers.get(d.id), drawnHalf(d))), ...[...jackMarkers.values()].flatMap((m) => standing(m, (sizeOf().whole / 2) * drawnAt(m)))];
+    [mates(chosen)[0], ...floor.cables.filter((c) => plugged.includes(c.key))].forEach((c) => handlesOn(c, marks));
   }
   // A stretch's square stands in the middle of the longest part of it that is clear of the markers drawn on the map:
   // those at the cable's ends (a device's, and a wall jack's or another device's), whichever stretch it is (a first
@@ -3235,21 +3542,22 @@
     const t1 = (-qb - Math.sqrt(disc)) / (2 * qa), t2 = (-qb + Math.sqrt(disc)) / (2 * qa);
     return t2 < 0 || t1 > 1 ? null : [Math.max(0, t1), Math.min(1, t2)];
   };
-  function handlesOn(o) {
+  const HANDLE = 7;                 // (half the square)
+  // standing: the markers on the map, where they are on the screen, and how near the square may come to the middle of each
+  // (as large as it is drawn: the one that is open stands larger than the rest, seen from far).
+  function handlesOn(o, standing) {
     const drawn = routeLines.get(o.key);
     if (!drawn) return;
     const chain = chainOf(o);
     const onScreen = ([x, y]) => map.latLngToContainerPoint([y, x]);
-    const clear = halfMark() + 7;                   // (7: half the square)
-    const marks = [onScreen(chain[0]), onScreen(chain[chain.length - 1]),
-      ...[...markers.values(), ...jackMarkers.values()].filter((m) => map.hasLayer(m)).map((m) => map.latLngToContainerPoint(m.getLatLng()))];
+    const marks = [...[chain[0], chain[chain.length - 1]].map((end) => Object.assign(onScreen(end), { clear: halfMark() + HANDLE })), ...standing];
     chain.slice(1).forEach((b, i) => {
       const a = chain[i];
       const [pa, pb] = [onScreen(a), onScreen(b)];
       let parts = [[0, 1]];                         // (what of it is clear, cut down by each marker near it)
       marks.forEach((m) => {
-        if (m.x < Math.min(pa.x, pb.x) - clear || m.x > Math.max(pa.x, pb.x) + clear || m.y < Math.min(pa.y, pb.y) - clear || m.y > Math.max(pa.y, pb.y) + clear) return;
-        const under = partNear(pa, pb, m, clear);
+        if (m.x < Math.min(pa.x, pb.x) - m.clear || m.x > Math.max(pa.x, pb.x) + m.clear || m.y < Math.min(pa.y, pb.y) - m.clear || m.y > Math.max(pa.y, pb.y) + m.clear) return;
+        const under = partNear(pa, pb, m, m.clear);
         if (under) parts = parts.flatMap(([p, q]) => [[p, Math.min(q, under[0])], [Math.max(p, under[1]), q]]).filter(([p, q]) => q > p);
       });
       const part = parts.reduce((best, x) => (!best || x[1] - x[0] > best[1] - best[0] ? x : best), null);
@@ -3472,8 +3780,8 @@
   function groundsSwitched(on, kept = false) {
     if (on === showGrounds) return;
     if (!on && openOnGrounds()) { guard(() => { showFloorSummary(); groundsSwitched(false, kept); renderLayers(); }, false); return; }
-    if (!on && map.pm.globalDrawModeEnabled()) stopRoomTools();       // (rooms are drawn against all of them)
-    const whole = map.getZoom() <= map.getMinZoom() + 0.02;
+    if (!on && drawingRoom()) stopRoomTools();       // (rooms are drawn against all of them)
+    const home = atHome();
     showGrounds = on;
     if (kept) store.set('showGrounds', on);
     // Put back, they go under the building and its cables, as they lay when the floor was drawn.
@@ -3488,8 +3796,8 @@
     });
     drawJacks();
     drawRoutes(floor.cables);
-    limitView();
-    if (whole && homeBounds && limiting) goHome();
+    limitView(home && limiting);
+    if (home && homeView && limiting) goHome();
     fitLabels();                                // (and with the labels, every camera's view)
     showTurn();                                 // (the legend lists what is shown, and the page is the shape of it)
     aimFollow?.();
@@ -3538,7 +3846,19 @@
     // (A login shown no device types and no wiring, a guest as it starts, has no devices to show or hide: no part for them,
     // and no cards to label.)
     const told = floor.types.length > 0 || wiring;
-    let html = told ? part('devices', 'Devices', floor.devices.length || (wiring && floor.jacks.length)) : '';
+    let html = `<div class="sheethead"><b>Layers</b><button type="button" class="primary" data-close>Close</button></div>`;          // (on a phone the box is a sheet: see where it opens)
+    // The map's own parts are each a thing of its kind (the grounds, a picture, a key, name cards, sizes): a button
+    // apiece, pressed in while it shows. What each is for is its title; the help block says the rest.
+    const done = floor.rooms.filter((r) => r.measured).length;
+    const shows = (id, icon, name, on, title) => `<button type="button" id="${id}" aria-pressed="${Boolean(on)}" title="${esc(title)}">${ui(icon)}<span>${name}</span></button>`;
+    html += part('map', 'Map', false) + `<div class="shows" role="group" aria-label="Map">${[
+      floor.rooms.some(outdoor) && shows('groundstoggle', 'grounds', 'Outdoor areas', showGrounds, 'The lots, walks and fields around the building. Off, the map and the printed page are the building alone.'),
+      underlayLayer && shows('underlaytoggle', 'image', 'Tracing image', map.hasLayer(underlayLayer), 'The picture this floor was traced from.'),
+      shows('legendtoggle', 'legend', 'Legend', showLegend, 'What the colors and lines on the map stand for.'),
+      told && shows('labeltoggle', 'label', 'Labels', showLabels, `A card beside each marker with its name${cfg.addresses ? ' and address' : ''}, wherever there is room for one. Aa beside a type below leaves that type without.`),
+      shows('sizetoggle', 'sizes', 'Room sizes', showSizes, `The size of each room, on the map. ${done} of ${floor.rooms.length} rooms are measured; a dashed outline is an estimate.`),
+    ].filter(Boolean).join('')}</div>`;
+    if (told) html += part('devices', 'Devices', floor.devices.length || (wiring && floor.jacks.length));
     types.forEach((t) => {
       if (!counts.get(t.id) || !listed.has(t.id)) return;        // only what is on this floor, and shows there
       html += `<label class="check"><input type="checkbox" data-type="${t.id}" ${hidden.has(t.id) ? '' : 'checked'}>
@@ -3568,17 +3888,6 @@
         ${wireSample(kindOfCable(key))} ${esc(kindOfCable(key).label)} <em>${n}</em></label>`).join('') || '<p class="hint">No cables on this floor yet.</p>')
         + (kinds.size ? '<p class="hint">The cables of whatever is selected are always shown.</p>' : '');
     }
-    // The map's own parts are each a thing of its kind (the grounds, a picture, a key, name cards, sizes): a button
-    // apiece, pressed in while it shows. What each is for is its title; the help block says the rest.
-    const done = floor.rooms.filter((r) => r.measured).length;
-    const shows = (id, icon, name, on, title) => `<button type="button" id="${id}" aria-pressed="${Boolean(on)}" title="${esc(title)}">${ui(icon)}<span>${name}</span></button>`;
-    html += part('map', 'Map', false) + `<div class="shows" role="group" aria-label="Map">${[
-      floor.rooms.some(outdoor) && shows('groundstoggle', 'grounds', 'Outdoor areas', showGrounds, 'The lots, walks and fields around the building. Off, the map and the printed page are the building alone.'),
-      underlayLayer && shows('underlaytoggle', 'image', 'Tracing image', map.hasLayer(underlayLayer), 'The picture this floor was traced from.'),
-      shows('legendtoggle', 'legend', 'Legend', showLegend, 'What the colors and lines on the map stand for.'),
-      told && shows('labeltoggle', 'label', 'Labels', showLabels, `A card beside each marker with its name${cfg.addresses ? ' and address' : ''}, wherever there is room for one. Aa beside a type above leaves that type without.`),
-      shows('sizetoggle', 'sizes', 'Room sizes', showSizes, `The size of each room, on the map. ${done} of ${floor.rooms.length} rooms are measured; a dashed outline is an estimate.`),
-    ].filter(Boolean).join('')}</div>`;
     const box = $('layers');
     // (Drawn again at every switch: the keyboard goes back onto the switch that was pressed.)
     const on = box.contains(document.activeElement) ? document.activeElement : null;
@@ -3594,6 +3903,7 @@
       PARTS[b.dataset.all].all(!PARTS[b.dataset.all].on());
       renderLayers();
     }));
+    box.querySelector('[data-close]').addEventListener('click', () => { $('layersmenu').open = false; $('layersmenu').querySelector('summary').focus({ preventScroll: true }); });
     $('labeltoggle')?.addEventListener('click', () => {
       showLabels = !showLabels;
       store.set('showLabels', showLabels);
@@ -3818,27 +4128,34 @@
 
   // How close the map comes when it is sent to one device or jack: a clear step in from the whole floor (which
   // on a small floor is itself a close view), or as close as it is already.
-  const closeUp = () => Math.max(map.getZoom(), 2, Math.min(map.getMinZoom() + 1, map.getMaxZoom()));
+  const closeUp = () => Math.max(map.getZoom(), 2, Math.min((homeView?.zoom ?? map.getMinZoom()) + 1, map.getMaxZoom()));
   // The view that has a place in the middle of what the map leaves clear, as the whole floor's view does (not
   // under the buttons along the top). now: at once, as when the page or the floor has just opened on it.
   const centerOn = (latlng, zoom) => map.unproject(map.project(latlng, zoom).add(clear.br.subtract(clear.tl).divideBy(2)), zoom);
-  const goTo = (latlng, now) => { const zoom = closeUp(); map.setView(centerOn(latlng, zoom), zoom, now ? { animate: false } : {}); };
-  // A room likewise: all of it, with as much again around it, and no closer than that.
-  const roomView = (layer) => ({ around: layer.getBounds().pad(1.5), fit: { maxZoom: 3, paddingTopLeft: clear.tl, paddingBottomRight: clear.br } });
+  // (Where to is worked out from where the map is and for the room it has: so a zoom under way is ended first, and a
+  // phone's sheet that is down to its line comes up first, as it would to show what is gone to.)
+  const ready = () => { endZoom(); raiseSheet(); };
+  const goTo = (latlng, now) => { ready(); const zoom = closeUp(); map.setView(centerOn(latlng, zoom), zoom, now ? { animate: false } : moved()); };
+  // A room likewise: all of it, over half of the view, what stands next to it in sight around it: a gym fills the map
+  // as a classroom does. (A small room comes no closer than zoom 3, where its markers and their names have room.)
+  const ROOM_AIR = 0.35;            // (the plan shown on each side of a room, as a share of the room)
+  const roomView = (layer) => ({ around: layer.getBounds().pad(ROOM_AIR), fit: { maxZoom: 3, paddingTopLeft: clear.tl, paddingBottomRight: clear.br } });
   // Clicked on the map itself, a device, a wall plate or a room is come in on as its row in the panel comes in on it,
-  // where the map shows it from farther off than that. As close already, or closer, the map stays where it is: a click
+  // where the map shows it from farther off than that; a cable likewise, about the place on it that was clicked (on a
+  // phone's whole floor none is: the tap is the room's, map.css). As close already, or closer, the map stays where it is: a click
   // brings what is clicked nearer, and never takes it from under the pointer. Nor with a tool in hand: a room drawn
   // against the one clicked, a cable routed past it, a distance measured, what is being placed, each is set out on
   // the map as it stands, and the click is the tool's too.
   const SAME = 0.01;            // (zooms no further apart than this are the one zoom)
   let nearedAt = -Infinity;     // when a click last brought the map in (performance.now())
   const nearing = () => { nearedAt = performance.now(); };
-  const comeTo = (o) => { if (!toolInHand() && closeUp() > map.getZoom() + SAME) { nearing(); goTo([o.y, o.x]); } };
+  const comeTo = (o) => { if (toolInHand()) return; ready(); if (closeUp() > map.getZoom() + SAME) { nearing(); goTo([o.y, o.x]); } };
   const comeToRoom = (id) => {
     const layer = roomLayers.get(id);
     if (!layer || toolInHand()) return;
+    ready();
     const { around, fit } = roomView(layer);
-    if (Math.min(fit.maxZoom, map.getBoundsZoom(around, false, clear.tl.add(clear.br))) > map.getZoom() + SAME) { nearing(); map.fitBounds(around, fit); }
+    if (Math.min(fit.maxZoom, map.getBoundsZoom(around, false, clear.tl.add(clear.br))) > map.getZoom() + SAME) { nearing(); map.fitBounds(around, moved(fit)); }
   };
   // A double-click that begins with such a click is that click, and no more: the map has moved under the pointer, so
   // its second click would open whatever has come to lie there, and its step in would be taken from there too. (Caught
@@ -3879,13 +4196,13 @@
   // which the picker puts in the hidden box beside it: c_model.)
   const itemRow = (i, kinds) => {
     const more = Boolean(i.memory || i.storage || i.notes);
-    return `<div class="held edit"${i.name ? ' data-had' : ''}>${i.picture ? `<img src="${esc(i.picture)}" alt="">` : '<span class="nopic"></span>'}
+    return `<div class="held edit"${i.name ? ' data-had' : ''}>${i.picture ? `<img class="thumb" src="${esc(i.picture)}" alt="">` : '<span class="nopic"></span>'}
       <div class="grow"><div class="itemline"><input type="text" name="c_qty" inputmode="numeric" value="${esc(i.quantity ?? '')}" placeholder="1" aria-label="Quantity"><span>×</span>
         <input type="text" name="c_what" value="${esc(i.name || '')}" data-pick="model" data-kinds="${kinds}" readonly placeholder="Add a model" aria-label="Model"${i.name ? ` title="${esc(i.name)}"` : ''}><input type="hidden" name="c_model" value="${esc(i.model_id ?? '')}">
         <button type="button" class="x" data-unhold title="Take this off" aria-label="Take ${esc(i.name || 'this')} off">×</button></div>
         <div class="itemmore"${more && details ? '' : ' hidden'}><input type="text" name="c_mem" value="${esc(i.memory || '')}" list="memsizes" placeholder="Memory" aria-label="Memory">
           <input type="text" name="c_sto" value="${esc(i.storage || '')}" list="stosizes" placeholder="Storage" aria-label="Storage">
-          <input type="text" name="c_notes" value="${esc(i.notes || '')}" placeholder="Notes" aria-label="Notes"></div>
+          ${notesBox('c_notes', i.notes, { hint: 'Notes', label: 'Notes', most: 200, small: true })}</div>
         ${more || !details ? '' : '<button type="button" class="link more" data-more>Add memory, storage or notes</button>'}<input type="hidden" name="c_id" value="${esc(i.id ?? '')}"></div></div>`;
   };
   // One person in a room's Occupants while editing: who they are, and a way to take them out.
@@ -3916,16 +4233,20 @@
     || (ALIKE[kind] && (typeNamed(ALIKE[kind]) || floor.types.find((t) => t.role === 'computer'))) || null);
   const SIZE_LISTS = datalist('memsizes', cfg.sizes.memory) + datalist('stosizes', cfg.sizes.storage);       // what the memory and storage boxes offer
   // What is held somewhere, for reading: a small picture, how many, what, and the small print.
-  const heldList = (items) => items.map((i) => `<div class="held ${items.some((x) => x.picture) ? '' : 'plain'}">${i.picture ? `<img src="${esc(i.picture)}" alt="">`
+  const heldList = (items) => items.map((i) => `<div class="held ${items.some((x) => x.picture) ? '' : 'plain'}">${i.picture ? `<img class="thumb" src="${esc(i.picture)}" alt="">`
     : items.some((x) => x.picture) ? '<span class="nopic"></span>' : ''}
     <div><b>${i.quantity}</b> × ${modelLink(i.model_id, i.name)}<small>${esc([i.memory, i.storage, i.notes].filter(Boolean).join(' · '))}</small></div></div>`).join('');
+  // A box for notes: as tall as its words, on the lines they are typed on (.grows, core.css), as the pages' are ({% grows %}).
+  // o: { hint, label, most, small (among small boxes) }
+  const notesBox = (name, value, o = {}) => `<span class="grows${o.small ? ' small' : ''}" data-said="${esc(value)}"${o.hint ? ` data-hint="${esc(o.hint)}"` : ''}><textarea name="${name}" rows="1"${o.hint ? ` placeholder="${esc(o.hint)}"` : ''}${
+    o.label ? ` aria-label="${esc(o.label)}"` : ''}${o.most ? ` maxlength="${o.most}"` : ''}>\n${esc(value)}</textarea></span>`;
   // One labeled line of a panel. Looking: shown when there is something to show. Editing: the same line,
-  // in the same place, typed into. o: { options, rows, type, extra, value (what to edit, if not what is shown), html }
+  // in the same place, typed into. o: { options, notes, type, extra, value (what to edit, if not what is shown), html }
   const line = (label, name, shown, o = {}) => {
     if (!editing) return shown ? `<div class="line"><span>${esc(label)}</span><div class="v">${o.html || esc(shown)}</div></div>` : '';
     const value = o.value ?? shown;
     const control = o.options ? `<select name="${name}">${options(o.options, value)}</select>`
-      : o.rows ? `<textarea name="${name}" rows="${o.rows}">${esc(value)}</textarea>`
+      : o.notes ? notesBox(name, value)
         : `<input name="${name}" type="${o.type || 'text'}" value="${esc(value)}" ${o.extra || ''}>`;
     return `<label class="line"><span>${esc(label)}</span>${control}</label>`;
   };
@@ -3990,8 +4311,8 @@
     const picture = () => {
       const spare = new Set();
       form.querySelectorAll('.itemrows, .linkrows').forEach((rows) => {
-        for (let row = rows.lastElementChild; row && [...row.querySelectorAll('input')].every((box) => !box.value.trim()); row = row.previousElementSibling) {
-          row.querySelectorAll('input').forEach((box) => spare.add(box));
+        for (let row = rows.lastElementChild; row && [...row.querySelectorAll('input, textarea')].every((box) => !box.value.trim()); row = row.previousElementSibling) {
+          row.querySelectorAll('input, textarea').forEach((box) => spare.add(box));
         }
       });
       return JSON.stringify([...form.elements].filter((box) => box.name && box.type !== 'file' && !spare.has(box))
@@ -4107,7 +4428,9 @@
     <span class="up">${ui('chevron')}</span></a>`;
   // The place's line, one for the building and its floor ("High School · 2nd floor"; a building with one floor is its
   // floor, by its own name): back to the floor's summary, its heading grown out of the line.
-  const placeLine = (here, several) => layer(`b${here.building_id}`, 'data-home', 'building', several ? `${here.building} · ${here.name}` : here.building);
+  // (The dot stays with the building where the line folds, a line that begins with it reads as a list's bullet; and a
+  // short floor's name, "1st floor", stays whole.)
+  const placeLine = (here, several) => layer(`b${here.building_id}`, 'data-home', 'building', several ? `${here.building}\u00A0· ${here.name.length > 16 ? here.name : here.name.replaceAll(' ', '\u00A0')}` : here.building);
   // (opened: what the trail leads to, by its key. Something opened from a list of the floor's, "Devices: Camera", has
   // that list's line over it, under the place's: back to the list, for the next of them. via: lines of a list's own.)
   const trail = (roomId, holder = null, opened = '', via = '') => {
@@ -4120,7 +4443,7 @@
       came = now && now.keys.has(opened) ? now : null;
     }
     return `<nav class="trail" aria-label="Location">${placeLine(here, floorsHere.length > 1)}${via}${came ? layer(came.key, `data-listed="${came.key}"`, came.icon, came.name, came.of, came.tint) : ''}${room
-      ? layer(`r${room.id}`, `data-room="${room.id}"`, 'door', room.label || 'Room', (KINDS.get(room.kind) || {}).name || '', (KINDS.get(kindOf(room)) || {}).color || tone('of-nothing')) : ''}${holder
+      ? layer(`r${room.id}`, `data-room="${room.id}"`, 'door', room.label || 'Room', (KINDS.get(room.kind) || {}).name || '', (KINDS.get(kindOf(room)) || {}).color || 'var(--of-nothing)') : ''}${holder
       ? layer(`d${holder.id}`, `data-device="${holder.id}"`, ht.icon || 'other', holder.name, ht.name || '', safeColor(ht.color, tone('of-device'))) : ''}</nav>`;
   };
   // What the map's help says: how the map is used, and (for those who edit it) the forms a device's links can take.
@@ -4137,17 +4460,20 @@
         ${STOREYS ? `<dt>Floors</dt><dd>A building's floors are the buttons under its name. From the keyboard, Tab to them: <kbd>←</kbd> <kbd>→</kbd> move between them,
           <kbd>Home</kbd> and <kbd>End</kbd> go to the first and the last, and <kbd>Enter</kbd> or <kbd>Space</kbd> opens one.</dd>` : ''}
         <dt>Select</dt><dd>Click a room${wiring ? ', device, wall jack or cable' : floor.types.length ? ' or device' : ''} to show it here. The lines above its name lead back up to its ${floor.types.length || wiring ? 'room and floor' : 'floor'}.
-          Click what is selected again to go up a level. Clicked from farther out, the map comes in on it.</dd>
+          ${wiring || floor.types.length ? `Click a selected device${wiring ? ' or wall jack' : ''} again to go up a level. ` : ''}Clicked from farther out, the map comes in on it.</dd>
         <dt>Lists</dt><dd><b>Rooms</b>${floor.types.length ? ' and <b>Devices</b>' : ''}, under the building's name, list this floor's by type${floor.types.length && editor ? ', wall plates among the devices' : ''}. A type
           opened is ringed on the map, and what is opened from its list has a line back to the list.${editor ? ' <b>Wiring traced</b> lists the devices still to trace.' : ''}</dd>
         <dt>Pan and zoom</dt><dd>Drag, or swipe with two fingers on a trackpad, to pan. Zoom with the mouse wheel, a pinch, or the + and − buttons.
           Double-click zooms in and <kbd>Shift</kbd>+double-click zooms out; <kbd>Shift</kbd>+drag zooms to an area. The compass rotates the map 90°.</dd>
+        ${floor.types.length ? `<dt>Zoomed out</dt><dd>Devices get smaller, and on a large floor become dots in their type's color${wiring ? ', with wall jacks hidden' : ''}. Racks, and switches and patch panels outside a rack, keep their icons.
+          Zoom in for icons; a dot shows its name on hover and opens on a click.</dd>` : ''}
         <dt>Panel</dt><dd>Drag its edge to make it wider or narrower; double-click the edge to reset it. On a phone, drag the sheet by its grip
           or its heading to any height: let go near the bottom and it folds to one line. Tap the grip, or the folded line, to fold or unfold it.</dd>
         <dt>Keys</dt><dd><kbd>/</kbd> jumps to the search. After a click on the map, the arrow keys pan it and <kbd>+</kbd> <kbd>-</kbd> zoom. <kbd>Esc</kbd> steps back.</dd>
         <dt>Layers</dt><dd>Shows or hides ${layersSaid()}the outdoor
-          areas, tracing image, legend${floor.types.length || wiring ? ', labels' : ''} and room sizes.${floor.types.length || wiring ? ` <b>Hide all</b> at the head of Devices${wiring ? ' and of Cables' : ''} switches the whole list.` : ''}
-          Hidden layers are left off printouts too.</dd>
+          areas, tracing image, legend${floor.types.length || wiring ? ', labels' : ''} and room sizes.${floor.types.length || wiring ? ` <b>Hide all</b> at the head of Devices${wiring ? ' and of Cables' : ''} switches the whole list.` : ''}</dd>
+        <dt>Print</dt><dd>Asks for the paper and what goes on it: the legend, the room list${floor.types.length ? ', devices' : ''}${wiring ? ', cables' : ''} and so on. It starts with what Layers shows, without the tracing
+          image. Every room's name is on it: a room too small for its name has its number or a letter, which the room list explains, under the plan or on a page after it.</dd>
         ${floor.types.length || wiring ? `<dt>Labels</dt><dd>A card with each marker's name${cfg.addresses ? ' and address' : ''}, where there is room (zoom in for more). <b>Aa</b> beside a type in Layers turns that type's labels off.</dd>` : ''}
         <dt>Room sizes</dt><dd>A dashed outline marks an estimated size.</dd>
         <dt>Measure</dt><dd>Click two points. <kbd>Esc</kbd> stops.</dd>
@@ -4191,15 +4517,16 @@
           the other let go, and the map says so.</dd>
         <dt>Photos</dt><dd>A room, device or wall jack can have a reference photo, added in its panel.</dd>
         <dt>Cameras</dt><dd>Turn on <b>Show a view cone on the map</b> in a camera's panel, then drag the handle at the end of the cone to aim it. Views stop at walls,
-          except between hallways, entrances and rooms marked <b>Open area</b> (a kitchen's stations, a dining room). <b>Camera views</b> in Layers hides them all.</dd>
+          except between hallways, entrances and rooms marked <b>Open area</b> (a kitchen's stations, a dining room). A view is faint until its camera is selected or pointed at. <b>Camera views</b> in Layers hides them all.</dd>
         <dt>Type</dt><dd>With Edit on, a device's icon at the head of its panel is its type: click it to choose another. Who it is assigned to is the box under its model.</dd>
         <dt>Wiring</dt><dd>Device → wall jack → patch panel port → switch port. Anything incomplete is listed under <b>Wiring traced</b>, in the floor's panel. Where the network enters
           the building (a modem, for example), set that device's connection to <b>Not networked</b>.</dd>
         <dt>Other cables</dt><dd>HDMI, phone, USB and other cables are added under <b>Other cables</b> in a device's panel, to another device or to a wall jack
           of that type (a jack's type is set in its own panel).</dd>
         <dt>Cable routes</dt><dd>Each cable has <b>Draw</b> (click corner by corner, then what it connects to), <b>Auto-route</b>, and <b>Erase</b> (the drawing
-          only: the connection stays). Drag a square handle to move a stretch. <b>Auto-route … cables</b> in the floor's panel draws every cable on the floor
-          that has no route yet. Routes wait for Save.</dd>`
+          only: the connection stays). Drag a square handle to move a stretch. Auto-route draws a typical route: out of the room, along the hallways, to the
+          wiring closet (straight across within one room); redraw any that runs another way. <b>Auto-route … cables</b> in the floor's panel does it for every
+          cable on the floor that has no route yet, traced or not. Routes wait for Save.</dd>`
           : cfg.deviceFiles === 'edit' ? `</dl><h3>Editing</h3><dl><dt>Files</dt><dd><b>Add files</b>, under <b>Files</b> in a device's panel, adds them for the device or its model, Edit on or not; with <b>Edit</b> on (the pencil, top right), each can be deleted. Each is added or deleted immediately.</dd>` : ''}</dl>`
     + (editor ? `<h3>A device's links</h3><dl>
       <dt><code>http</code> &nbsp;<code>https</code> &nbsp;<code>ssh</code></dt><dd>The device's own IP address, over that (also <code>telnet</code>, <code>sftp</code>, <code>ftp</code>,
@@ -4220,17 +4547,17 @@
   function fill(html, { top = false, stack = false } = {}) {
     // The keyboard was on something in here, which is about to be gone: it goes back onto the same thing if that is
     // drawn again (a port's button, a route's), onto the heading a choice of the stack pressed is now, and otherwise
-    // stays in the panel rather than falling back to the top of the page.
-    const on = panel.contains(document.activeElement) ? document.activeElement : null;
-    const again = on && (on.matches('.layer.pick[data-layer], .head[data-layer]') ? `.head[data-layer="${CSS.escape(on.dataset.layer)}"], .layer.pick[data-layer="${CSS.escape(on.dataset.layer)}"]`
+    // stays in the panel rather than falling back to the top of the page. (Help, in the foot, is drawn again with it.)
+    const on = [panel, $('foot')].some((part) => part.contains(document.activeElement)) ? document.activeElement : null;
+    const again = on && (on.closest('#help') ? '#help > summary' : on.matches('.layer.pick[data-layer], .head[data-layer]') ? `.head[data-layer="${CSS.escape(on.dataset.layer)}"], .layer.pick[data-layer="${CSS.escape(on.dataset.layer)}"]`
       : on.id ? `#${CSS.escape(on.id)}` : ['port', 'route'].map((k) => (k in on.dataset ? `[data-${k}="${CSS.escape(on.dataset[k])}"]` : '')).find(Boolean));
     const marked = panel.querySelector('.floors [aria-current]');
     const was = marked && { row: marked.closest('.floors').dataset.layer, floor: marked.dataset.floor };
     const heading = panel.querySelector('.head[data-layer]')?.dataset.layer;
     window.UI.restack(panel, () => {
-      if (stack) panel.firstElementChild.outerHTML = html; else panel.innerHTML = html + helpBlock(mapHelp());
+      if (stack) panel.firstElementChild.outerHTML = html; else { panel.innerHTML = html; $('foot').innerHTML = helpBlock(mapHelp()); }
       if (top) panel.parentElement.scrollTop = 0;
-      const to = on && ((again && panel.querySelector(again)) || panel);
+      const to = on && ((again && (panel.querySelector(again) || $('foot').querySelector(again))) || panel);
       if (to?.matches('div.head')) to.tabIndex = -1;           // (a heading is not pressed, but can hold the keyboard; one that is pressed, a fold's, stays where Tab reaches it)
       to?.focus({ preventScroll: true });
       refit();
@@ -4459,11 +4786,12 @@
   // Another building or floor, its choice under the pointer (or the keyboard), is asked for at once: pressed, it is
   // drawn as soon as it is pressed, not a moment after. (Kept a little while only: it would go stale.)
   const early = new Map();
+  const STALE = 15000;              // (how long one asked for early is kept, ms)
   const fetchEarly = (e) => {
     const id = Number(e.target.closest?.('a[data-floor]')?.dataset.floor);
     if (!id || id === floor?.id || early.has(id)) return;
     early.set(id, call('GET', `/api/floors/${id}/`, undefined, { quiet: true }).catch(() => null));
-    setTimeout(() => early.delete(id), 15000);
+    setTimeout(() => early.delete(id), STALE);
   };
   panel.addEventListener('pointerover', fetchEarly);
   panel.addEventListener('focusin', fetchEarly);
@@ -4479,9 +4807,11 @@
     const gear = floor.devices.filter((d) => (isGear(d) && !held(d)) || roleOf(d) === 'rack');        // (a rack stands for the gear in it, a level down)
     const done = cabled.length - todo.length;
     // (Rooms are the building's: the lawns, walks and lots around it are its grounds, and not counted. Devices are
-    // all of the floor's unless Layers leaves some off, and then the tile says that it counts those shown.)
+    // all of the floor's unless Layers leaves some off, what is in a rack, a cart or a shelf along with it, and then the
+    // tile says that it counts those shown.)
     const indoors = floor.rooms.filter((r) => !outdoor(r)).length;
-    const shown = floor.devices.filter(deviceShown).length;
+    const inSight = (d) => { const h = holderOf(d); return !h || ((!holds(h) || deviceShown(h)) && inSight(h)); };
+    const shown = floor.devices.filter((d) => deviceShown(d) && inSight(d)).length;
     // Each count opens what it counts, a level down (showList): the rooms by their types, the devices by theirs, the
     // wall plates among them. One that counts nothing there is to list is a figure only. The wiring's count opens the
     // devices still to trace (showKind) while there are any.
@@ -4493,8 +4823,7 @@
         ${floor.types.length ? tile('devices', shown, `device${shown === 1 ? '' : 's'}${shown < floor.devices.length ? ' shown' : ''}`) : ''}</div>
       ${!cabled.length || !editor ? '' : todo.length ? `<a href="#" class="progress" data-listed="k-untraced" data-layer="k-untraced" title="List the devices not traced yet">${traced}</a>` : `<div class="progress full">${traced}</div>`}
       ${editing && uncabled ? `<p><button type="button" id="autoall">${ui('wand')} Auto-route ${howMany(uncabled, 'cable')}</button></p>
-        <p class="hint">Draws a typical route for every recorded cable not drawn yet: out of the room, along the hallways, to the
-        wiring closet (straight across within one room). Redraw any that run another way.</p>` : ''}
+        <p class="hint">A typical route for each cable not drawn yet.</p>` : ''}
       <p class="hint" id="autodone"></p>
       ${gear.length ? `<h3>Network equipment <em>${gear.length}</em></h3>${deviceLinks(byName(gear), 'Network equipment')}` : ''}
       <p class="hint">${floor.rooms.length ? `Select a room${!wiring ? (floor.types.length ? ' or device' : '') : ', device or cable'} on the map to see its details.`
@@ -4535,14 +4864,14 @@
 
   // Devices as rows of the stack, a level down from what is open, as every page lists what is a level down
   // (_rows.html): each opens its device, which grows out of its row. A rack, a cart or a shelf says how many it holds,
-  // a stack how many it is; what is in one is listed in it, a level further down.
+  // if any, a stack how many it is; what is in one is listed in it, a level further down.
   // (sub: what is said after its name, small: the room it is in, where the list is of a whole floor.)
   const deviceRow = (d, sub = '') => {
     const t = types.get((floor.devices.find((x) => x.id === d.id) || d).type) || {};
     const here = floor.devices.find((x) => x.id === d.id);
-    const n = here && countOf(here) ? countOf(here) : holds(d) ? 0 : null;
+    const n = here ? countOf(here) : 0;
     return `<a class="layer pick" href="#" data-device="${d.id}" ${d.floor ? `data-floor="${d.floor}"` : ''} data-layer="d${d.id}" style="--tint:${safeColor(t.color, tone('of-device'))}">
-      <span class="tile-icon tinted">${ui(t.icon || 'other')}</span><span class="grow"><b>${esc(d.name)}</b>${sub ? ` <small>${esc(sub)}</small>` : ''}</span>${n !== null ? `<span class="n">${n}</span>` : ''}</a>`;
+      <span class="tile-icon tinted">${ui(t.icon || 'other')}</span><span class="grow"><b>${esc(d.name)}</b>${sub ? ` <small>${esc(sub)}</small>` : ''}</span>${n ? `<span class="n" title="${holds(here) ? `${howMany(n, 'device')} in it` : `A stack of ${n}`}">${n}<span class="sr"> ${holds(here) ? 'in it' : 'stacked'}</span></span>` : ''}</a>`;
   };
   function deviceLinks(list, said = 'Devices') {
     if (!list.length) return '<p class="hint">No devices.</p>';
@@ -4644,7 +4973,8 @@
     if (fresh && !await loadFloor(floorId, null, null, false)) return;
     bringOut(floor.rooms.find((r) => r.id === id), true);
     const layer = roomLayers.get(id);
-    if (layer) map.fitBounds(roomView(layer).around, { ...roomView(layer).fit, ...(fresh || now ? { animate: false } : {}) });
+    ready();
+    if (layer) map.fitBounds(roomView(layer).around, fresh || now ? { ...roomView(layer).fit, animate: false } : moved(roomView(layer).fit));
     showRoom(id);
   });
 
@@ -4656,7 +4986,7 @@
   // The same layout looking and editing: the occupants come first, then notes, what is in it, and its size as small print.
   function roomHtml(room, devicesHere, jacksHere) {
     const kindName = (KINDS.get(room.kind) || {}).name || '';
-    const tint = (KINDS.get(kindOf(room)) || {}).color || tone('of-nothing');
+    const tint = (KINDS.get(kindOf(room)) || {}).color || 'var(--of-nothing)';
     const rect = rectOf(room.points);
     const ways = sideways() ? ['top to bottom', 'left to right'] : ['left to right', 'top to bottom'];       // which way its width and its depth lie on the screen, as the map is turned
     const platesHere = plates().filter((group) => group[0].room === room.id);
@@ -4685,7 +5015,7 @@
     const body = `${head}${photoBox('rooms', room)}${who}
       <div class="lines">
         ${editing ? `<label class="line" id="openline" title="No walls where it meets a hallway, an entrance or another open area: camera views cross there. Its other sides stay walls."><span>Open area</span><span class="v pick"><input type="checkbox" name="open" ${room.open ? 'checked' : ''}><span>Open to hallways</span></span></label>` : ''}
-        ${details ? line('Notes', 'notes', room.notes, { rows: 3 }) : ''}
+        ${details ? line('Notes', 'notes', room.notes, { notes: true }) : ''}
       </div>
       ${floor.types.length ? `<h3>Devices here <em>${devicesHere.filter((d) => !held(d)).length}</em></h3>${deviceLinks(byName(devicesHere.filter((d) => !held(d))), 'Devices here')}` : ''}
       ${platesHere.length ? `<h3>Wall jacks <em>${jacksHere.length}</em></h3><div class="levels" role="group" aria-label="Wall jacks">${platesHere.map((group) =>
@@ -4821,14 +5151,15 @@
       title="Click to change">${label}${ui('cycle')}</button>` : `<span class="${cls}">${label}</span>`;
   };
   // "SW-1 port 12 [on] VLAN 20" (as a panel's port is written: "PP-1 port 12"), or the official placeholder when the port
-  // has not been identified.
-  const uplinkHtml = (up) => `<b>${deviceLink({ id: up.switch_id, floor: up.switch_floor, name: up.switch })} ${up.unknown
+  // has not been identified. (One to gear this login may not see says that, and no more: access.hide_unseen.)
+  const NOT_SHOWN = 'A switch not shown to your account';
+  const uplinkHtml = (up) => (up.hidden ? `<b>${NOT_SHOWN}</b>` : `<b>${deviceLink({ id: up.switch_id, floor: up.switch_floor, name: up.switch })} ${up.unknown
     ? '<span class="tag warn">Port unknown</span></b>'
-    : `port ${esc(up.port)}</b> ${stateTag(up.enabled)} ${up.vlan ? `<em>VLAN ${esc(up.vlan)}</em>` : ''}`}`;
+    : `port ${esc(up.port)}</b> ${stateTag(up.enabled)} ${up.vlan ? `<em>VLAN ${esc(up.vlan)}</em>` : ''}`}`);
   const deviceLink = (c) => (c.id ? `<a href="#" data-device="${c.id}" data-floor="${c.floor}">${esc(c.name)}</a>` : esc(c.name));        // (no id: gear this login may not see)
   // The role of a device's type (set in Settings): 'switch', 'panel', 'cart', 'storage', 'camera', 'computer' or nothing special.
   const roleOf = (d) => (types.get(d?.type) || {}).role || '';
-  const isGear = (d) => ['switch', 'panel'].includes(roleOf(d));
+  const isGear = (d) => GEAR.includes(roleOf(d));
 
   // What is known of a cable's path: the note about it, and its length if it is drawn.
   const cableNotes = (o) => (o.route_notes ? `<div class="via">Cable: ${esc(o.route_notes)}</div>` : '')
@@ -4843,19 +5174,19 @@
       .filter(Boolean).join(' → ');
     const cable = cableNotes(d);
     if (up) {
-      return `<div class="fact ${up.unknown ? 'untraced' : ''}"><span>Connected to</span>
+      return `<div class="fact ${up.unknown && !up.hidden ? 'untraced' : ''}"><span>Connection</span>
         ${uplinkHtml(up)}
         ${via ? `<div class="via">via ${via}</div>` : ''}${cable}</div>`;
     }
-    if (via && w.jack_state === 'off') return `<div class="fact"><span>Connected to</span> <b>${via}</b>
+    if (via && w.jack_state === 'off') return `<div class="fact"><span>Connection</span> <b>${via}</b>
       <span class="tag off">Off at panel</span>
       <div class="via">Wired to the panel but not patched to a switch</div>${cable}</div>`;
-    if (via) return `<div class="fact untraced"><span>Connected to</span> <b>${via}</b>
+    if (via) return `<div class="fact untraced"><span>Connection</span> <b>${via}</b>
       <div class="via">Not verified as patched to a switch</div>${cable}</div>`;
     if (roleOf(d) === 'panel') return '';
     if (d.connection === 'wifi') return `<div class="fact"><span>Connection</span><b class="wifiline">${iconSvg('wifi')} Wi-Fi</b></div>`;
     if (d.connection === 'none') return '<div class="fact"><span>Connection</span> <b>Not networked</b></div>';
-    return `<div class="fact untraced"><span>Connected to</span> <b>Not traced</b>${cable}</div>`;
+    return `<div class="fact untraced"><span>Connection</span> <b>Not traced</b>${cable}</div>`;
   }
 
   // What else is plugged into a device, read from either end: the cables recorded on it, those recorded on other
@@ -4925,7 +5256,7 @@
       <select name="k_to" aria-label="Connected to">${cableEnds(c.kind, d, c.to_jack ? `j${c.to_jack}` : c.to_device ? `d${c.to_device}` : '')}</select>
       <label class="remove" title="Delete this cable"><input type="checkbox" name="k_remove" aria-label="Delete this cable">${ui('trash')}</label></div>
     <input type="text" name="k_new" placeholder="New jack label (empty: the next letter)" aria-label="New jack label" maxlength="50" hidden>
-    <input type="text" name="k_notes" value="${esc(c.notes || '')}" placeholder="Notes" aria-label="Notes" maxlength="200">
+    ${notesBox('k_notes', c.notes, { hint: 'Notes', label: 'Notes', most: 200, small: true })}
     ${routeBar(c.id && floor.cables.find((x) => x.id === c.id), c.kind)}
     <div class="via going">This cable is deleted when you save.</div></div>`;
   // What a new cable on a device of this type most likely is.
@@ -5024,14 +5355,13 @@
       </div>
       <div class="sublabel">Cable route</div>
       ${routeBar(floor.devices.find((x) => x.id === d.id) || { ...d, key: `d${d.id}` }, 'network')}
-      <label>Route notes<textarea name="route_notes" rows="2"
-        placeholder="e.g. above the hallway ceiling, down the conduit in the lab wall">${esc(d.route_notes)}</textarea></label>
+      <label>Route notes ${notesBox('route_notes', d.route_notes, { hint: 'e.g. above the hallway ceiling, down the conduit in the lab wall' })}</label>
     </div>`;
   }
 
   // Port tables show only the ports in use until asked for the full list.
   let allPorts = store.get('allPorts', false);
-  const allPortsLabel = (n) => (allPorts ? 'Show only ports in use' : `Show all ${n} ports`);
+  const allPortsLabel = (n) => (allPorts ? 'Hide free ports' : `Show all ${n} ports`);
   // A list of ports is laid out as every list is: what it lists and how many over it, with what acts on the whole
   // list at the right, and headings that sort it (ui.js).
   const portsBar = (what, said, n) => `<div class="listbar"><h3>${what} <em>${said}</em></h3>${n
@@ -5071,7 +5401,7 @@
         ${d.panel_ports.map((j, n) => {
     const runs = (j.jack_id ? `<a href="#" data-jack="${j.jack_id}" data-floor="${j.jack_floor}">jack ${esc(j.jack)}</a> ` : '')
             + (j.devices.map(deviceLink).join('<br>') || (j.jack && !j.jack_id ? `<span class="hint">${esc(j.jack)}</span>` : ''));
-    const to = j.uplink ? `${esc(j.uplink.switch)} ${j.uplink.unknown ? '<span class="tag warn">Port unknown</span>' : `port ${esc(j.uplink.port)}`}`
+    const to = j.uplink?.hidden ? `<span class="hint">${NOT_SHOWN}</span>` : j.uplink ? `${esc(j.uplink.switch)} ${j.uplink.unknown ? '<span class="tag warn">Port unknown</span>' : `port ${esc(j.uplink.port)}`}`
       : j.state === 'off' ? '<span class="tag off">Off</span>' : j.state === 'on' ? '<span class="tag good">On</span>'
         : (runs ? '<span class="tag warn">Not checked</span>' : '');
     return `<tr class="${runs || to ? '' : 'free'}"><td>${editing ? `<button type="button" class="link" data-row="${n}">${esc(j.port)}</button>` : esc(j.port)}</td>
@@ -5153,7 +5483,7 @@
       placeholder="Add a device here" aria-label="Add a device to ${esc(h.name)}"></label>` : '';
     if (!inside.length && !editing) return `<p class="hint">Nothing in it yet.${editor ? ' With Edit on, add a device here, or drag one onto it on the map.' : ''}</p>`;
     const size = isRack && editing ? `<label class="sizeedit">Size (U)<input type="number" data-units min="1" max="60" step="1" value="${h.units ?? ''}" placeholder="42"></label>` : '';
-    return `<section class="holds"><h3>${isRack ? `${tallOf(h)}U rack` : 'Holds'} <em>${howMany(inside.length, 'device')}</em></h3>${size}${isRack ? rackHtml(h, inside)
+    return `<section class="holds"><h3>${size ? 'Rack' : isRack ? `${tallOf(h)}U rack` : 'Holds'} <em>${howMany(inside.length, 'device')}</em></h3>${size}${isRack ? rackHtml(h, inside)
       : `<div class="levels" role="group" aria-label="What ${esc(h.name)} holds">${inside.map(heldRow).join('')}</div>`}${add}</section>`;
   }
   // Where a held device is, said and (with Edit on) changed: what it is in (a rack, a cart, a shelf, a stack by its
@@ -5262,7 +5592,7 @@
       <div class="pop choices" id="typepop" popover role="group" aria-label="Type">${floor.types.map((x) => `<button type="button" data-type="${x.id}"${x.id === d.type ? ' aria-current="true"' : ''}>${badge(x, ' mini')}<span>${esc(x.name)}</span></button>`).join('')}</div>`;
   // The same layout looking and editing: name, then what it holds, its address, how it connects, then the small print.
   function deviceHtml(d, t) {
-    const net = [d.subnet && `Subnet ${esc(d.subnet)}`, d.gateway && `Gateway ${esc(d.gateway)}`].filter(Boolean).join(' · ');
+    const net = [d.subnet && `Subnet ${esc(d.subnet)}`, d.gateway && `Gateway ${esc(d.gateway)}`].filter(Boolean).map((said) => `<span class="keep">${said}</span>`).join(' · ');
     const isPanel = t.role === 'panel';
     const isShelf = ['storage', 'rack'].includes(t.role);       // a storage shelf, a rack: a name, what it holds, notes; nothing else applies
     const isCart = t.role === 'cart';                      // a cart: what it holds, who has it; never on the network
@@ -5278,7 +5608,7 @@
       <div class="grow">${editing ? `<input type="text" class="title" name="name" value="${esc(d.name)}" aria-label="Name" placeholder="Name (leave empty to use the model name)">` : `<h2>${esc(d.name)}</h2>`}
       <p class="sub">${editing ? `${isShelf && t.role !== 'rack' ? '' : `<input type="text" name="model" class="inline" value="${esc(d.model)}" data-pick="model" data-new="1" data-kinds="${esc(likelyKinds(t, false))}" readonly placeholder="Select a model" aria-label="Model" title="${esc(d.model)}"><input type="hidden" name="model_id" value="${esc(d.model_id ?? '')}">`}
         <select name="type" aria-label="Type" hidden>${options(floor.types.map((x) => [x.id, x.name]), d.type)}</select>`
-        : d.model && d.model !== d.name ? `${modelLink(d.model_id, d.model)} <span class="keep">· ${esc(t.name)}</span>` : esc(t.name)}</p>
+        : d.model && d.model !== d.name ? `${modelLink(d.model_id, d.model)}\u00A0· <span class="keep">${esc(t.name)}</span>` : esc(t.name)}</p>
       ${!mayAssign ? '' : editing ? `<p class="sub">${ui('user')}<select name="person" class="inline" aria-label="Assigned to" title="Assigned to">${options([['', 'Unassigned'], ...(d.person ? [[d.person, assignee(d)]] : [])], d.person || '')}</select></p>`
         : d.person_name ? `<p class="sub" title="Assigned to ${esc(d.person_name)}">${ui('user')} <span class="sr">Assigned to</span> ${personLink(d.person, d.person_name)}</p>` : ''}</div>
       <img class="headshot" src="${esc(d.picture || '')}" alt="" title="${esc(d.model)}"${d.picture ? '' : ' hidden'}></div>`;
@@ -5319,7 +5649,7 @@
       ${hasSpecs && details ? line('Storage', 'storage', d.storage, { extra: 'list="stosizes" autocomplete="off" placeholder="e.g. 256 GB"' }) : ''}
       ${(isShelf && t.role !== 'rack') || !details ? '' : line('Serial', 'serial', d.serial)}
       ${editing && isGear(d) && wiring ? line('Port count', 'port_count', '', { type: 'number', value: d.port_count, extra: 'min="0" max="96"' }) : ''}
-      ${details ? line('Notes', 'notes', d.notes, { rows: 3 }) : ''}</div>`;
+      ${details ? line('Notes', 'notes', d.notes, { notes: true }) : ''}</div>`;
     const where = heldFact(d);
     const here = floor.devices.find((x) => x.id === d.id) || d;
     const inside = Boolean(holderOf(here));            // (what it is in comes first; for one in nothing, the box to put it in comes last)
@@ -5346,14 +5676,14 @@
   // either kind, at once, as a photo is put on: apart from the device's form, and outside it. Add files, at the end of the Files line,
   // asks each time where they go (this device alone, or every device of its model) where there is a choice.
   // (A file's size is said by the server, as every page says it: downloads.as_json.)
-  // (Its name opens it in Downloads, where what is known of it is, and its preview will be; the arrow downloads it. By its
+  // (Its name opens it in Downloads, where what is known of it is, and what is in it; the arrow downloads it. By its
   // name, its mark where its access is not its place's: links.mark; one kept in the network, listed while the reader is
   // outside it, is muted, its mark saying so, with no arrow: away.)
   const reachTag = (m) => `<span class="tag reach"${m.open ? ' data-open' : ''}${m.away ? ' data-away' : ''} title="${esc(m.does)}">${ui(m.icon)}<span>${esc(m.said)}</span></span>`;
-  const fileRow = (f) => `<li${f.away ? ' class="away"' : ''}><span class="filemark">${f.ending ? esc(f.ending) : ui('file')}</span>
+  const fileRow = (f) => `<li${f.away ? ' class="away"' : ''}><a class="filemark" href="${esc(f.page)}" title="Open ${esc(f.filename)}" tabindex="-1" aria-hidden="true">${f.thumb ? `<img src="${esc(f.thumb)}" alt="" loading="lazy">` : ''}${f.ending ? esc(f.ending) : ui('file')}</a>
       <span class="grow"><a href="${esc(f.page)}">${esc(f.filename)}</a><small>${esc(f.size_said)}${f.notes ? ` · ${esc(f.notes)}` : ''}</small>${
         f.away ? reachTag(f.away) : f.mark ? reachTag(f.mark) : ''}</span>
-      ${f.away ? '' : `<a class="btn icon" href="${esc(f.url)}" download title="Download ${esc(f.filename)} (${esc(f.size_said)})" aria-label="Download ${esc(f.filename)}">${ui('download')}</a>`}
+      ${f.away ? '' : `<a class="btn icon" href="${esc(f.take)}" title="Download ${esc(f.filename)} (${esc(f.size_said)})" aria-label="Download ${esc(f.filename)}">${ui('download')}</a>`}
       ${filing ? `<button type="button" class="icon" data-unfile="${f.id}" title="Delete ${esc(f.filename)}" aria-label="Delete ${esc(f.filename)}">${ui('trash')}</button>` : ''}</li>`;
   let filed = null;                 // the device whose files are listed in the panel
   // Files on their way to a device: its id -> how far they have got (0 to 1). Kept here, not in the panel, so that the
@@ -5615,7 +5945,7 @@
     // Always one empty line to type the next thing into, and only one: a line emptied again (by hand, or by Undo)
     // does not leave a second one under it.
     const oneSpare = (rows) => {
-      const empty = (row) => Boolean(row) && !row.hasAttribute('data-had') && [...row.querySelectorAll('input')].every((box) => !box.value.trim());
+      const empty = (row) => Boolean(row) && !row.hasAttribute('data-had') && [...row.querySelectorAll('input, textarea')].every((box) => !box.value.trim());
       while (empty(rows.lastElementChild) && empty(rows.lastElementChild.previousElementSibling) && !rows.lastElementChild.contains(document.activeElement)) rows.lastElementChild.remove();
     };
     const itemRows = $('holds');          // (what a cart or a shelf holds, line by line: not the helper that asks whether a device holds devices)
@@ -5838,7 +6168,7 @@
     const ends = (list) => list.map((x) => `<option value="${x.id}" ${x.id === j.panel && !w.toPanel ? 'selected' : ''}>${esc(x.name)}</option>`);
     const elsewhere = !w.toPanel && j.panel && !devices.some((x) => x.id === j.panel) ? `<option value="${j.panel}" selected>${esc(j.panel_name)}</option>` : '';
     // On = patched to a switch at the panel. Off = wired to the panel but left unpatched.
-    const patched = !w.toPanel ? '' : up ? `<div class="fact ${up.unknown ? 'untraced' : ''}"><span>On · patched to</span>
+    const patched = !w.toPanel ? '' : up ? `<div class="fact ${up.unknown && !up.hidden ? 'untraced' : ''}"><span>On · patched to</span>
         ${uplinkHtml(up)}</div>`
       : j.state === 'on' ? '<div class="fact untraced"><span>On</span> <b>Patched, switch unknown</b></div>'
         : j.state === 'off' ? `<div class="fact"><span>Off</span> <b>Not patched at the panel</b>
@@ -5869,8 +6199,7 @@
           </div>
           <div class="sublabel">Cable route</div>
           ${routeBar(mine.key ? mine : { ...j, key: `j${j.id}` }, j.kind)}
-          <label>Route notes<textarea name="route_notes" rows="2"
-            placeholder="e.g. up the wall, above the hall ceiling, into the lab">${esc(j.route_notes)}</textarea></label></div>
+          <label>Route notes ${notesBox('route_notes', j.route_notes, { hint: 'e.g. up the wall, above the hall ceiling, into the lab' })}</label></div>
         <div class="fact" data-kinds="panel"><span>Status</span>
           ${select('state', 'Jack status', [['unknown', 'Not checked'], ['off', 'Off – not patched'], ['on', 'On – patched']], w.toPanel ? j.state : 'unknown')}
           <div id="onfields">
@@ -5888,7 +6217,7 @@
     const others = at < 0 ? group.filter((x) => x.id !== j.id) : group.slice(at + 1);
     const level = before.length || others.length || editing ? `<div class="levels">${before.map(pick).join('')}${head}${others.map(pick).join('')}${add}</div>` : head;
     const body = `${level}${photoBox('jacks', j)}<div class="facts">${facts}</div>
-      ${details ? `<div class="lines">${line('Notes', 'notes', j.notes, { rows: 3 })}</div>` : ''}
+      ${details ? `<div class="lines">${line('Notes', 'notes', j.notes, { notes: true })}</div>` : ''}
       <h3>Connected devices</h3>${j.devices.length ? deviceLinks(j.devices) : `<p class="hint">None recorded. To connect a device, open it and ${j.kind === 'network'
     ? 'set Connected to: Wall jack' : `add ${/^[aeiou]/i.test(w.label) || w.key === 'hdmi' ? 'an' : 'a'} ${esc(w.label)} cable under Other cables`}.</p>`}`;
     return trail(mine.room ?? j.room, null, `j${j.id}`) + (editing ? `<form id="jackform" data-of="j${j.id}">${body}${
@@ -6094,7 +6423,7 @@
     if (inHand) { inHand.off(); inHand = null; }
     const room = editing && floor && roomOpen ? floor.rooms.find((r) => r.id === roomOpen) : null;
     const layer = room && roomLayers.get(room.id);
-    if (!layer || !map.hasLayer(layer) || routing || placing || measuring || map.pm.globalDrawModeEnabled()) { toolSays(); return; }
+    if (!layer || !map.hasLayer(layer) || routing || placing || measuring || drawingRoom()) { toolSays(); return; }
     const el = layer.getElement();
     const box = map.getContainer();
     // held: while something of it is being dragged, what the end of that takes back, however it ends. Under a
@@ -6118,10 +6447,11 @@
       if (e.type === 'contextmenu' || (e.type === 'keydown' ? MAP_KEYS.includes(e.keyCode) : e.button)) e.stopPropagation();
     };
     let by = null;                      // the pointer that is dragging
+    const MOMENT = 250;                 // (the moment later at which a drag that ended unsaid is found still held, ms)
     const unsaid = (e) => {
       if (e.pointerId !== by) return;
       const was = mine.held;
-      setTimeout(() => { if (inHand === mine && mine.held && mine.held === was) hand(); }, 250);
+      setTimeout(() => { if (inHand === mine && mine.held && mine.held === was) hand(); }, MOMENT);
     };
     const watch = (on) => {
       ['mousedown', 'mouseup', 'contextmenu', 'keydown'].forEach((kind) => window[on ? 'addEventListener' : 'removeEventListener'](kind, others, true));
@@ -6379,7 +6709,8 @@
     }
     cableHandles();
     hand();
-    reframe();             // (the edit tools have come or gone from over the map)
+    if (!editing && (openGround || begun) && !atHome()) reframe(true);          // (the ground there was to draw on is let go of, in one movement)
+    else reframe();             // (the edit tools have come or gone from over the map)
   }
 
   // Drawing a room: a rectangle by two opposite corners, or any shape corner by corner. The button draws the way
@@ -6398,12 +6729,12 @@
   }
   showShape();
   function stopRoomTools() {           // only switch off what is on; the library complains otherwise
-    if (map.pm.globalDrawModeEnabled()) map.pm.disableDraw();
+    if (drawingRoom()) map.pm.disableDraw();
   }
   // A line at the foot of the map says how what is in hand is used: what is being placed or moved, the drawing of a
   // room, or the room itself. Each is said as a hand does it, and ends with how it is let go of (stopSaid).
   function toolSays() {
-    const drawing = map.pm.globalDrawModeEnabled();
+    const drawing = drawingRoom();
     $('roombtn').setAttribute('aria-pressed', String(drawing));
     const press = byFinger() ? 'tap' : 'click';
     const says = moving ? `${cap(press)} where ${moving.name} should go, or drag its marker.${stopSaid(false)}`
@@ -6414,7 +6745,7 @@
     cardFollowsTools();                     // (an open holder's column stands aside while a tool is in hand)
   }
   function startDrawing() {
-    if (routing) return;
+    if (routing || !map.pm) return;
     guard(() => {                       // (what is drawn will replace what is open in the panel)
       stopPlacing(); if (measuring) setMeasuring(false);
       stopRoomTools();
@@ -6423,7 +6754,7 @@
       hand();
     });
   }
-  $('roombtn').addEventListener('click', () => { if (map.pm.globalDrawModeEnabled()) { stopRoomTools(); hand(); } else startDrawing(); });
+  $('roombtn').addEventListener('click', () => { if (drawingRoom()) { stopRoomTools(); hand(); } else startDrawing(); });
   $('roomshapes').addEventListener('click', (e) => {
     const chosen = e.target.closest('button[data-draw]');
     if (!chosen) return;
@@ -6655,13 +6986,13 @@
     if (!measureStart) {
       measureGroup.clearLayers();
       measureStart = p;
-      L.circleMarker(p, { radius: 4, color: tone('of-measure'), ...inert }).addTo(measureGroup);
-      measureLine = L.polyline([p, p], { color: tone('of-measure'), weight: 2, dashArray: '6 4', ...inert }).addTo(measureGroup);
+      L.circleMarker(p, { radius: 4, className: 'measuredot', ...inert }).addTo(measureGroup);
+      measureLine = L.polyline([p, p], { weight: 2, dashArray: '6 4', className: 'measureline', ...inert }).addTo(measureGroup);
       measureLine.bindTooltip('0 ft', { permanent: true, direction: 'top', className: 'measure' });
     } else {
       measureLine.setLatLngs([measureStart, p]);
       measureLine.setTooltipContent(measureText(measureStart, p));
-      L.circleMarker(p, { radius: 4, color: tone('of-measure'), ...inert }).addTo(measureGroup);
+      L.circleMarker(p, { radius: 4, className: 'measuredot', ...inert }).addTo(measureGroup);
       measureStart = null;       // the finished line stays until the next one starts
     }
   }
@@ -6780,8 +7111,9 @@
     glideSheet(false);
   }, true);
   $('grip').addEventListener('click', () => glideSheet(!sheet.low));
-  // Something was picked on the map while the sheet was down to its top line: it comes back up to show it.
-  function raiseSheet() { if (sheet.low) setSheet(false); }
+  // Something was picked on the map while the sheet was down to its top line: it comes back up to show it, and the map
+  // is told at once what room it has left.
+  function raiseSheet() { if (sheet.low) { setSheet(false); if (floor) measure(); } }
   // The panel's edge, beside the map on a wider screen (ui.js): the map holds still while it moves, down to the least
   // the panel may be, and settles once it is let go.
   const sizer = document.querySelector('.frame > .sizer');
@@ -6794,37 +7126,55 @@
   // What a button over the map opens (the Layers box, the markers there are to place) may be as tall as the map
   // then leaves room for: on a phone the bar and the tools take one line or several, and the sheet below is high
   // or low. Measured as it opens, and told to the stylesheet (--room), so that all of it can be scrolled into sight.
+  // On a phone the Layers box is a sheet itself, drawn up from the foot over the panel's and as tall (popover: the
+  // browser lays it over the page): the map stands in sight over it, and what is switched is seen to change.
   [['layersmenu', 'layers'], ['addmenu', 'addtypes']].forEach(([menu, opens]) => {
     const room = () => {
-      const box = $(opens);
-      if (!$(menu).open) return;
+      const box = $(opens); const { open } = $(menu);
+      if (box.popover && box.matches(':popover-open') !== open) box.togglePopover(open);
+      if (!open) return;
+      const foot = document.querySelector('.mapstage').getBoundingClientRect().bottom;
       const top = (box.offsetParent || box).getBoundingClientRect().top + box.offsetTop;        // (where it stands, not where it is on its way in from)
-      box.style.setProperty('--room', `${Math.max(Math.round(document.querySelector('.mapstage').getBoundingClientRect().bottom - top) - 8, 96)}px`);
+      const most = box.popover ? window.innerHeight - foot : Math.max(foot - top - 8, 96);
+      box.style.setProperty('--room', `${Math.round(most)}px`);
     };
     $(menu).addEventListener('toggle', room);
     window.addEventListener('resize', room);
   });
 
-  // The page follows the floor as it is turned: a floor that stands taller than it is wide prints on a portrait page.
-  function pageIsTall() {
-    const b = roomGroup.getBounds();
+  const layersheet = () => {
+    $('layersmenu').open = false;
+    if (window.UI.narrow.matches) $('layers').popover = 'manual'; else $('layers').removeAttribute('popover');
+  };
+  window.UI.narrow.addEventListener('change', layersheet);
+  layersheet();
+
+  // The page follows the floor as it is turned, unless Print was asked for one way up: a floor that stands taller than it
+  // is wide prints on a portrait page. (Told from its rooms, not from what is drawn of them: the page is chosen before
+  // the outdoor areas are put on the paper, or taken off it.)
+  function pageIsTall(as = toPrint()) {
+    if (as.way) return as.way === 'portrait';
+    const b = floor.rooms.filter((room) => as.grounds || !outdoor(room)).reduce((all, room) => all.extend(roomBox(room)), L.latLngBounds([]));
     if (!b.isValid()) return false;
     const w = b.getEast() - b.getWest(); const h = b.getNorth() - b.getSouth();
     return sideways() ? w > h : h > w;
   }
-  function showTurn(legend = true) {           // the needle on its button, the compass in the legend and the print page all follow
-    $('turnneedle').style.setProperty('--turn', `${turn * 90}deg`);
+  function pageRule() {           // (the stylesheet says a page on its side, and its margins; this says which paper, and a tall floor's upright)
     let rule = $('pagerule');
     if (!rule) { rule = document.createElement('style'); rule.id = 'pagerule'; document.head.append(rule); }
-    rule.textContent = floor && pageIsTall() ? '@media print { @page { size: portrait; } }' : '';        // (the stylesheet says a page on its side, and its margins: a tall floor is printed upright)
+    const as = floor && toPrint();
+    rule.textContent = as && (as.paper || pageIsTall(as)) ? `@media print { @page { size: ${as.paper} ${pageIsTall(as) ? 'portrait' : 'landscape'}; } }` : '';
+  }
+  function showTurn(legend = true) {           // the needle on its button, the compass in the legend and the print page all follow
+    $('turnneedle').style.setProperty('--turn', `${turn * 90}deg`);
+    pageRule();
     if (floor && legend) renderLegend();
   }
   let turning = 0; let pictureShown = null;      // turns asked for; while one waits for its picture, whether that is to show
   async function setTurn(q) {
     endZoom();
     const mine = ++turning; const here = floor;
-    const center = map.getCenter(); const zoom = map.getZoom();
-    const atHome = zoom <= map.getMinZoom() + 0.02;
+    const center = map.getCenter(); const zoom = map.getZoom(); const home = atHome();
     if (pictureShown === null && floor.underlay && underlayLayer) pictureShown = map.hasLayer(underlayLayer);      // (the tracing picture: laid down again the new way up)
     underlayLayer?.remove();                    // (as it is, it would show the wrong way up until then)
     turn = q;
@@ -6834,7 +7184,7 @@
     limitView(true);
     // Stay where you were, at the zoom you had; only a view of the whole floor is fitted again. Either way every
     // layer works out its place again, the new way up, once.
-    if (atHome && homeView) goHome(true);
+    if (home && homeView) goHome(true);
     else map.setView(center, Math.max(zoom, map.getMinZoom()), { animate: false, reset: true });
     fitLabels();
     labelAll();
@@ -6864,66 +7214,206 @@
     map.zoomIn();
   }, true);
 
-  // Printing: size the map to the page and fit the whole floor on it, then put the screen layout back afterward.
-  $('printbtn').addEventListener('click', () => window.print());
-  // The map's box on the printed page in CSS pixels, lying on its side (w by h) or turned upright (h by tall), and a
-  // marker on it. (Upright, a Letter page leaves 979 of them under its margins, and the title's line over the box takes
-  // about 21: a box of 960 ran 2 over, onto a second page, and took the legend at its foot with it.)
-  const PAGE = { w: 960, h: 690, tall: 936, pad: 0.03, marker: 18 };
+  // Print asks first (#printbox): the paper, and what goes on it. The paper, and what is only ever on paper (its title,
+  // its legend, the list of rooms), are as they were last chosen in this browser. The rest begins as Layers has it, until
+  // it is chosen otherwise here, and again once Layers has been changed; of the device types and kinds of cable, those
+  // Layers shows (all of them where it shows none). The tracing picture is left off unless it is asked for here: it is
+  // there to draw over. A page printed without asking (the browser's own Print) is printed the same way.
+  const PAPERS = [['', 'Letter or A4', 816, 1056], ['legal', 'Legal (8.5 × 14 in)', 816, 1344], ['ledger', 'Tabloid (11 × 17 in)', 1056, 1632], ['A3', 'A3 (297 × 420 mm)', 1122, 1587]];          // (its name to the browser; upright, in CSS pixels)
+  const ONLY_PAPER = { paper: '', way: '', title: true, legend: true, list: true };
+  const asLayers = () => ({
+    devices: typesHere().some((id) => !hidden.has(id)), labels: showLabels, jacks: wiring && showJacks, views: showViews,
+    cables: [...kindsHere().keys()].some((key) => !hiddenCables.has(key)), sizes: showSizes, grounds: showGrounds, picture: false,
+  });
+  let chosenFor = ''; let chosen = {};          // (what was chosen here, and what Layers had then)
+  let printing = null;              // (what the page being printed was asked for as)
+  function toPrint() {
+    if (printing) return printing;
+    const layers = asLayers();
+    if (JSON.stringify(layers) !== chosenFor) chosen = {};
+    const kept = store.get('print', {}) || {};
+    return { ...ONLY_PAPER, ...kept, paper: PAPERS.some(([key]) => key === kept.paper) ? kept.paper : '', ...layers, ...chosen };
+  }
+  const printbox = Object.assign(document.createElement('dialog'), { id: 'printbox', className: 'ask' });
+  printbox.setAttribute('aria-labelledby', 'printhead');
+  document.body.append(printbox);
+  function askToPrint() {
+    const as = toPrint();
+    const told = floor.types.length > 0 || wiring;
+    // (What this floor has none of is not offered.)
+    const parts = [
+      ['title', 'Title and date', 'The floor\'s name and today\'s date, over the plan.'],
+      ['legend', 'Legend', 'What the colors and lines stand for, and which way north is.'],
+      ['list', 'Room list', 'The names of the rooms too small for them, under the plan or on a second page. Off, those rooms have their number alone, or nothing.'],
+      ['sizes', 'Room sizes', 'The size of each room, in place of its name.'],
+      floor.rooms.some(outdoor) && ['grounds', 'Outdoor areas', 'The lots, walks and fields around the building.'],
+      underlayLayer && ['picture', 'Tracing image', 'The picture this floor was traced from.'],
+      floor.devices.length && ['devices', 'Devices', 'The types Layers shows.'],
+      floor.jacks.length && wiring && ['jacks', 'Wall jacks', ''],
+      told && (floor.devices.length || floor.jacks.length) && ['labels', 'Labels', `A card with each marker's name${cfg.addresses ? ' and address' : ''}, wherever there is room for one.`],
+      floor.devices.some((d) => d.aim != null) && ['views', 'Camera views', 'What each camera sees.'],
+      wiring && kindsHere().size && ['cables', 'Cables', 'The kinds Layers shows.'],
+    ].filter(Boolean);
+    printbox.innerHTML = `<h2 id="printhead">Print the map</h2>
+      <div class="fields two"><label>Paper<select name="paper">${PAPERS.map(([key, name]) => `<option value="${key}" ${key === as.paper ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+        <label>Orientation<select name="way">${[['', 'Fit the floor'], ['portrait', 'Portrait'], ['landscape', 'Landscape']].map(([key, name]) => `<option value="${key}" ${key === as.way ? 'selected' : ''}>${name}</option>`).join('')}</select></label></div>
+      <div role="group" aria-labelledby="printparts"><h3 id="printparts">On the page</h3><div class="parts">${parts.map(([key, name, title]) =>
+        `<label class="check" title="${esc(title)}"><input type="checkbox" name="${key}" ${as[key] ? 'checked' : ''}> ${name}</label>`).join('')}</div></div>
+      ${floor.devices.length ? `<p class="hint">Of devices${wiring ? ' and cables' : ''}, the types shown in <b>Layers</b> are printed.</p>` : ''}
+      <div class="actions"><button type="button" data-close>Cancel</button><button type="button" class="primary" data-go autofocus>${ui('print')} Print</button></div>`;
+    const box = (name) => printbox.querySelector(`[name="${name}"]`);
+    // (A card is a marker's, and a view a camera's: with those off there is nothing to put them on.)
+    const follow = () => {
+      if (box('labels')) box('labels').disabled = !(box('devices')?.checked || box('jacks')?.checked);
+      if (box('views')) box('views').disabled = !box('devices')?.checked;
+    };
+    printbox.onchange = follow;
+    follow();
+    printbox.querySelector('[data-close]').addEventListener('click', () => printbox.close());
+    printbox.querySelector('[data-go]').addEventListener('click', () => {
+      const asked = { ...as, paper: box('paper').value, way: box('way').value };
+      parts.forEach(([key]) => { asked[key] = box(key).checked; });
+      store.set('print', Object.fromEntries(Object.keys(ONLY_PAPER).map((key) => [key, asked[key]])));
+      const layers = asLayers();
+      chosenFor = JSON.stringify(layers);
+      chosen = Object.fromEntries(Object.keys(layers).map((key) => [key, asked[key]]));
+      printbox.close();
+      pageRule();
+      window.print();
+    });
+    printbox.showModal();
+  }
+  $('printbtn').addEventListener('click', () => { if (floor) askToPrint(); });
+  // What is on the map, put on it: as the paper is to have it, then as it was. Nothing of it is kept (store), and nothing
+  // counts as open meanwhile: no cable is lit, and no camera's view drawn, because of what the panel shows.
+  const worn = () => ({ hidden: [...hidden], cables: [...hiddenCables], jacks: showJacks, views: showViews, labels: showLabels, sizes: showSizes, grounds: showGrounds,
+    legend: showLegend, picture: Boolean(underlayLayer && map.hasLayer(underlayLayer)), open: selectedKey, lit: related });
+  function wear(now) {
+    const was = worn();
+    const swap = (kept, to) => { kept.clear(); to.forEach((one) => kept.add(one)); };
+    swap(hidden, now.hidden); swap(hiddenCables, now.cables);
+    showJacks = now.jacks; showViews = now.views; showLabels = now.labels; showSizes = now.sizes; showGrounds = now.grounds; showLegend = now.legend;
+    selectedKey = now.open; related = now.lit;
+    underlaySwitched(now.picture);
+    if (now.grounds !== was.grounds) [...floor.rooms].reverse().filter(outdoor).forEach((room) => { const layer = roomLayers.get(room.id); if (showGrounds) layer.addTo(roomGroup).bringToBack(); else roomGroup.removeLayer(layer); });
+    if (now.sizes !== was.sizes) floor.rooms.forEach((room) => roomLayers.get(room.id).setTooltipContent(roomLabelHtml(room)));
+    floor.devices.forEach((d) => { const m = markers.get(d.id); if (m && markShown(d)) m.addTo(deviceGroup); else if (m) deviceGroup.removeLayer(m); });
+    holderCounts();
+    drawJacks();
+    drawViews();
+    drawRoutes(routed());
+    renderLegend();
+  }
+  const dressed = (as) => {
+    const shown = asLayers();
+    return { hidden: !as.devices ? [...types.keys()] : shown.devices ? [...hidden] : [], cables: !as.cables ? [...CABLES.keys()] : shown.cables ? [...hiddenCables] : [],
+      jacks: as.jacks, views: as.views, labels: as.labels, sizes: as.sizes, grounds: as.grounds, legend: as.legend, picture: as.picture, open: null, lit: new Set() };
+  };
+  // The map's box on the printed page: the paper, less its margins, the title's line over the box and a little to spare,
+  // in CSS pixels. (Upright, a Letter page leaves 979 of them under its margins, and the title's line takes about 21: a box
+  // of 960 ran 2 over, onto a second page, and took the legend at its foot with it.) And a marker on it.
+  const PAGE = { across: 96, across_tall: 126, down: 126, down_tall: 120, pad: 0.03, marker: 18 };
+  const pageBox = (as, tall) => {
+    const [, , short, long] = PAPERS.find(([key]) => key === as.paper);
+    return tall ? [short - PAGE.across_tall, long - PAGE.down_tall] : [long - PAGE.across, short - PAGE.down];
+  };
+  // The page says it is being printed, for map.css, and what stands on the map takes the size it has on paper.
+  function toPaper(on) {
+    onPaper = on;
+    zoomThen = null;
+    document.body.classList.toggle('printing', on);
+    [...markers.values(), ...jackMarkers.values()].forEach((m) => m.update());
+  }
+  // The floor on a box so wide and so high: as large as fits, with the legend clear of the plan. Where it would lie over a
+  // room, the plan is fitted beside it or above it, whichever leaves the plan larger, as on the screen. (Measured as it is
+  // printed: whole, map.css, once the page says it is printing.)
+  function layPage(wide, high) {
+    const el = map.getContainer();
+    Object.assign(el.style, { width: `${wide}px`, height: `${high}px`, flex: 'none' });
+    map.invalidateSize({ animate: false });
+    if (!roomGroup.getBounds().isValid()) return;
+    const bounds = roomGroup.getBounds().pad(PAGE.pad);
+    const fit = ([left, foot]) => map.fitBounds(bounds, { animate: false, paddingTopLeft: [left, 0], paddingBottomRight: [0, foot] });
+    fit([0, 0]);
+    const key = showLegend && legend.getContainer()?.getBoundingClientRect();
+    const page = el.getBoundingClientRect();
+    const under = key && floor.rooms.filter(roomShown).some((room) => {
+      const box = roomLayers.get(room.id).getBounds();
+      const [a, b] = [box.getSouthWest(), box.getNorthEast()].map((ll) => map.latLngToContainerPoint(ll));
+      return Math.min(a.x, b.x) < key.right - page.left && Math.max(a.y, b.y) > key.top - page.top;
+    });
+    if (under) {
+      const large = (kept) => map.getBoundsZoom(bounds, false, L.point(kept));
+      const beside = [Math.round(key.right - page.left) + CLEAR, 0]; const above = [0, Math.round(page.bottom - key.top) + CLEAR];
+      fit(large(above) > large(beside) ? above : beside);
+    }
+    fitLabels();
+  }
   let viewBeforePrint = null;
   let foldedBeforePrint = null;
+  let wornBeforePrint = null;
   window.addEventListener('beforeprint', () => {
-    if (!floor) return;
+    if (!floor || printing) return;
+    endZoom();
     viewBeforePrint = { center: map.getCenter(), zoom: map.getZoom() };
+    const as = toPrint();
+    const now = dressed(as);
+    printing = as;
+    onPaper = true;                          // (the map is not fitted again as it is dressed for paper, nor as it is undressed)
+    wornBeforePrint = worn();
+    wear(now);
     foldedBeforePrint = legend.getContainer()?.querySelector('details:not([open])');      // on paper the legend is whole, however it was left on the screen
     if (foldedBeforePrint) foldedBeforePrint.open = true;
     map.off('resize', onResize);             // the page is smaller than the screen: lift the limits while printing
     limiting = false;
     map.setMinZoom(-5); map.setMaxBounds(null);
-    const el = map.getContainer();
-    const tall = pageIsTall();
-    el.style.width = `${tall ? PAGE.h : PAGE.w}px`;
-    el.style.height = `${tall ? PAGE.tall : PAGE.h}px`;
-    el.style.flex = 'none';
-    map.invalidateSize({ animate: false });
-    const bounds = roomGroup.getBounds();
-    const fit = (left) => map.fitBounds(bounds.pad(PAGE.pad), { animate: false, paddingTopLeft: [left, 0] });
-    if (bounds.isValid()) {
-      fit(0);
-      // On paper the legend stands clear of the plan: where it would lie over a room, the plan is fitted beside it.
-      // (Measured as it is printed: a phone's screen leaves it off, map.css, until the page says it is printing.)
-      document.body.classList.add('printing');
-      const key = showLegend && legend.getContainer()?.getBoundingClientRect();
-      const page = el.getBoundingClientRect();
-      const under = key && floor.rooms.filter(roomShown).some((room) => {
-        const box = roomLayers.get(room.id).getBounds();
-        const [a, b] = [box.getSouthWest(), box.getNorthEast()].map((ll) => map.latLngToContainerPoint(ll));
-        return Math.min(a.x, b.x) < key.right - page.left && Math.max(a.y, b.y) > key.top - page.top;
-      });
-      if (under) fit(Math.round(key.right - page.left) + 8);
-    }
-    document.body.classList.add('printing');        // labels are laid out for the page, and a marker's size on it
-    $('printtitle').textContent = `${floor.label} · printed ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+    toPaper(true);
+    keyed = [];                              // (nothing of what was printed before this)
+    $('printkey').classList.remove('apart');
+    const [wide, high] = pageBox(as, pageIsTall(as));
+    layPage(wide, high);
+    // What the rooms too small for their names are called goes under the plan, on the one page, where the plan is hardly
+    // smaller for it (ENOUGH); else on a page after the map's, and the plan is as large as without it. (On a smaller plan
+    // fewer names fit, so the list may take more height than it was given: it is then given that.)
+    const list = $('printkey');
+    list.style.width = `${wide}px`;
+    const listed = () => {
+      list.innerHTML = keyed.length ? `<b>Rooms too small for their names</b><ul>${keyed.map(([mark, name]) => `<li><b>${esc(mark)}</b> <span>${esc(name)}</span></li>`).join('')}</ul>` : '';
+      return keyed.length ? Math.ceil(list.getBoundingClientRect().height) : 0;
+    };
+    const ENOUGH = 0.85;            // (of the size the plan has without the list under it)
+    const least = map.getZoom() + Math.log2(ENOUGH);
+    let given = 0; let takes = listed();
+    while (takes > given && map.getZoom() >= least) { given = takes; layPage(wide, high - given); takes = listed(); }
+    const apart = map.getZoom() < least;
+    if (apart) { layPage(wide, high); listed(); }
+    list.classList.toggle('apart', apart);
+    $('printtitle').textContent = !as.title ? '' : `${floor.label} · printed ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
     labelNow();
   });
   window.addEventListener('afterprint', () => {
-    if (!floor) return;
+    if (!floor || !printing) return;
     const el = map.getContainer();
     el.style.width = ''; el.style.height = ''; el.style.flex = '';
-    if (foldedBeforePrint?.isConnected) foldedBeforePrint.open = false;
-    foldedBeforePrint = null;
-    document.body.classList.remove('printing');
+    foldedBeforePrint = null;                // (the legend is drawn again, folded or open as it was left)
+    wear(wornBeforePrint);
+    wornBeforePrint = null;
+    printing = null;
+    toPaper(false);
+    $('printkey').textContent = '';
+    floor.rooms.forEach((room) => { const name = roomLayers.get(room.id)?.getTooltip()?.getElement(); name?.classList.remove('fine', 'upright', 'keyed'); if (name) Object.assign(name.style, { maxHeight: '', translate: '' }); });
     map.invalidateSize({ animate: false });
     map.on('resize', onResize);
     limiting = true;
-    limitView();
+    limitView(true);
     if (viewBeforePrint) map.setView(viewBeforePrint.center, viewBeforePrint.zoom, { animate: false });
+    fitLabels();
     labelAll();
   });
 
   // Clicking empty map lets go of whatever is selected.
   map.on('click', (e) => {
-    if (placing || measuring || routing || !floor || map.pm.globalDrawModeEnabled()) return;
+    if (placing || measuring || routing || !floor || drawingRoom()) return;
     if (e.originalEvent.target.closest('.leaflet-interactive, .leaflet-marker-icon, .leaflet-control')) return;
     if (selectedKey || related.size || !panel.querySelector('.tiles')) guard(showFloorSummary);       // (already showing the floor: left as it is)
   });
@@ -6957,7 +7447,7 @@
       if (inHand?.held) hand();                 // (half way through dragging something of a room: it is as it was, and still in hand)
       else if (measuring) setMeasuring(false);
       else if (placing) stopPlacing();
-      else if (map.pm.globalDrawModeEnabled()) stopRoomTools();
+      else if (drawingRoom()) stopRoomTools();
       else if (floor && !typing) guard(showFloorSummary);
     }
   });

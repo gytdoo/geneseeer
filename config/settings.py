@@ -166,8 +166,7 @@ WHITENOISE_USE_FINDERS = True           # straight from the app folders: no "col
 WHITENOISE_AUTOREFRESH = DEBUG
 # Every script and style is asked for by an address that carries a fingerprint of its contents ({% asset %}), so a
 # browser can keep each for a year: a changed file has a new address. (What a stylesheet asks for carries none:
-# the one font, which is given a new name if it ever changes, and the map library's own stylesheets, whose
-# address carries the library's version instead: vendor.css.)
+# the one font, which is given a new name if it ever changes.)
 WHITENOISE_MAX_AGE = 0 if DEBUG else 365 * 24 * 3600
 MEDIA_URL = 'media/'                    # tracing images, photos and model pictures: served by security.media, to logins that may see them
 MEDIA_ROOT = DATA_DIR / 'media'

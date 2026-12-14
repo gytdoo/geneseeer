@@ -11,15 +11,15 @@
 <form method="post" enctype="multipart/form-data" data-track autocomplete="off" data-warns-title="Change links?">{% csrf_token %}
 {% endblock %}
 {% block after %}</form>{% endblock %}
-{% block panel %}{% include 'inventory/_settingspanel.html' %}
-{# The section's help, at the foot of the panel as every page's is. #}
-{% help %}{% if section == 'buildings' %}<dl>
+{% block panel %}{% include 'inventory/_settingspanel.html' %}{% endblock %}
+{# The section's help, in the panel's foot as every page's is. #}
+{% block foot %}{% help %}{% if section == 'buildings' %}<dl>
     <dt>Buildings</dt><dd>One row each. Click a row, or the arrow at its start, to show its floors; <b>Map</b> opens the building on the map.</dd>
     <dt>Floors</dt><dd>Each has its own map. <b>Order</b> sets their order here and in the map's panel (1 is the first floor). A building with one floor shows no floor names. <b>Add floor</b> is in the building's list of floors.</dd>
     <dt>Tracing image</dt><dd>A floor plan shown under a floor's map, to draw its rooms over: PNG, JPEG, WebP or GIF, with its width in feet and where its left and bottom edges are.</dd>
     <dt>Hidden</dt><dd>A hidden building, and everything in it, is shown only to admins and to the users whose permissions have <i>Hidden buildings</i> (Settings → Users). To everyone else, the people based in it are in no building. Hiding or showing one asks for your password.</dd>
     <dt>Rooms and devices</dt><dd>Drawn, placed and wired on <a href="{% url 'map' %}">the map</a>, with Edit on.</dd>
-    <dt>Deleting</dt><dd>A building can be deleted once it has no rooms, devices or wall jacks, nor files in its directory (Downloads); a floor, once it is empty and not its building's only one. The people based in a deleted building are then in no building, and its files have no managers: Save names them first.</dd></dl>
+    <dt>Deleting</dt><dd>A building can be deleted once it has no rooms, devices or wall jacks, nor files or folders in its directory (Downloads); a floor, once it is empty and not its building's only one. The people based in a deleted building are then in no building, and its files have no managers: Save names them first.</dd></dl>
 {% elif section == 'roomtypes' %}<p>What a room can be, and the color it is filled with on the map.</p>
   <dl>
     <dt>Behaves as</dt><dd>How cables and cameras treat the room: Auto-route runs cables along hallway ceilings and never across an outdoor area, and camera views pass between hallways and entrances.</dd>
@@ -42,14 +42,14 @@
     <dt>Your password</dt><dd>Asked for when you save any change to who can log in or what they can do, so a browser you left logged in cannot be used to add a login or widen one.</dd>
     <dt>Failed logins</dt><dd>Counted per username and address; an address is also blocked after five times as many failures across all usernames, and an IPv6 network (its /64) after twenty times as many. Wrong passwords for files and folders are counted for an address too, all of them together: fifteen times as many, so that classes behind one router can mistype at once. A block lifts once the lockout time has passed since the last failure; until then, even the right password is refused. A successful login clears that username's count from that address. Changing <i>Login security</i> asks for your password.</dd>
     <dt>New browsers</dt><dd>A username's failures from every address together also count, in browsers that have never logged in with it: after twice as many, those browsers are blocked until six times the lockout time has passed since the last failure. A browser that has logged in with it in the last 180 days is counted on its own instead, whatever its address, so neither guessing from elsewhere nor others' failures at the same address can lock its user out.</dd>
-    <dt>Sessions</dt><dd>After changing a password, <b>Log out all other sessions</b> makes everyone else log in again. <b>Login history</b> is in Activity.</dd>
+    <dt>Sessions</dt><dd>After changing a password, <b>Log out all other sessions</b> (with Edit on, while anyone else is logged in) makes everyone else log in again. <b>Login history</b> is in Activity.</dd>
     <dt>File access</dt><dd>Who a file's link lets in, for each collection's files with no access of their own nor a folder's: <b>Public</b> (anyone with the link), <b>Signed in</b> (people logged in who can see it) or <b>Admins only</b> (only admins see it at all; not for users' own files). Changing one says how many files it changes, and asks for your password. Each file and folder can have its own, on Downloads.</dd>
     <dt>In the network only</dt><dd>For each collection, and for any file or folder, whatever its access: downloaded only from inside the network (a private address, a link-local one, or this server; a public address never counts), by everyone, admins too. Outside it, people signed in see such a file marked, without its Download; anyone else is asked to log in. It is turned off only from inside the network. Behind a reverse proxy, the proxy must be entered on Settings → Server and pass on <code>X-Forwarded-For</code>: a proxy that sends no forwarding headers makes everyone look inside (Settings → Server, Help). A web filter that adds <code>X-Forwarded-For</code> to requests inside the network makes those people count as outside: such files stay shut to them.</dd></dl>
 {% elif section == 'appearance' %}<dl>
     <dt>Where it is kept</dt><dd>With this installation's data, not in the program: each installation has its own, and an update leaves it as it is.</dd>
-    <dt>Name and logo</dt><dd>Shown in the bar, on the login page, in browser tabs and on the tray icon. With Edit on, click the logo to replace it; the × at its corner goes back to the built-in mark.</dd>
-    <dt>Colors</dt><dd>Every tint in the interface is mixed from the main and highlight colors, so any two give a whole look. A light main color is darkened until white text on it can be read.</dd>
-    <dt>Cable colors</dt><dd>The color each kind of cable is drawn in on the map.</dd>
+    <dt>Name and logo</dt><dd>Shown in the bar, on the login page, in browser tabs and on the tray icon. With Edit on, click the logo to replace it; the × at its corner goes back to the built-in mark. In the dark theme, a logo close to black stands on a light plate.</dd>
+    <dt>Colors</dt><dd>Every tint in the interface is mixed from the main and highlight colors, so any two give a whole look. A light main color is darkened until white text on it can be read. In the dark theme, a dark color is lightened until it can be seen.</dd>
+    <dt>Cable colors</dt><dd>The color each type of cable is drawn in on the map: <b>Network</b> for devices' network connections, the others for Other cables and for wall jacks of that type.</dd>
     <dt>Defaults</dt><dd>Once the colors are changed, <b>Reset … to the defaults</b> appears with Edit on, and puts them back on Save.</dd></dl>
 {% endif %}{% endhelp %}
 {% endblock %}
@@ -60,35 +60,36 @@
 {# One list, a row to a building. A row opens what is under it: the building's floors, a list of their own. #}
 <section class="listing" id="results" data-swap>
   <header class="listbar"><p class="count"><b>{{ rows|length }}</b> building{{ rows|length|pluralize }}</p>
-    {% include 'inventory/_listtools.html' with listed=rows|length add='inventory/_addbuilding.html' adding='Add building' %}</header>
+    {% include 'inventory/_listtools.html' with add='inventory/_addbuilding.html' adding='Add building' %}</header>
   {% if rows %}
   <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
-    <thead><tr>{% th 'name' 'Building' %}{% th 'hidden' 'Hidden' %}{% th '-floors' 'Floors' cls='n' %}{% th '-rooms' 'Rooms' cls='n' %}{% th '-devices' 'Devices' cls='n' %}<th>Notes</th><th class="end"><span class="sr">Actions</span></th></tr></thead>
+    {# (Notes and Hidden are columns where a building drawn has notes or is hidden, and while editing: cols, pages.columns. They stand between the name and the counts, which keep their place at the list's end as Edit adds the two. A count says what it counts, data-unit, for a card too narrow for a line to each: core.css.) #}
+    <thead><tr>{% th 'name' 'Name' cls=shares.name %}{% if cols.notes %}<th>Notes</th>{% endif %}{% if cols.hidden %}{% th 'hidden' 'Hidden' %}{% endif %}{% th '-floors' 'Floors' cls='n' %}{% th '-rooms' 'Rooms' cls='n' %}{% th '-devices' 'Devices' cls='n' %}<th class="end"><span class="sr">Actions</span></th></tr></thead>
     {% for b in rows %}
     <tbody class="group" data-row>
       <tr class="removable">
         <td><div class="what"><a href="#floors{{ b.pk }}" role="button" class="opens" aria-expanded="false" aria-controls="floors{{ b.pk }}" title="Floors of {{ b.name }}" aria-label="Floors of {{ b.name }}"><span class="chev">{% icon 'chevron' %}</span></a>
-          {% if editing %}<input type="text" name="b{{ b.pk }}-name" value="{{ b.name }}" required maxlength="100" aria-label="Name of {{ b.name }}"{% if b.warns %} data-warns="{{ b.warns }}"{% endif %}>{% else %}<b>{{ b.name }}</b>{% endif %}</div></td>
-        <td class="one" {% if editing or b.hidden %}data-label="Hidden"{% endif %}>{% if editing %}<label class="check" title="Shown only to admins and to the users given Hidden buildings"><input type="checkbox" name="b{{ b.pk }}-hidden" {% if b.hidden %}checked{% endif %} aria-label="Hide {{ b.name }}"> Hidden</label>{% elif b.hidden %}<span class="tag">Hidden</span>{% endif %}</td>
-        <td class="n" data-label="Floors">{{ b.floor_list|length }}</td>
-        <td class="n" data-label="Rooms">{{ b.n_rooms|num }}</td>
-        <td class="n" data-label="Devices">{{ b.n_devices|num }}</td>
-        <td {% if editing or b.notes %}data-label="Notes"{% endif %} {% if not editing %}class="quiet"{% endif %}>{% if editing %}<input type="text" name="b{{ b.pk }}-notes" value="{{ b.notes|oneline }}" aria-label="Notes on {{ b.name }}">{% elif b.notes %}<span class="clamp" title="{{ b.notes|oneline }}">{{ b.notes|oneline }}</span>{% endif %}</td>
+          {% if editing %}{% grows 'b' b.pk '-name' said=b.name least=12 one=True required=True most=100 label='Name of '|add:b.name warns=b.warns %}{% else %}<b>{{ b.name }}</b>{% endif %}</div></td>
+        {% if cols.notes %}<td {% if editing or b.notes %}data-label="Notes"{% endif %} {% if not editing %}class="quiet"{% endif %}>{% if editing %}{% grows 'b' b.pk '-notes' said=b.notes label='Notes on '|add:b.name %}{% elif b.notes %}<span class="clamp" title="{{ b.notes }}">{{ b.notes }}</span>{% endif %}</td>{% endif %}
+        {% if cols.hidden %}<td class="one" {% if editing %}data-label="Hidden"{% endif %}>{% if editing %}<label class="check" title="Shown only to admins and to the users given Hidden buildings"><input type="checkbox" name="b{{ b.pk }}-hidden" {% if b.hidden %}checked{% endif %} aria-label="Hide {{ b.name }}"></label>{% elif b.hidden %}<span class="tag">Hidden</span>{% endif %}</td>{% endif %}
+        <td class="n" data-label="Floors" data-unit="floor{{ b.floor_list|length|pluralize }}">{{ b.floor_list|length }}</td>
+        <td class="n" data-label="Rooms" data-unit="room{{ b.n_rooms|pluralize }}">{{ b.n_rooms|num }}</td>
+        <td class="n" data-label="Devices" data-unit="device{{ b.n_devices|pluralize }}">{{ b.n_devices|num }}</td>
         <td class="end"><div class="actions">{% if b.floor_list %}<a class="goto" href="{% url 'map' %}?building={{ b.pk }}" title="Open {{ b.name }} on the map">Map {% icon 'arrow' %}</a>{% endif %}
           {% if editing and b.empty %}<label class="remove" title="Delete this building"{% if b.says %} data-says="{{ b.says }}"{% endif %}><input type="checkbox" name="b{{ b.pk }}-remove" aria-label="Delete {{ b.name }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</div></td>
       </tr>
-      <tr class="under" id="floors{{ b.pk }}" hidden><td colspan="7">
+      <tr class="under" id="floors{{ b.pk }}" hidden><td colspan="{{ columns }}">
         <div class="listing">
           <header class="listbar"><h3>Floors of {{ b.name }} <em>{{ b.floor_list|length }}</em></h3>
             <div class="tools"><details class="menu add"><summary class="small">{% icon 'plus' %} Add floor</summary>
               <div class="pop form"><h3>Add a floor to {{ b.name }}</h3><label>Name <input type="text" name="b{{ b.pk }}-newfloor" maxlength="50" placeholder="e.g. 2nd floor"></label>
                 <button type="submit" class="primary" name="adding" value="floor:b{{ b.pk }}-newfloor">{% icon 'plus' %} Add floor</button></div></details></div></header>
           <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
-            <thead><tr>{% sorter 'Floor' %}{% sorter 'Order' 'n' %}<th>On the map</th><th>Tracing image</th><th class="end"><span class="sr">Actions</span></th></tr></thead>
+            <thead><tr>{% sorter 'Floor' %}{% sorter 'Order' 'n' %}<th>On the map</th><th class="quarter">Tracing image</th><th class="end kept"><span class="sr">Actions</span></th></tr></thead>
             <tbody>
             {% for f in b.floor_list %}
             <tr class="removable">
-              <td data-label="Floor">{% if editing %}<input type="text" name="floor{{ f.pk }}-name" value="{{ f.name }}" required maxlength="50" aria-label="Name of {{ f.name }}">{% else %}<b>{{ f.name }}</b>{% endif %}</td>
+              <td data-label="Floor">{% if editing %}<input type="text" name="floor{{ f.pk }}-name" value="{{ f.name }}" size="{{ f.name|chars:10 }}" required maxlength="50" aria-label="Name of {{ f.name }}">{% else %}<b>{{ f.name }}</b>{% endif %}</td>
               <td class="n" data-label="Order" title="Floors are listed in this order; 1 is the first floor" {% if not editing %}data-value="{{ f.level }}"{% endif %}>{% if editing %}<input type="number" name="floor{{ f.pk }}-level" value="{{ f.level }}" aria-label="Order of {{ f.name }}">{% else %}{{ f.level }}{% endif %}</td>
               <td data-label="On the map"><div class="chips"><span class="quiet">{{ f.n_rooms|num }} room{{ f.n_rooms|pluralize }} · {{ f.n_devices|num }} device{{ f.n_devices|pluralize }}{% if f.n_jacks %} · {{ f.n_jacks|num }} wall jack{{ f.n_jacks|pluralize }}{% endif %}</span>
                 <a class="goto" href="{% url 'map' %}?floor={{ f.pk }}">Open on the map {% icon 'arrow' %}</a></div></td>
@@ -118,17 +119,17 @@
 {% if section == 'roomtypes' %}
 <section class="listing" id="results" data-swap>
   <header class="listbar"><p class="count"><b>{{ rows|length }}</b> room type{{ rows|length|pluralize }}</p>
-    {% include 'inventory/_listtools.html' with listed=rows|length add='inventory/_addroomtype.html' adding='Add room type' %}</header>
+    {% include 'inventory/_listtools.html' with add='inventory/_addroomtype.html' adding='Add room type' %}</header>
   <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
-    <thead><tr>{% th 'name' 'Name' %}{% th 'role' 'Behaves as' %}{% th '-used' 'Rooms' cls='n' %}{% if editing %}<th class="end"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
+    <thead><tr>{% th 'name' 'Name' %}{% th 'role' 'Behaves as' cls='third' %}{% th '-used' 'In use' cls='n' %}<th class="end kept"><span class="sr">Actions</span></th></tr></thead>
     <tbody>
     {% for t in rows %}<tr class="removable" data-row>
       {# The type's color is its swatch; while editing, the swatch is the box that changes it. #}
       <td><div class="what">{% if editing %}<input type="color" name="rtype{{ t.pk }}-color" value="{{ t.color }}" title="Color: click to change" aria-label="Color of {{ t.name }}">
-        <input type="text" name="rtype{{ t.pk }}-name" value="{{ t.name }}" required maxlength="40" aria-label="Name of {{ t.name }}">{% else %}<span class="sw big" style="--tint:{{ t.color }}"></span><b>{{ t.name }}</b>{% endif %}</div></td>
+        <input type="text" name="rtype{{ t.pk }}-name" value="{{ t.name }}" size="{{ t.name|chars:12 }}" required maxlength="40" aria-label="Name of {{ t.name }}">{% else %}<span class="sw big" style="--tint:{{ t.color }}"></span><b>{{ t.name }}</b>{% endif %}</div></td>
       <td data-label="Behaves as">{% if editing %}<select name="rtype{{ t.pk }}-role" aria-label="What {{ t.name }} behaves as">{% for v, label in room_roles %}<option value="{{ v }}" {% if v == t.role %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}{{ t.get_role_display }}{% endif %}</td>
-      <td class="n" data-label="Rooms">{{ t.n|num }}</td>
-      {% if editing %}<td class="end">{% if not t.n and rows|length > 1 %}<label class="remove" title="Delete this room type"><input type="checkbox" name="rtype{{ t.pk }}-remove" aria-label="Delete {{ t.name }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</td>{% endif %}
+      <td class="n" data-label="In use">{{ t.n|num }}</td>
+      <td class="end">{% if editing and not t.n and rows|length > 1 %}<label class="remove" title="Delete this room type"><input type="checkbox" name="rtype{{ t.pk }}-remove" aria-label="Delete {{ t.name }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>
@@ -139,9 +140,9 @@
 {% if section == 'types' %}
 <section class="listing" id="results" data-swap>
   <header class="listbar"><p class="count"><b>{{ rows|length }}</b> device type{{ rows|length|pluralize }}</p>
-    {% include 'inventory/_listtools.html' with listed=rows|length add='inventory/_addtype.html' adding='Add device type' %}</header>
+    {% include 'inventory/_listtools.html' with add='inventory/_addtype.html' adding='Add device type' %}</header>
   <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
-    <thead><tr>{% th 'name' 'Name' %}{% th 'role' 'Behaves as' %}{% th 'connection' 'Connection' %}{% th 'web' 'Link' %}{% th '-used' 'In use' cls='n' %}{% if editing %}<th class="end"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
+    <thead><tr>{% th 'name' 'Name' %}{% th 'role' 'Behaves as' cls='quarter' %}{% th 'connection' 'Connection' cls='fifth' %}{% th 'web' 'Link' cls='eighth' %}{% th '-used' 'In use' cls='n' %}<th class="end kept"><span class="sr">Actions</span></th></tr></thead>
     <tbody>
     {% for t in rows %}<tr class="removable" data-row>
       {# The type's badge is its icon on its color; while editing, the badge is the button that opens both (ui.js fills in the icons to pick from). #}
@@ -150,12 +151,12 @@
           <label>Color <input type="color" name="type{{ t.pk }}-color" value="{{ t.color }}"></label>
           <div class="fields"><label for="icon{{ t.pk }}">Icon</label><div class="icons" role="radiogroup" aria-label="Icon"><input type="text" id="icon{{ t.pk }}" name="type{{ t.pk }}-icon" value="{{ t.icon }}" hidden></div></div>
         </div>
-        <input type="text" name="type{{ t.pk }}-name" value="{{ t.name }}" required maxlength="50" aria-label="Name of {{ t.name }}">{% else %}<span class="minidev big" style="--tint:{{ t.color }}">{% icon t.icon %}</span><b>{{ t.name }}</b>{% endif %}</div></td>
+        <input type="text" name="type{{ t.pk }}-name" value="{{ t.name }}" size="{{ t.name|chars:12 }}" required maxlength="50" aria-label="Name of {{ t.name }}">{% else %}<span class="minidev big" style="--tint:{{ t.color }}">{% icon t.icon %}</span><b>{{ t.name }}</b>{% endif %}</div></td>
       <td data-label="Behaves as">{% if editing %}<select name="type{{ t.pk }}-role" aria-label="What {{ t.name }} behaves as">{% for v, label in roles %}<option value="{{ v }}" {% if v == t.role %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}{{ t.get_role_display }}{% endif %}</td>
       <td data-label="Connection">{% if editing %}<select name="type{{ t.pk }}-connection" aria-label="Default connection of {{ t.name }}">{% for v, label in connections %}<option value="{{ v }}" {% if v == t.default_connection %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}{{ t.get_default_connection_display }}{% endif %}</td>
       <td data-label="Link">{% if editing %}<select name="type{{ t.pk }}-web" aria-label="Link of {{ t.name }}">{% for v, label in webs %}<option value="{{ v }}" {% if v == t.web %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}{{ t.get_web_display }}{% endif %}</td>
       <td class="n" data-label="In use">{{ t.n|num }}</td>
-      {% if editing %}<td class="end">{% if not t.n %}<label class="remove" title="Delete this type"><input type="checkbox" name="type{{ t.pk }}-remove" aria-label="Delete {{ t.name }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</td>{% endif %}
+      <td class="end">{% if editing and not t.n %}<label class="remove" title="Delete this type"><input type="checkbox" name="type{{ t.pk }}-remove" aria-label="Delete {{ t.name }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>
@@ -198,23 +199,24 @@ and Deny answer one, Approve all every one, each with your password, in the dial
 {% endif %}
 <section class="listing" id="results" data-swap>
   <header class="listbar"><p class="count"><b>{{ rows|length }}</b> account{{ rows|length|pluralize }}</p>
-    {% include 'inventory/_listtools.html' with listed=rows|length add='inventory/_addaccount.html' adding='Add account' %}</header>
+    {% include 'inventory/_listtools.html' with add='inventory/_addaccount.html' adding='Add account' %}</header>
   <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
-    <thead><tr>{% th 'name' 'Username' %}{% th 'role' 'Role' %}<th>Access</th><th>Status</th>{% th '-login' 'Last login' %}{% if editing %}<th class="end"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
+    <thead><tr>{% th 'name' 'Username' cls='quarter' %}{% th 'role' 'Role' cls='tenth' %}<th>Access</th><th class="eighth">Status</th>{% th '-login' 'Last login' cls='seventh' %}<th class="end kept"><span class="sr">Actions</span></th></tr></thead>
     {% for u in rows %}
     <tbody class="group" data-row id="account{{ u.pk }}">
       <tr class="removable">
         <td><div class="what"><a href="#perms{{ u.pk }}" role="button" class="opens" aria-expanded="false" aria-controls="perms{{ u.pk }}" title="Permissions of {{ u.username }}" aria-label="Permissions of {{ u.username }}"><span class="chev">{% icon 'chevron' %}</span></a>
           <span class="avatar">{{ u.username|slice:':2'|upper }}</span>
-          {% if editing %}<input type="text" name="user{{ u.pk }}-username" value="{{ u.username }}" required maxlength="150" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Username of {{ u.username }}">{% if u == user %}<span class="tag good">You</span>{% endif %}
-          {% else %}<div><b>{{ u.username }}</b>{% if u == user %} <span class="tag good">You</span>{% endif %}</div>{% endif %}</div></td>
-        <td data-label="Role"><span class="tag {% if u.kind == 'admin' %}good{% endif %}">{% if u.kind == 'admin' %}Admin{% elif u.kind == 'email' %}Email logins{% elif u.kind == 'guest' %}Guest{% else %}Custom{% endif %}</span></td>
-        <td data-label="Access"><div class="chips">{% if u.kind == 'admin' %}<span class="tag good">Everything</span>{% else %}{% if u.summary.settings %}<span class="tag good">Settings</span>{% endif %}{% for o in u.summary.opens %}<span class="tag">{{ o }}</span>{% empty %}<span class="quiet">Nothing</span>{% endfor %}{% endif %}</div></td>
+          {% if editing %}<input type="text" name="user{{ u.pk }}-username" value="{{ u.username }}" size="{{ u.username|chars:12 }}" required maxlength="150" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Username of {{ u.username }}">{% if u == user %}<span class="tag">You</span>{% endif %}
+          {% else %}<div><b>{{ u.username }}</b>{% if u == user %} <span class="tag">You</span>{% endif %}</div>{% endif %}</div></td>
+        <td data-label="Role"><span class="tag{% if u.kind == 'admin' %} info{% endif %}">{% if u.kind == 'admin' %}Admin{% elif u.kind == 'email' %}Email logins{% elif u.kind == 'guest' %}Guest{% else %}Custom{% endif %}</span></td>
+        <td data-label="Access"><div class="chips">{% if u.kind == 'admin' %}<span class="tag info">Everything</span>{% else %}{% if u.summary.settings %}<span class="tag info">Settings</span>{% endif %}{% for o in u.summary.opens %}<span class="tag">{{ o }}</span>{% empty %}<span class="quiet">Nothing</span>{% endfor %}{% endif %}</div></td>
         <td data-label="Status">{% if editing and u != user %}<label class="check" title="A disabled account cannot log in"><input type="checkbox" name="user{{ u.pk }}-active" {% if u.is_active %}checked{% endif %}> Enabled</label>{% elif u.is_active %}<span class="tag good">Enabled</span>{% else %}<span class="tag off">Disabled</span>{% endif %}</td>
-        <td class="quiet" data-label="Last login">{{ u.last_login|date:"M j, Y, g:i A"|default:"Never" }}</td>
-        {% if editing %}<td class="end">{% if u != user %}<label class="remove" title="Delete this account"{% if u.says %} data-says="{{ u.says }}"{% endif %}><input type="checkbox" name="user{{ u.pk }}-remove" aria-label="Delete {{ u.username }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</td>{% endif %}
+        {# (A day and a time, each whole: in a window of middling width the time goes under the day, in every row: pages.css.) #}
+        <td class="quiet" data-label="Last login">{% if u.last_login %}<span><span class="keep">{{ u.last_login|date:"M j, Y" }},</span> <span class="keep">{{ u.last_login|date:"g:i A" }}</span></span>{% else %}Never{% endif %}</td>
+        <td class="end">{% if editing and u != user %}<label class="remove" title="Delete this account"{% if u.says %} data-says="{{ u.says }}"{% endif %}><input type="checkbox" name="user{{ u.pk }}-remove" aria-label="Delete {{ u.username }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</td>
       </tr>
-      <tr class="under" id="perms{{ u.pk }}" hidden><td colspan="{% if editing %}6{% else %}5{% endif %}"><div class="listing">
+      <tr class="under" id="perms{{ u.pk }}" hidden><td colspan="6"><div class="listing">
         {% if editing %}<div class="lines wide"><div class="line"><span>New password</span><div><div class="fields two"><input type="password" name="user{{ u.pk }}-password1" placeholder="New password" autocomplete="new-password" aria-label="New password for {{ u.username }}">
           <input type="password" name="user{{ u.pk }}-password2" placeholder="Confirm" autocomplete="new-password" aria-label="Confirm the new password"></div>
           <small>Leave both empty to keep the one it has.</small></div></div></div>{% endif %}
@@ -228,12 +230,12 @@ and Deny answer one, Approve all every one, each with your password, in the dial
 <section class="listing" id="accounts">
   <header class="listbar"><h2>{% icon 'people' %} Email logins and guests</h2></header>
   <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
-    <thead><tr><th>Who</th><th>Access</th><th>Status</th></tr></thead>
+    <thead><tr><th>Who</th><th class="third">Access</th><th class="quarter">Status</th></tr></thead>
     <tbody class="group" data-row {% if not editing and not emails.on %}data-off{% endif %}>
       <tr>
         <td><div class="what"><a href="#permsemail" role="button" class="opens" aria-expanded="false" aria-controls="permsemail" title="What email logins may do" aria-label="What email logins may do"><span class="chev">{% icon 'chevron' %}</span></a>
-          <span class="minidev big">{% icon 'net' %}</span><div><b>Email logins</b><small>Everyone in People with an address of their own logs in with it{% if hosted.email_domain %}: the default is name@{{ hosted.email_domain }}{% endif %}</small></div></div></td>
-        <td data-label="Access"><div class="chips">{% if email_summary.settings %}<span class="tag good">Settings</span>{% endif %}{% for o in email_summary.opens %}<span class="tag">{{ o }}</span>{% empty %}<span class="quiet">Nothing</span>{% endfor %}</div></td>
+          <span class="minidev big">{% icon 'net' %}</span><div><b>Email logins</b><small class="said">Everyone in People with an address of their own logs in with it{% if hosted.email_domain %}: the default is name@{{ hosted.email_domain }}{% endif %}</small></div></div></td>
+        <td data-label="Access"><div class="chips">{% if email_summary.settings %}<span class="tag info">Settings</span>{% endif %}{% for o in email_summary.opens %}<span class="tag">{{ o }}</span>{% empty %}<span class="quiet">Nothing</span>{% endfor %}</div></td>
         {# (What is said of it stands under its state, in one block: on a phone, beside the cell's label.) #}
         <td data-label="Status"><div class="fields">{% if editing %}<label class="check"><input type="checkbox" name="email_logins" data-switches {% if emails.on %}checked{% endif %}> <span>Enabled</span></label>
           {% elif emails.on %}<p><span class="tag good">Enabled</span></p>{% else %}<p><span class="tag off">Disabled</span></p>{% endif %}
@@ -257,8 +259,8 @@ and Deny answer one, Approve all every one, each with your password, in the dial
     <tbody class="group" data-row {% if not editing and not guest_on %}data-off{% endif %}>
       <tr>
         <td><div class="what"><a href="#permsguest" role="button" class="opens" aria-expanded="false" aria-controls="permsguest" title="What guests may do" aria-label="What guests may do"><span class="chev">{% icon 'chevron' %}</span></a>
-          <span class="minidev big">{% icon 'people' %}</span><div><b>Guest access</b><small>A <i>Continue as guest</i> button on the login page, with no password</small></div></div></td>
-        <td data-label="Access"><div class="chips">{% if guest_summary.settings %}<span class="tag good">Settings</span>{% endif %}{% for o in guest_summary.opens %}<span class="tag">{{ o }}</span>{% empty %}<span class="quiet">Nothing</span>{% endfor %}</div></td>
+          <span class="minidev big">{% icon 'people' %}</span><div><b>Guest access</b><small class="said">A <i>Continue as guest</i> button on the login page, with no password</small></div></div></td>
+        <td data-label="Access"><div class="chips">{% if guest_summary.settings %}<span class="tag info">Settings</span>{% endif %}{% for o in guest_summary.opens %}<span class="tag">{{ o }}</span>{% empty %}<span class="quiet">Nothing</span>{% endfor %}</div></td>
         <td data-label="Status"><div class="fields">{% if editing %}<label class="check"><input type="checkbox" name="guest" data-switches {% if guest_on %}checked{% endif %}> <span>Enabled</span></label>
           {% elif guest_on %}<p><span class="tag good">Enabled</span></p>{% else %}<p><span class="tag off">Disabled</span></p>{% endif %}
           {% if guest_on and not guest_opens %}<small class="quiet">No access: the button is hidden</small>{% endif %}</div></td>
@@ -270,32 +272,21 @@ and Deny answer one, Approve all every one, each with your password, in the dial
   </table></div>
 </section>
 {% comment %}Who a file's link lets in, for the files of each collection with no access of their own nor a folder's: changed here, with your
-password, and each file's and folder's own on Downloads. Made of the permissions window's parts (_perms.html): a row to a collection,
-its name, its choice of access as the window's None/View/Edit are, the network as its switches are, a word about it under them.{% endcomment %}
+password, and each file's and folder's own on Downloads. A line to a collection, as the page's other settings are: read, the one
+mark of who a link lets in (_reach.html), as Downloads has it; with Edit on, the choice of it, and the network beside it.{% endcomment %}
 <section class="card" id="fileaccess" data-row>
-  <header><h2>{% icon 'link' %} File access</h2> <span class="tag good">Applies immediately</span></header>
-  <fieldset class="flow" {% if not editing %}disabled{% endif %}><div class="perms">
-    <div class="permgroups">
-      <div class="permgroup" role="group" aria-label="Who each collection's files are for">
-        <h3>Default access</h3>
-        {% for d in file_access %}<div class="perm">
-          <b id="{{ d.key }}-said">{{ d.name }}</b>
-          <div class="viewswitch" role="radiogroup" aria-labelledby="{{ d.key }}-said">{% for value, said, opens in d.choices %}
-            <label><input type="radio" name="{{ d.key }}" value="{{ value }}" {% if value == d.value %}checked{% endif %}>{{ said }}</label>{% endfor %}</div>
-          {% if editing %}<label class="check"><input type="checkbox" name="{{ d.inside_key }}" {% if d.inside %}checked{% endif %}> <span>In the network only</span></label>
-          {% else %}<span class="permflag {% if d.inside %}on{% endif %}">{% if d.inside %}{% icon 'check' %} <span>In the network only</span>{% else %}{% icon 'net' %} <span>Any network</span>{% endif %}</span>{% endif %}
-          <small>{{ d.about }} {{ d.follow|num }} file{{ d.follow|pluralize }} follow{{ d.follow|pluralize:"s," }} it{% if d.own %}; {{ d.own|num }} {{ d.own|pluralize:"has,have" }} {{ d.own|pluralize:"its,their" }} own or a folder's{% endif %}.</small>
-        </div>{% endfor %}
-      </div>
-      <div class="permgroup" role="group" aria-label="The network">
-        <h3>The network</h3>
-        <div class="perm"><b>Inside it</b><span class="tag{% if here_inside %} good{% endif %}">{% if here_inside %}You are inside{% else %}You are outside{% endif %}</span>
-          <small>Private addresses (10.x, 172.16–31.x, 192.168.x, fc00::/7), link-local ones, and this server. You are at <span class="mono">{{ from_here }}</span>.</small></div>
-        <div class="perm"><b>In the network only</b>
-          <small>Downloaded only from inside it, by everyone, admins too. Outside it, people signed in see the file marked, without its Download; anyone else is asked to log in.</small></div>
-      </div>
-    </div>
-  </div></fieldset>
+  <header><h2>{% icon 'link' %} File access</h2></header>
+  <p class="hint">Who a file's link lets in by default. In Downloads, a file or a folder can be given an access of its own.</p>
+  <div class="lines wide">
+    {% for d in file_access %}<div class="line"><span id="{{ d.key }}-said">{{ d.name }}</span><div>
+      {% if editing %}<div class="actions"><div class="viewswitch" role="radiogroup" aria-labelledby="{{ d.key }}-said">{% for value, said, opens in d.choices %}
+          <label><input type="radio" name="{{ d.key }}" value="{{ value }}" {% if value == d.value %}checked{% endif %}>{{ said }}</label>{% endfor %}</div>
+        <label class="check"><input type="checkbox" name="{{ d.inside_key }}" {% if d.inside %}checked{% endif %}> In the network only</label></div>
+      {% else %}<p>{% include 'inventory/_reach.html' with r=d.mark %}</p>{% endif %}
+      <small>{{ d.about }} {{ d.follow|num }} file{{ d.follow|pluralize }} follow{{ d.follow|pluralize:"s," }} it{% if d.own %}; {{ d.own|num }} {{ d.own|pluralize:"has,have" }} {{ d.own|pluralize:"its,their" }} own or a folder's{% endif %}.</small></div></div>{% endfor %}
+    <div class="line"><span>The network</span><div><p><span class="tag{% if here_inside %} good{% endif %}">{% if here_inside %}You are inside{% else %}You are outside{% endif %}</span> <span class="mono">{{ from_here }}</span></p>
+      <small>Inside it are private addresses (10.x, 172.16–31.x, 192.168.x, fc00::/7), link-local ones, and this server. A file <b>in the network only</b> is downloaded only from there, by everyone, admins too.</small></div></div>
+  </div>
 </section>
 <section class="card" id="uploads" data-row>
   <header><h2>{% icon 'upload' %} Admin upload limits</h2></header>
@@ -311,17 +302,18 @@ its name, its choice of access as the window's None/View/Edit are, the network a
   <header><h2>{% icon 'lock' %} Login security</h2></header>
   <div class="lines wide">
     <div class="line"><span>Failed logins</span><div><p>After {% if editing %}<input type="number" class="inline" name="throttle_tries" value="{{ hosted.throttle_tries }}" min="3" max="100" aria-label="Failed attempts allowed">{% else %}<b>{{ hosted.throttle_tries }}</b>{% endif %} failed attempts, block further attempts for
-      {% if editing %}<input type="number" class="inline" name="throttle_minutes" value="{{ hosted.throttle_minutes }}" min="1" max="1440" aria-label="Minutes to block">{% else %}<b>{{ hosted.throttle_minutes }}</b>{% endif %} minutes. <span class="tag good">Applies immediately</span></p>
-      <small>Counted for each username from each address; a browser that has logged in before is counted on its own, so guessing from elsewhere cannot lock its user out.</small></div></div>
-    <div class="line"><span>Session length</span><div><p>{% if editing %}<input type="number" class="inline" name="session_days" value="{{ hosted.session_days }}" min="1" max="365" aria-label="Session length in days">{% else %}<b>{{ hosted.session_days }}</b>{% endif %} days <span class="tag warn">Applies after restart</span></p>
-      <small>How long a browser stays logged in.</small>
+      {% if editing %}<input type="number" class="inline" name="throttle_minutes" value="{{ hosted.throttle_minutes }}" min="1" max="1440" aria-label="Minutes to block">{% else %}<b>{{ hosted.throttle_minutes }}</b>{% endif %} minutes.</p>
+      <small>Counted for each username from each address. A browser that has logged in before is counted on its own.</small></div></div>
+    <div class="line"><span>Session length</span><div><p>{% if editing %}<input type="number" class="inline" name="session_days" value="{{ hosted.session_days }}" min="1" max="365" aria-label="Session length in days">{% else %}<b>{{ hosted.session_days }}</b>{% endif %} days</p>
+      <small>How long a browser stays logged in. <span class="tag warn">Applies after restart</span></small>
       {% if session_waits %}<small class="waits">Currently: {{ session_running }} days, until the server is restarted (Settings → Server).</small>{% endif %}</div></div>
   </div>
 </section>
 <section class="listing" id="sessions">
   <header class="listbar"><h2>{% icon 'pulse' %} Active in the last 15 minutes</h2><p class="count"><b>{{ people_active }}</b> {{ people_active|pluralize:"person,people" }} · {{ sessions|num }} open session{{ sessions|pluralize }}</p>
-    <div class="tools"><button type="submit" form="signout" {% if sessions < 2 %}disabled title="Nobody else is logged in"{% elif not editing %}disabled title="Turn on Edit to log out everyone else"{% else %}title="Everyone except you must log in again. Use this after changing a password."{% endif %}
-      data-ask-title="Log out everyone else?" data-ask-ok="Log out" data-ask="Everyone except you must log in again.">{% icon 'logout' %} Log out all other sessions</button>
+    {# (Logging everyone else out is for Edit, and for when someone else is logged in: drawn then.) #}
+    <div class="tools">{% if editing and sessions > 1 %}<button type="submit" form="signout" title="Everyone except you must log in again. Use this after changing a password."
+      data-ask-title="Log out everyone else?" data-ask-ok="Log out" data-ask="Everyone except you must log in again.">{% icon 'logout' %} Log out all other sessions</button>{% endif %}
       <a class="btn" href="{% url 'activity' %}?kind=login">{% icon 'pulse' %} Login history</a></div></header>
   {% if active %}<div class="tablewrap"><table class="list stack">
     <thead><tr>{% sorter 'Username' %}{% sorter 'Role' %}{% sorter 'Address' %}<th>Last seen</th></tr></thead>
@@ -333,40 +325,38 @@ its name, its choice of access as the window's None/View/Edit are, the network a
 
 
 {% if section == 'appearance' %}
-{# The page's bar: this installation as it now looks (where another page has its count). #}
-<header class="listbar"><p class="count">{% logo %}<b>{% site_name %}</b><span class="sw" style="--tint:{{ hosted.color_main }}" title="Main color"></span><span class="sw" style="--tint:{{ hosted.color_highlight }}" title="Highlight color"></span> <span class="tag good">Applies immediately</span></p></header>
+{# The page's bar: what this installation goes by (where another page has its count). #}
+<header class="listbar"><p class="count">{% logo %}<b>{% site_name %}</b></p></header>
 <fieldset class="flow" {% if not editing %}disabled{% endif %}><div class="cards">
 <section class="card" id="identity" data-row>
-  <header><h2>{% icon 'palette' %} Name and logo</h2></header>
+  <header><h2>{% icon 'image' %} Name and logo</h2></header>
   <div class="lines wide">
     <label class="line"><span>Name</span><div><input type="text" name="site_name" value="{{ hosted.site_name }}" maxlength="40" required>
-      <small>Shown in the bar at the top, on the login page, in browser tabs and on the tray icon.</small></div></label>
+      <small>Shown in the bar, on the login page and in browser tabs.</small></div></label>
     <div class="line"><span>Logo</span><div>
       {# While editing, the logo itself is pressed to replace it, and the × at its corner goes back to the built-in mark. #}
       <div class="what">{% if editing %}<span class="picked"><label class="pic" title="{% if own_logo %}Replace the logo{% else %}Upload a logo{% endif %}">{% logo %}<span class="sign">{% icon 'image' %}</span><input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,.gif" aria-label="Logo"></label>
           {% if own_logo %}<label class="drop" title="Remove the logo on Save, and use the built-in mark"><input type="checkbox" name="logo-remove" aria-label="Remove the logo and use the built-in mark">×</label>{% endif %}</span>{% else %}{% logo %}{% endif %}
         <span class="hint">{% if own_logo %}Uploaded logo{% else %}Built-in mark{% endif %}{% if editing %}. Click it to {% if own_logo %}replace it{% else %}upload your own{% endif %}.{% endif %}</span></div>
-      <small>PNG, JPEG, WebP or GIF. A square picture with a transparent background works best. It is also used for the browser tab and the tray icon.</small></div></div>
+      <small>PNG, JPEG, WebP or GIF. Square, with a transparent background, works best.</small></div></div>
   </div>
 </section>
 <section class="card" id="colors" data-row>
-  <header><h2>{% icon 'palette' %} Colors</h2></header>
+  <header><h2>{% icon 'palette' %} Colors</h2>{% if colors_changed and editing %}<label class="check"><input type="checkbox" name="colors-reset"> Reset both colors to the defaults</label>{% endif %}</header>
+  <p class="hint">Every tint in the interface is mixed from these two.</p>
   <div class="lines wide">
     <div class="line"><span>Main color</span><div><input type="color" name="color_main" value="{{ hosted.color_main }}" aria-label="Main color">
-      <small>The bar, buttons, links and what is chosen. A light color is darkened until white text on it can be read.</small></div></div>
+      <small>The bar, buttons, links and what is chosen.</small></div></div>
     <div class="line"><span>Highlight color</span><div><input type="color" name="color_highlight" value="{{ hosted.color_highlight }}" aria-label="Highlight color">
       <small>Edit mode, selections and anything that needs attention.</small></div></div>
   </div>
-  {% if colors_changed and editing %}<label class="check"><input type="checkbox" name="colors-reset"> Reset both colors to the defaults</label>{% endif %}
-  <p class="hint">Every tint in the interface is mixed from these two.</p>
 </section>
 <section class="card" id="cablecolors" data-row>
-  <header><h2>{% icon 'plug' %} Cable colors</h2></header>
-  <p class="hint">The color each cable type is drawn in on the map: Network for devices' network connections, the others for Other cables and for wall jacks of that type.</p>
+  <header><h2>{% icon 'plug' %} Cable colors</h2>{% if cables_changed and editing %}<label class="check"><input type="checkbox" name="cables-reset"> Reset all cable colors to the defaults</label>{% endif %}</header>
+  <p class="hint">What each type of cable and its wall jacks are drawn in on the map.</p>
   <div class="swatches">{% for key, label, color, dashes, to_panel in cable_kinds %}
     <label class="check"><input type="color" name="cable-{{ key }}" value="{{ color }}"> {{ label }}</label>{% endfor %}
   </div>
-  {% if cables_changed and editing %}<label class="check"><input type="checkbox" name="cables-reset"> Reset all cable colors to the defaults</label>{% endif %}
 </section>
 </div></fieldset>
 {% endif %}

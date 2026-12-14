@@ -25,8 +25,8 @@
   {% if shows_phone %}<label class="line"><span>Phone</span><input type="text" inputmode="tel" name="p{{ p.pk }}-phone" value="{{ p.phone }}" maxlength="40" placeholder="Number or extension"></label>{% endif %}
   {# Where they are based: the building, then their rooms in it. Another building chosen empties the boxes of rooms of the one before (names.js), as Save would. #}
   <label class="line"><span>Building</span>{% include 'inventory/_buildingbox.html' %}</label>
-  <div class="line"><span>Rooms</span><div class="v fields">{% include 'inventory/_roomboxes.html' with spare=1 %}</div></div>
-  {% if sees.details %}<label class="line"><span>Notes</span><input type="text" name="p{{ p.pk }}-notes" value="{{ p.notes|oneline }}"></label>{% endif %}
+  <div class="line"><span>Room</span><div class="v fields">{% include 'inventory/_roomboxes.html' with spare=1 %}</div></div>
+  {% if sees.details %}<label class="line"><span>Notes</span>{% grows 'p' p.pk '-notes' said=p.notes %}</label>{% endif %}
 </div>
 {% elif edits_self %}
 {# One's own page, one's profile: the address one logs in with (never emptied) and one's number; the rest is People's to keep. #}
@@ -37,7 +37,7 @@
   <label class="line"><span>Phone</span><input type="text" inputmode="tel" name="p{{ p.pk }}-phone" value="{{ p.phone }}" maxlength="40" autocomplete="tel" placeholder="Number or extension"></label>
   {# (What is People's to keep stays where it is read, as it is read.) #}
   {% include 'inventory/_buildingline.html' %}
-  {% if sees.equipment %}<div class="line"><span>Rooms</span><div class="v chips">{% for room in r.rooms %}{% ref room %}{% empty %}<span class="quiet">None assigned</span>{% endfor %}</div></div>{% endif %}
+  {% if sees.equipment %}<div class="line"><span>Room</span><div class="v chips">{% for room in r.rooms %}{% ref room %}{% empty %}<span class="quiet">None</span>{% endfor %}</div></div>{% endif %}
   {% if sees.details and p.notes %}<div class="line"><span>Notes</span><div class="v">{{ p.notes }}</div></div>{% endif %}
 </div>
 {% else %}
@@ -47,22 +47,23 @@
   {% elif shows_email and email %}<div class="line"><span>Email</span><div class="v"><a href="mailto:{{ email|urlencode:'@' }}">{{ email|breakable }}</a></div></div>
   {% elif may_edit_person and shows_email %}<div class="line"><span>Email</span><div class="v quiet">{% if taken %}None. The default address is taken: enter one of their own.{% elif domain and not p.first_name %}None. A first name gives the default address.{% elif domain %}None. Their name gives no default address: enter one.{% else %}None.{% endif %}</div></div>{% endif %}
   {% if shows_phone and p.phone %}<div class="line"><span>Phone</span><div class="v"><a href="tel:{{ p.phone|dial }}">{{ p.phone }}</a></div></div>
-  {% elif own %}<div class="line"><span>Phone</span><div class="v quiet">None. Turn on Edit to add yours.</div></div>{% endif %}
+  {% elif own %}<div class="line"><span>Phone</span><div class="v quiet">None. <button type="button" class="link" data-edit-on>Turn on Edit</button> to add yours.</div></div>{% endif %}
   {% include 'inventory/_buildingline.html' %}
-  {% if sees.equipment %}<div class="line"><span>Rooms</span><div class="v chips">{% for room in r.rooms %}{% ref room %}{% empty %}<span class="quiet">None assigned</span>{% endfor %}</div></div>{% endif %}
+  {% if sees.equipment %}<div class="line"><span>Room</span><div class="v chips">{% for room in r.rooms %}{% ref room %}{% empty %}<span class="quiet">None</span>{% endfor %}</div></div>{% endif %}
   {% if sees.details and p.notes %}<div class="line"><span>Notes</span><div class="v">{{ p.notes }}</div></div>{% endif %}
 </div>
 {% endif %}
 {% include 'inventory/_thingfiles.html' with of=p %}
-{# The page's help, at the foot of the panel as every page's is. #}
-{% help %}<dl>
+{% endblock %}
+{# The page's help, in the panel's foot as every page's is. #}
+{% block foot %}{% help %}<dl>
   <dt>Building and rooms</dt><dd>Someone is based in one building, in one or more of its rooms (a classroom and an office).{% if not sees.equipment and sees_map %} <b>Show on the map</b> opens a room there.{% endif %}{% if sees_people %} The others of their building stand about them in the panel (folded behind them where there are many, with a box to find one), and the line of their building leads to its list.{% endif %}</dd>
   {% if may_edit_person %}<dt>Moving someone</dt><dd>With Edit on, choose another building: the rooms of the one before are let go, and the room boxes offer the new one's. Or, on the map, add them to a room of the other building: they move there.</dd>{% endif %}
   {% if sees.equipment %}<dt>Equipment</dt><dd>What they carry, such as a laptop, and the devices on the map assigned to them.{% if adds_equipment %} <b>Add equipment</b> adds what they carry, Edit on or not; a device on the map is assigned in its panel there, with <i>Assigned to</i>.{% endif %}</dd>{% endif %}
   {% if own and not may_edit_person %}<dt>Your profile</dt><dd>Your name, email, phone number and photo, as People shows them to others. With Edit on, change them here and Save: your photo by clicking it (the × at its corner removes it). Your email is what you log in with: change it to your own address, never to nothing.</dd>{% endif %}
   {% if login %}<dt>Login</dt><dd>With email logins on, they log in with their address, once they have set up their account on the login page. With Edit on, <b>Reset password</b> takes their password away when they forget it (they set up their account again), and their login can be given other permissions or disabled. A login with Custom permissions is set up, or reset, only while new accounts wait for approval (Settings → Users).</dd>
   {% if login.waits or login.approval %}<dt>Approval</dt><dd>While their account waits for approval, <b>Approve</b> lets them log in and puts what they entered into People; <b>Deny</b> discards it, and they can set up their account again. Both ask for your password.</dd>{% endif %}{% endif %}
-  {% if files is not None %}<dt>Files</dt><dd>Documents, videos and other files kept for them. A file is downloaded, never opened in the browser.</dd>{% endif %}
+  {% if files is not None %}<dt>Files</dt><dd>Documents, videos and other files kept for them. A file's name opens it in Downloads; the arrow downloads it.</dd>{% endif %}
   {% if may_edit_person %}<dt>Edit</dt><dd>With Edit on, change their details in the panel, and their photo by clicking it (the × at its corner removes it).</dd>
   <dt>{% if own %}Merge{% else %}Merge or delete{% endif %}</dt><dd>At the foot of the page, with Edit on. Merging moves another entry for the same person into this one: its rooms in this one's building, its devices and any details missing here (its building too, if this one has none).{% if own %} Your own entry has no Delete: it is the login you are using. Ask an admin.{% elif admin %} Deleting them deletes their login and the files and folders kept for them, and takes them off the buildings whose files they manage: Save names all of it first.{% endif %}</dd>{% endif %}
 </dl>{% endhelp %}
@@ -70,19 +71,19 @@
 {% block stage %}
 {% if not sees.equipment %}
 <section class="listing" id="rooms">
-  <header class="listbar"><p class="count"><b>{{ r.rooms|length }}</b> room{{ r.rooms|length|pluralize }}</p></header>
+  <header class="listbar"><h2>{% icon 'door' %} Rooms</h2><p class="count"><b>{{ r.rooms|length }}</b> room{{ r.rooms|length|pluralize }}</p></header>
   {% if not r.rooms %}<div class="empty">{% icon 'door' %}<b>No rooms listed</b></div>
   {% else %}<div class="tablewrap"><table class="list stack">
     <thead><tr>{% sorter 'Room' %}{% sorter 'Building' %}{% if sees_map %}<th class="end"><span class="sr">Map</span></th>{% endif %}</tr></thead>
-    <tbody>{% for room in r.rooms %}<tr><td data-value="{{ room.label }}"><div class="what"><span class="minidev big" style="--tint:var(--of-room)">{% icon 'door' %}</span><div><b>{{ room.label|default:'Room' }}</b></div></div></td>
+    <tbody>{% for room in r.rooms %}<tr><td data-value="{{ room.label }}"><div class="what">{% ref room %}</div></td>
       <td data-label="Building" data-value="{{ room.floor.building.name }}">{{ room.floor }}</td>
       {% if sees_map %}<td class="end"><a class="btn small" href="{% url 'map' %}?floor={{ room.floor_id }}&amp;room={{ room.pk }}">{% icon 'map' %} <span>Show on the map</span></a></td>{% endif %}</tr>{% endfor %}</tbody>
   </table></div>{% endif %}
 </section>
 {% else %}
 <section class="listing" id="equipment">
-  {# The page's bar: what is assigned to them (what they carry, and devices on the map), with Add equipment. #}
-  <header class="listbar"><p class="count"><b>{{ owned }}</b> item{{ owned|pluralize }} assigned</p>
+  {# The list's bar: what is assigned to them (what they carry, and devices on the map), with Add equipment. It says what it lists: on a phone their files stand right over it, which a count alone would be read as. #}
+  <header class="listbar"><h2>{% icon 'box' %} Equipment</h2><p class="count"><b>{{ owned }}</b> item{{ owned|pluralize }}</p>
     {# (Edit on or not. With Edit on, what they carry is sent whole with the page's Save, the line added among the others; with Edit off, the line alone, to a path of its own.) #}
     {% include 'inventory/_listtools.html' with editable=adds_equipment add='inventory/_addequipment.html' adding='Add equipment' usual='' %}
   </header>
@@ -90,24 +91,25 @@
   <div class="empty">{% icon 'box' %}<b>Nothing assigned yet</b>{% if adds_equipment %}<span>Add what they carry with Add equipment, or assign a device on the map using its <i>Assigned to</i> box.</span>{% endif %}</div>
   {% else %}
   <div class="tablewrap"><table class="list stack {% if edits_person %}editing{% endif %}">
-    <thead><tr>{% sorter 'Item' %}{% sorter 'Qty' 'n' %}{% sorter 'Location' %}{% if sees.details %}{% sorter 'Specs' %}{% sorter 'Notes' %}{% endif %}{% if edits_person %}<th class="end"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
+    {# (Its columns are called what Inventory's are, and are drawn as its are: where a row says something (people_page: cols). How many is said of what they carry; a device on the map is itself, and says nothing there.) #}
+    <thead><tr>{% sorter 'Name' %}{% if cols.qty %}{% sorter 'Quantity' 'n' %}{% endif %}{% sorter 'Location' 'third' %}{% if cols.specs %}{% sorter 'Specs' 'sixth' %}{% endif %}{% if cols.notes %}{% sorter 'Notes' 'sixth' %}{% endif %}{% if may_edit_person %}<th class="end kept"><span class="sr">Actions</span></th>{% endif %}</tr></thead>
     <tbody>
       {% for i in items %}<tr class="removable">
-        <td data-value="{{ i.label }}"><div class="what">{% if i.product.picture %}<img class="thumb" src="{{ i.product.picture.url }}" alt="">{% else %}<span class="minidev big wide" style="--tint:var(--of-held)">{% icon 'box' %}</span>{% endif %}
-          {% if edits_person %}<div class="fields"><input type="hidden" name="{{ prefix }}-id" value="{{ i.pk }}"><input type="text" name="{{ prefix }}-what" value="{{ i.label }}" data-pick="model" data-kinds="Laptop,Tablet" readonly aria-label="Model of {{ i.label }} (click to select)" maxlength="140"><input type="hidden" name="{{ prefix }}-what" value="{{ i.product_id|default:'' }}"><small>{{ i.product.kind }}</small></div>
+        <td data-value="{{ i.label }}"><div class="what">{% if i.product.picture %}<img class="thumb" src="{{ i.product.picture_url }}" alt="">{% else %}<span class="minidev big wide" style="--tint:var(--of-held)">{% icon 'box' %}</span>{% endif %}
+          {% if edits_person %}<div class="fields"><input type="hidden" name="{{ prefix }}-id" value="{{ i.pk }}"><input type="text" name="{{ prefix }}-what" value="{{ i.label }}" size="{{ i.label|chars:14 }}" data-pick="model" data-kinds="Laptop,Tablet" readonly aria-label="Model of {{ i.label }} (click to select)" maxlength="140"><input type="hidden" name="{{ prefix }}-what" value="{{ i.product_id|default:'' }}"><small>{{ i.product.kind }}</small></div>
           {% else %}<div>{% if i.product_id and sees_inventory %}<a href="{% url 'model' i.product_id %}">{{ i.label }}</a>{% else %}<b>{{ i.label }}</b>{% endif %}<small>{{ i.product.kind }}</small></div>{% endif %}</div></td>
-        <td class="n" data-label="Qty" data-value="{{ i.quantity }}">{% if edits_person %}<input type="text" inputmode="numeric" name="{{ prefix }}-qty" value="{{ i.quantity }}" aria-label="Quantity of {{ i.label }}">{% else %}{{ i.quantity }}{% endif %}</td>
+        <td class="n" data-label="Quantity" data-value="{{ i.quantity }}">{% if edits_person %}<input type="text" inputmode="numeric" name="{{ prefix }}-qty" value="{{ i.quantity }}" aria-label="Quantity of {{ i.label }}">{% else %}{{ i.quantity }}{% endif %}</td>
         <td data-label="Location" class="quiet">Carried</td>
-        {% if sees.details %}<td data-label="Specs">{% if edits_person %}<div class="fields two"><input type="text" name="{{ prefix }}-mem" value="{{ i.memory }}" list="memsizes" placeholder="Memory" aria-label="Memory of {{ i.label }}" maxlength="20">
-          <input type="text" name="{{ prefix }}-sto" value="{{ i.storage }}" list="stosizes" placeholder="Storage" aria-label="Storage of {{ i.label }}" maxlength="20"></div>{% else %}{{ i.specs|parts }}{% endif %}</td>
-        <td data-label="Notes">{% if edits_person %}<input type="text" name="{{ prefix }}-inote" value="{{ i.notes|oneline }}" aria-label="Notes on {{ i.label }}" maxlength="200">{% else %}{{ i.notes }}{% endif %}</td>{% endif %}
-        {% if edits_person %}<td class="end"><label class="remove" title="Delete this item"><input type="checkbox" name="{{ prefix }}-gone" value="{{ i.pk }}" aria-label="Delete {{ i.label }}">{% icon 'trash' %} <span>Delete</span></label></td>{% endif %}</tr>{% endfor %}
+        {% if cols.specs %}<td data-label="Specs">{% if edits_person %}<div class="fields two"><input type="text" name="{{ prefix }}-mem" value="{{ i.memory }}" size="{{ i.memory|chars:7 }}" list="memsizes" placeholder="Memory" aria-label="Memory of {{ i.label }}" maxlength="20">
+          <input type="text" name="{{ prefix }}-sto" value="{{ i.storage }}" size="{{ i.storage|chars:7 }}" list="stosizes" placeholder="Storage" aria-label="Storage of {{ i.label }}" maxlength="20"></div>{% else %}{{ i.specs|parts }}{% endif %}</td>{% endif %}
+        {% if cols.notes %}<td data-label="Notes">{% if edits_person %}{% grows prefix '-inote' said=i.notes most=200 label='Notes on '|add:i.label %}{% else %}{{ i.notes }}{% endif %}</td>{% endif %}
+        {% if may_edit_person %}<td class="end">{% if edits_person %}<label class="remove" title="Delete this item"><input type="checkbox" name="{{ prefix }}-gone" value="{{ i.pk }}" aria-label="Delete {{ i.label }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</td>{% endif %}</tr>{% endfor %}
       {% for d in devices %}<tr class="removable">
-        <td data-value="{{ d.name }}"><div class="what">{% if d.product.picture %}<img class="thumb" src="{{ d.product.picture.url }}" alt="">{% else %}<span class="minidev big wide" style="--tint:{{ d.type.color }}">{% icon d.type.icon %}</span>{% endif %}
+        <td data-value="{{ d.name }}"><div class="what">{% if d.product.picture %}<img class="thumb" src="{{ d.product.picture_url }}" alt="">{% else %}<span class="minidev big wide" style="--tint:{{ d.type.color }}">{% icon d.type.icon %}</span>{% endif %}
           <div>{% if sees_map %}<a href="{% url 'map' %}?floor={{ d.floor_id }}&device={{ d.pk }}" title="Show on the map">{{ d.name }}</a>{% else %}<b>{{ d.name }}</b>{% endif %}<small>{{ d.type.name }}{% if d.model %} · {% if sees_inventory %}<a class="quietlink" href="{% url 'model' d.product_id %}">{{ d.model }}</a>{% else %}{{ d.model }}{% endif %}{% endif %}</small></div></div></td>
-        <td class="n" data-label="Qty">1</td><td data-label="Location"><div class="chips">{% if d.room %}{% ref d.room %}{% else %}{% ref d.floor.building %}{% endif %}</div></td>
-        {% if sees.details %}<td data-label="Specs">{{ d.specs|parts }}</td><td data-label="Notes">{{ d.notes }}</td>{% endif %}
-        {% if edits_person %}<td class="end"><label class="remove" data-keeps title="The device stays on the map, assigned to nobody"><input type="checkbox" name="p{{ p.pk }}-drop" value="d:{{ d.pk }}" aria-label="Unassign {{ d.name }}">{% icon 'close' %} <span>Unassign</span></label></td>{% endif %}</tr>{% endfor %}
+        {% if cols.qty %}<td class="n" data-label="Quantity"></td>{% endif %}<td data-label="Location"><div class="chips place">{% if not d.room_id or d.floor.building_id != p.building_id %}{% ref d.floor.building %}{% endif %}{% ref d.room %}</div></td>
+        {% if cols.specs %}<td data-label="Specs">{{ d.specs|parts }}</td>{% endif %}{% if cols.notes %}<td data-label="Notes">{{ d.notes }}</td>{% endif %}
+        {% if may_edit_person %}<td class="end">{% if edits_person %}<label class="remove" data-keeps title="The device stays on the map, assigned to nobody"><input type="checkbox" name="p{{ p.pk }}-drop" value="d:{{ d.pk }}" aria-label="Unassign {{ d.name }}">{% icon 'close' %} <span>Unassign</span></label>{% endif %}</td>{% endif %}</tr>{% endfor %}
     </tbody>
   </table></div>
   {% endif %}
@@ -119,13 +121,15 @@
 
 {% if edits_person %}
 {# (One's own entry is merged into, never deleted: the login one is using would go with it, and the save refuses it. What goes with anyone else is said before Save: says, to an admin.) #}
-<section class="card removable narrow">
+<section class="card removable">
   <header><h2>{% icon 'people' %} {% if own %}Merge{% else %}Merge or delete{% endif %}</h2></header>
-  <p class="hint">If this person also appears under another entry, select it. Its rooms in this one's building, its devices and any details missing here (its building too, if this one has none) are merged into this entry, and the duplicate is deleted.</p>
-  {# (Everyone else, asked for as the card comes near the window: names.js. A district has thousands.) #}
-  <div class="row"><label>Merge with <select name="p{{ p.pk }}-merge" data-names="/api/people/{{ p.pk }}/others/"><option value="">None</option></select></label>
-    {% if not own %}<label class="remove wordy narrow"{% if says %} data-says="{{ says }}"{% endif %}><input type="checkbox" name="p{{ p.pk }}-remove">{% icon 'trash' %} <span>Delete this person</span></label>{% endif %}</div>
-  {% if not own %}{% if files or folders %}<p class="hint">Deleting them deletes {% if files %}the {{ files|length }} file{{ files|length|pluralize }}{% if folders %} and {% endif %}{% endif %}{% if folders %}{% if not files %}the {% endif %}{{ folders }} folder{{ folders|pluralize }}{% endif %} kept for them too. Merged, these move to the entry kept.</p>{% endif %}{% endif %}
+  <div class="lines wide">
+    {# (Everyone else, asked for as the card comes near the window: names.js. A district has thousands.) #}
+    <label class="line"><span>Merge with</span><div><select name="p{{ p.pk }}-merge" data-names="/api/people/{{ p.pk }}/others/" data-warns="The entry chosen under Merge with is deleted, and what it has moves to this one. This cannot be undone." data-warns-title="Save and merge?"><option value="">None</option></select>
+      <small>Another entry of the same person: its rooms in this one's building, its devices and any details missing here (its building too, if this one has none) move to this entry, and the other is deleted.</small></div></label>
+    {% if not own %}<div class="line"><span>Delete</span><div><p><label class="remove wordy"{% if says %} data-says="{{ says }}"{% endif %}><input type="checkbox" name="p{{ p.pk }}-remove">{% icon 'trash' %} <span>Delete this person</span></label></p>
+      <small>What they carry goes with them. Devices on the map stay, assigned to nobody.{% if files or folders %} {% if files %}The {{ files|length }} file{{ files|length|pluralize }}{% if folders %} and {% endif %}{% endif %}{% if folders %}{% if not files %}The {% endif %}{{ folders }} folder{{ folders|pluralize }}{% endif %} kept for them {% if files|length == 1 and not folders or folders == 1 and not files %}is deleted; merged instead, it moves{% else %}are deleted; merged instead, they move{% endif %} to the entry kept.{% endif %}</small></div></div>{% endif %}
+  </div>
 </section>
 {% endif %}
 {% endblock %}

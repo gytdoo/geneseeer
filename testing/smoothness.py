@@ -4,18 +4,18 @@
 
 NAME is an admin's login there (its password: GENESEEER_PASSWORD, or it is asked for); --port is the DevTools port of
 the Chromium to look through (9333 unless given: see browser.py). It loads every page of the crawl's list the login
-has (and the first model's and person's), and presses what
-moves: the panel's stack on Inventory, People, Downloads and Settings (a row a level down, a sibling around the
-heading, a line back up, a long level folded and unfolded; on People, a person opened from the list and another person
-of their building), Downloads' collections, a folder opened from its list (a tag
-on, and off again) and a building, a tag at the fronts of Users and of Buildings (on, a sibling, off; in Users a
-person opened from under it, then their building and a tag of its people's), the Edit switch on and off and Help
-opened and closed on every page, a heading that sorts, a find box and the bar's search typed into, a phone's width with
-its sheets and Edit (People's and the map's), and on the map a device opened from the panel, another floor (pressed, and
-from the keyboard) and another building, a device on another floor found by the search, the wheel, a drag, Edit on and
-off, the panel's edge dragged beside the floor with the most on it (and put back) and, on a phone, the panel's grip and
-its sheet drawn up and down, and another floor tapped. Everything is pressed with a real pointer, keys or a finger. It
-changes nothing: it only switches Edit and opens things (and puts back what it dragged).
+has (and the first model's and person's), and presses what moves: the panel's stack on Inventory, People, Downloads
+and Settings (a row a level down, a sibling around the heading, a line back up, a long level folded and unfolded; on
+People, a person opened from the list and another person of their building), Downloads' collections, a folder opened
+from its list (a tag on, and off again), a file opened and the ones after it (from the list, from a card) and a
+building, a tag at the fronts of Users and of Buildings (on, a sibling, off; in Users a person opened from under it,
+then their building and a tag of its people's), the Edit switch on and off and Help opened and closed on every page, a
+heading that sorts, a find box and the bar's search typed into, a phone's width with its sheets and Edit (People's and
+the map's), and on the map a device opened from the panel, another floor (pressed, and from the keyboard) and another
+building, a device on another floor found by the search, the wheel, a drag, Edit on and off, the panel's edge dragged
+beside the floor with the most on it (and put back) and, on a phone, the panel's grip and its sheet drawn up and down,
+and another floor tapped. Everything is pressed with a real pointer, keys or a finger. It changes nothing: it only
+switches Edit and opens things (and puts back what it dragged).
 
 What it measures, in the page from the moment each document begins (a script given to every new document) and in
 Chromium's own accounts of its frames, and the limits a smooth page keeps within (the line of a page or a press says
@@ -473,6 +473,20 @@ def main():
             press('Downloads: the tag let go of, %s', '.side .levels > a.layer[data-step]:not(.pick)')
             press('Downloads: a line back up, %s', '.side .levels > a.layer:not(.pick)')
             press('Downloads: sorted by a heading, %s', 'th a.sort', 1)
+            # (A file opened shows what is in it: the room a picture, a text or a video takes is there before it comes. The
+            # arrows and their keys go on to the next. Then the same from a card.)
+            page.go('/downloads/')
+            press('Downloads: a folder a level down, for its files, %s', '#results .what > div > a[data-go]', 0)
+            if press('Downloads: a file opened from the list, %s', '#results a[data-down]:not([tabindex="-1"])', 0):
+                press('Downloads: the file after it, by its arrow', '.steps a[rel="next"][href]')
+                if spot('.steps a[rel="next"][href]'):
+                    measure('Downloads: the one after that, by the arrow key', lambda: page.key('ArrowRight'))
+                press('Downloads: up to the folder it is in, %s', '.side .levels > a.layer:not(.pick)', -1)
+            if press('Downloads: Cards', '.listbar .viewswitch a', 0):
+                press('Downloads: a file opened from its card, %s', '#results a.shot.full', 0)
+                press('Downloads: up to its folder again, %s', '.side .levels > a.layer:not(.pick)', -1)
+                press('Downloads: List again', '.listbar .viewswitch a', 1)
+            page.go('/downloads/')
             if press('Downloads: Buildings, %s', '.side a.pick[data-layer="files:buildings"]'):
                 press('Downloads: a building a level down, %s', '.side a.pick[data-layer^="dir:"]', 0)
             # (The tags at the fronts of Users and of Buildings: one chosen, a sibling about it, let go of; a person opened
@@ -584,6 +598,9 @@ def main():
             page.go('/downloads/')
             press('Phone: Downloads, a folder a level down, from the list, %s', '#results .what > div > a[data-go]', 0)
             press('Phone: Downloads, a line back up, %s', '.side .levels > a.layer:not(.pick)')
+            press('Phone: Downloads, a folder a level down, for its files, %s', '#results .what > div > a[data-go]', 0)
+            if press('Phone: Downloads, a file opened, %s', '#results a[data-down]:not([tabindex="-1"])', 0):
+                press('Phone: Downloads, the file after it', '.steps a[rel="next"][href]')
             # (A tag at the fronts of Users and of Buildings, chosen in the sheet and let go of; in Users, a person opened
             # from under it, then their building's line, and a tag of its people's. Each only where the copy has it.)
             for front, said in (('/downloads/people/', 'Users'), ('/downloads/buildings/', 'Buildings')):

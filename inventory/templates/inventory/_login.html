@@ -10,7 +10,8 @@ form#approval). One with permissions of its own is set up only while new account
   {% if not login.address %}<p class="hint">No login. {{ login.why }}</p>
   {% else %}
   <div class="lines wide">
-    <div class="line"><span>Email</span><div><p class="mono">{{ login.address|breakable }}</p><small>What they log in with.{% if renamed %} Renamed from <span class="mono">{{ renamed|breakable }}</span>, which no longer logs in.{% endif %}</small></div></div>
+    {# (What they log in with is their address, which the panel says with their other facts, and Help says they log in with it: here only where there is more to it, a login renamed, or one whose address is not the one shown there.) #}
+    {% if renamed or login.address|lower != email|lower %}<div class="line"><span>Email</span><div><p>{{ login.address|breakable }}</p><small>What they log in with.{% if renamed %} Renamed from {{ renamed|breakable }}, which no longer logs in.{% endif %}</small></div></div>{% endif %}
     {# How it stands, read or edited: Enabled or Disabled (while editing, the box where the word stood), and whether they have set it up. #}
     <div class="line"><span>Status</span><div><p class="chips">{% if editing %}<label class="check"><input type="checkbox" name="login{{ p.pk }}-active" {% if login.stands != 'off' %}checked{% endif %}> <span>Enabled</span></label>
       {% elif login.stands == 'off' %}<span class="tag off">Disabled</span>{% else %}<span class="tag good">Enabled</span>{% endif %}{% if login.stands == 'never' %}<span class="tag warn">Not set up</span>{% endif %}{% if login.waits %}<span class="tag warn">Waiting for approval</span>{% endif %}</p>

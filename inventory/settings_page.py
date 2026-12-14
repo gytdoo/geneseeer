@@ -22,8 +22,8 @@ from config import hosting
 
 from . import access, appearance, cables, links, logins, permissions, security
 from .downloads_page import listed_names
-from .pages import LIMIT, Refused, admins_only, box, by_text, changed_note, count, discard, how_many, ordered, posted, save_from, save_hosted, sorting, still_there, text
-from .models import CONNECTIONS, WEB, Account, Building, Device, DeviceType, Download, Drop, Floor, Folder, Person, Product, Role, Room, RoomType
+from .pages import LIMIT, Refused, admins_only, box, by_text, changed_note, columns, count, discard, how_many, ordered, posted, save_from, save_hosted, shares, sorting, still_there, text
+from .models import CONNECTIONS, WEB, Account, Building, Device, DeviceType, Download, Drop, Floor, Folder, Person, Product, Role, Room, RoomType, kept_lines
 
 User = get_user_model()
 
@@ -108,9 +108,10 @@ def save_buildings(request, did):
             did.append(gone_said(building, *let_go))
             continue
         was = (building.name, building.notes, building.hidden)
-        for key in ('name', 'notes'):
-            if p + key in request.POST and text(request, p + key) != ' '.join(getattr(building, key).split()):       # (notes of several lines are shown, and sent back, as one)
-                setattr(building, key, text(request, p + key))
+        if p + 'name' in request.POST and text(request, p + 'name') != ' '.join(building.name.split()):
+            building.name = text(request, p + 'name')
+        if p + 'notes' in request.POST and kept_lines(request.POST[p + 'notes']) != kept_lines(building.notes):
+            building.notes = kept_lines(request.POST[p + 'notes'])
         other = Building.called(building.name, besides=building) if building.name != was[0] else None         # (renamed: another's name, or one that would be taken for it)
         if other is not None:
             raise ValidationError(Building.taken_said(building.name, other))
@@ -496,7 +497,11 @@ def buildings_shown(request):
     let_go = lets_go([b for b in buildings if b.empty]) if access.editing(request) else {}          # (who each that can be deleted lets go of, said before Save deletes it)
     for b in buildings:
         b.says = going_says(b, *let_go[b.pk]) if b.pk in let_go else ''
-    return listed(request, buildings, BUILDING_SORTS, BUILDING_MENU)
+    # (Hidden and Notes are columns where a building drawn is hidden or has notes, and while editing, when each is a box:
+    # pages.columns. How many columns that makes: what a building opens onto spans them all.)
+    shown, editing = listed(request, buildings, BUILDING_SORTS, BUILDING_MENU), access.editing(request)
+    cols = columns(shown['rows'], shown['sort'], hidden=lambda b: editing or b.hidden, notes=lambda b: editing or b.notes)
+    return {**shown, 'cols': cols, 'shares': shares(cols, name='third', notes=''), 'columns': 5 + cols['hidden'] + cols['notes']}
 
 
 def room_types_shown(request):

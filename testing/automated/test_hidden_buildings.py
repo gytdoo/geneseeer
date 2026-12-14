@@ -193,7 +193,7 @@ class GuestTests(Base):
         guest = access.set_guest(True)
         self.client.force_login(guest)
         told = lambda: [o['name'] for r in self.client.get(f'/api/floors/{self.floor.pk}/').json()['rooms'] for o in r['occupants']]
-        found = lambda: [(r['name'], r['detail']) for r in self.client.get('/api/search/?q=Mercer').json()['results'] if r['kind'] == 'room']
+        found = lambda: [(r['name'], r['who']) for r in self.client.get('/api/search/?q=Mercer').json()['results'] if r['kind'] == 'room']
         self.assertEqual((told(), found()), ([], []))           # (as it starts: no People, so nobody's name, on the map or found by it)
         Role.objects.filter(key='guest').update(people='view')
         access.forget(guest)

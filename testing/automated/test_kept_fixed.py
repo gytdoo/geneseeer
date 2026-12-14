@@ -198,7 +198,7 @@ class HardeningTests(Base):
         self.assertNotIn('SecretSwitch', self.client.get('/inventory/?view=list&export=csv').content.decode())
         self.assertNotContains(self.client.get(f'/inventory/?switch={self.switch.pk}'), 'SecretSwitch')
         up = self.client.get(f'/api/devices/{ap["id"]}/').json()['wiring']['uplink']
-        self.assertEqual((up['switch'], up['switch_id'], up['port'], up['vlan']), ('a switch', None, '', ''))
+        self.assertEqual((up['switch'], up['switch_id'], up['port'], up['vlan'], up['hidden']), ('a switch', None, '', '', True))          # (said as not shown, not as a port still to be found)
 
     def test_settings_are_all_or_nothing_and_the_log_is_one_line_each(self):
         import logging
@@ -722,7 +722,7 @@ class MapFileAndBackupTests(Base):
         # (Looked inside first, as the page leads: the building is the one here, so Replace is what it offers, and does.)
         data = self.export()
         data['building']['name'] = 'NORTHGATE'
-        looked = self.client.post('/mapfiles/', {'look': '1', 'file': SimpleUploadedFile('n.json', json.dumps(data).encode())}).content.decode()
+        looked = self.client.post('/mapfiles/', {'look': '1', 'file': SimpleUploadedFile('n.json', json.dumps(data).encode())}, follow=True).content.decode()
         self.assertIn('name="replace"', looked)
         self.assertIn('Imported NORTHGATE', self.load(data))
         self.assertEqual(Building.objects.count(), 1)
@@ -1415,12 +1415,14 @@ class ExportsAloneSkipTheirTurnTests(PeopleBase):
     once it is one: the export parameter itself, a file it can be taken away as, a login with Exports
     (exports.out_of_turn). Anything else waits its turn as any page does."""
 
-    def test_no_address_takes_no_turn_but_an_upload_or_an_admins_page(self):
+    def test_no_address_takes_no_turn_but_an_upload_an_admins_page_or_one_of_the_apps_own_scripts(self):
         gated = web.Turns(lambda environ, start_response: [b'ok'])
         long = lambda path, query='', size=0: gated.long({'PATH_INFO': path, 'QUERY_STRING': query}, size)
-        for path, query in (('/inventory/', 'export=csv'), ('/people/', 'q=bob&export=vcf'), ('/', 'export=1'), ('/inventory/', '%65xport=xlsx')):
+        for path, query in (('/inventory/', 'export=csv'), ('/people/', 'q=bob&export=vcf'), ('/', 'export=1'), ('/inventory/', '%65xport=xlsx'),
+                            ('/media/models/x.webp', ''), ('/downloads/static/', '')):
             self.assertFalse(long(path, query), (path, query))
         self.assertEqual([long('/settings/server/'), long('/mapfiles/'), long('/', size=2_000_000)], [True] * 3)       # (as ever)
+        self.assertTrue(long('/static/inventory/map.js'))          # (handed over as it is kept: no work to wait a turn for)
 
     def stepped(self, path, **may):
         """Whether a list asked for so, by the viewer with these permissions, stepped out of its turn; and what it answered."""
@@ -1521,6 +1523,83 @@ class TurnsSteppedOutOfTests(SimpleTestCase):
         with self.assertRaises(RuntimeError):
             gated({'REQUEST_METHOD': 'GET', 'boom': 1}, None)
         self.assertEqual(gated.gate._value, 2)
+
+
+class WorkBesidePagesTests(Base):
+    """web.beside, exports.as_pdf and as_xlsx: while a whole district's list was being written as a PDF, a page asked for
+    meanwhile could wait twelve seconds (in 1.1.0 too): beside computing that never pauses, every row a page reads cost it
+    a wait at Python's lock. Such work stands aside now, and only while a page is being made. Found in the last pass over
+    1.2, on a large server with 14,000 devices."""
+
+    def test_it_stands_aside_only_while_a_page_is_made(self):
+        now = [100.0]
+
+        def later(seconds):
+            now[0] += seconds
+            give_way()
+        with mock.patch.object(web.Turn, 'working', set()), mock.patch.object(web.time, 'thread_time', lambda: now[0]), mock.patch.object(web.time, 'sleep') as slept:
+            give_way = web.beside()
+            later(0.04)                                 # nobody else is there
+            page = web.Turn(threading.BoundedSemaphore(1), 1)
+            later(0.01)                                 # (too little to be worth it yet)
+            later(0.02)
+            later(3)                                    # (never for long)
+            with page.aside():                          # one who has stepped out of their turn waits for nothing, as whoever asked for the file has
+                later(0.04)
+            later(0.04)
+            page.over()
+            later(0.04)
+        self.assertEqual([round(c.args[0], 3) for c in slept.call_args_list], [0.015, 0.05, 0.02])
+
+    def test_a_long_list_gives_way_from_its_first_row_to_its_last_page(self):
+        rows = [['Main', 'Room 101', 'Printer', 'Front desk', 1, 'Maker Model', '', '', '', 'Wired', '10.1.2.3'] + [''] * 9] * 300
+        for made, least in ((lambda: exports.as_xlsx(rows, 'Inventory', exports.COLUMNS, 'Inventory'), 300), (lambda: exports.as_pdf(rows, 'Inventory'), 300 + 300 // exports.WINDOW)):
+            asked = []
+            with mock.patch.object(web, 'beside', lambda: lambda: asked.append(1)):
+                made()
+            self.assertGreaterEqual(len(asked), least)
+
+
+class HeadersAloneTests(SimpleTestCase):
+    """web.HeadersAlone: asked only what a page is (HEAD), the server sent the page after its headers, and whatever was asked for
+    next on the same connection was lost (a browser took the page for the beginning of that answer). Found in the last pass
+    over 1.2: a page that asks why a picture did not come asks so."""
+
+    def test_a_page_asked_only_what_it_is_sends_its_headers_and_the_next_answer_is_whole(self):
+        import socket
+        from unittest import mock
+        closed = []
+
+        class Page(list):
+            def close(self):
+                closed.append(len(self))
+
+        def app(environ, start_response):
+            start_response('200 OK', [('Content-Length', '5')])
+            return Page([b'hello'])
+        with mock.patch.dict(hosting.RUNNING, {'listen': 'local', 'certificate': '', 'certificate_key': '', 'proxy': ''}):
+            server, _ = web.build(app, 0)
+        threading.Thread(target=server.serve, daemon=True).start()
+        self.addCleanup(server.stop)
+        with socket.create_connection(server.bind_addr, timeout=10) as line:
+            line.sendall(b'HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n')
+            got = b''
+            while b'\r\n\r\n' not in got:
+                got += line.recv(4096)
+            self.assertIn(b'Content-Length: 5', got)
+            self.assertTrue(got.endswith(b'\r\n\r\n'), got)
+            line.sendall(b'GET / HTTP/1.1\r\nHost: localhost\r\n\r\n')
+            got = b''
+            while not got.endswith(b'hello'):
+                more = line.recv(4096)
+                self.assertTrue(more, got)
+                got += more
+            self.assertTrue(got.startswith(b'HTTP/1.1 200 OK'), got)
+        for _ in range(500):                # (its last byte is here a moment before the server lets go of the answer)
+            if len(closed) == 2:
+                break
+            time.sleep(0.01)
+        self.assertEqual(closed, [1, 1])            # (each answer is closed, sent or not: a file's is what lets go of it)
 
 
 class SlowSendersTests(SimpleTestCase):
@@ -1734,12 +1813,15 @@ class StalledDownloadsTests(SimpleTestCase):
         threading.Thread(target=self.server.serve, daemon=True).start()
         self.addCleanup(self.server.stop)
 
-    def asked(self, path):
-        """A connection to the server (over https if it speaks it), on which `path` has been asked for."""
+    def asked(self, path, room=None):
+        """A connection to the server (over https if it speaks it), on which `path` has been asked for; room: how many
+        bytes this end holds that nothing has read yet (else as many as the system gives it)."""
         import socket
         import ssl
         line = socket.socket()
         line.settimeout(10)
+        if room:
+            line.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, room)
         line.connect(self.server.bind_addr)
         if self.https:
             trusting = ssl.create_default_context()
@@ -1783,6 +1865,22 @@ class StalledDownloadsTests(SimpleTestCase):
                 break
             time.sleep(0.1)
         self.assertEqual(web.sending.gate._value, 2)
+
+    def test_what_is_taken_slowly_but_steadily_comes(self):
+        """The usual limit is on a browser that takes nothing, not on a slow one. Found in review of 1.2: over https a
+        write is done only when all of it has gone, so what was written at once had to be taken whole within one limit
+        (the map's script, 160 KB, in ten seconds), and on a weak connection the map never opened. (Here a megabyte is
+        written at once, and takes two thirds of a second to take, the limit being half of one.)"""
+        import socket
+        self.server.socket.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 32 * 1024)          # (what it sends with, and so each connection it takes)
+        line, got = self.asked('/page', room=32 * 1024), 0
+        while got < 3 * 1024 * 1024:
+            more = line.recv(64 * 1024)
+            if not more:
+                break
+            got += len(more)
+            time.sleep(len(more) / (1.5 * 1024 * 1024))
+        self.assertGreaterEqual(got, 3 * 1024 * 1024)
 
     def test_a_stop_gives_up_a_stalled_file_at_the_usual_limit(self):
         # (A stop or a restart waited a file's whole FILE_WAIT for a browser that took nothing, or the fifteen seconds

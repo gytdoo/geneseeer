@@ -30,7 +30,9 @@
   {# A page that is one form while editing opens it in "before" and closes it in "after": the form then holds the panel and the stage alike. #}
   {% block before %}{% endblock %}
   <div class="frame">
-    <aside class="side" aria-label="{% block panelname %}About this page{% endblock %}">{% block side %}<div class="panel">{% block panel %}{% endblock %}</div>{% endblock %}</aside>
+    <aside class="side" aria-label="{% block panelname %}About this page{% endblock %}">{% block side %}<div class="panel">{% block panel %}{% endblock %}</div>
+      {# Its foot: what is about the page as a whole, not about what is open in it: the page's help. Under the panel; on a phone, under the stage (frame.css). #}
+      <div class="foot">{% block foot %}{% endblock %}</div>{% endblock %}</aside>
     {# The panel's edge, which makes it wider or narrower (ui.js). #}
     <div class="sizer" role="separator" aria-orientation="vertical" aria-label="Panel width" tabindex="0" title="Resize the panel: drag, or use the arrow keys. Double-click to reset."></div>
     <main class="stage {% block stageclass %}{% endblock %}" id="stage" tabindex="-1">

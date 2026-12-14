@@ -1,0 +1,23 @@
+{% load assets %}{% comment %}What is open in Downloads, as cards (?view=cards; its list, a row each, is in downloads.html): its folders, each a short
+card, its icon, its name and what it holds; then its files, each under its picture, or under its ending where it has none to show,
+with what it is for (where the list holds files for more than one thing), its mark, its tags, its size, the day it was added and its
+Download. While editing, a card keeps its shape: the name is a box where it stands, the folder it is in under it, its picture, which still
+opens it, is what is carried onto a folder, and Delete is at its foot. Its tags, its notes and its access are changed at its own
+level, or in its row of the list.{% endcomment %}
+{% if folder_rows %}<section class="kind"><div class="models">
+  {% for o in folder_rows %}<article class="model removable{% if not o.available %} away{% endif %}" data-row{% if editing %} data-drop="{{ o.path }}"{% endif %}>
+    <div class="what">{% include 'inventory/_foldermark.html' %}{% if editing %}<div class="fields">{% grows 'o' o.pk '-name' said=o.name least=12 one=True required=True most=255 label='Name of '|add:o.name warns=o.warns %}</div>{% else %}{% include 'inventory/_foldername.html' %}{% endif %}</div>
+    {% if editing %}<div class="about">{% include 'inventory/_inbox.html' with x=o p='o' at=o.box called=o.name %}<div class="actions"><small>{{ o.held }}</small>{% include 'inventory/_folderdelete.html' %}</div></div>{% endif %}
+  </article>{% endfor %}
+</div></section>{% endif %}
+{% for f in rows %}{% if forloop.first or f.group %}{% if not forloop.first %}</div></section>{% endif %}<section class="kind">{% if f.group %}<h3>{{ f.group }}</h3>{% endif %}<div class="models">{% endif %}
+  <article class="model removable{% if not f.available %} away{% endif %}" data-row>
+    <a class="shot full" href="{{ f.page }}" data-down draggable="false" {% if f.boxes and in_folders %}title="Open {{ f.filename }}, or drag it onto a folder to move it there"{% else %}title="Open {{ f.filename }}"{% endif %} {% if f.boxes %}aria-label="Open {{ f.filename }}"{% else %}tabindex="-1" aria-hidden="true"{% endif %}><span class="filemark{% if f.boxes and in_folders %} carry{% endif %}"{% if f.boxes and in_folders %} data-carry="f{{ f.pk }}-in" data-name="{{ f.filename }}"{% endif %}>{% include 'inventory/_filemark.html' %}</span></a>
+    <div class="about">{% if f.boxes %}{% include 'inventory/_filename.html' %}{% if in_folders %}{% include 'inventory/_inbox.html' with x=f p='f' at=f.folder_box called=f.filename %}{% endif %}
+      {% else %}<a class="name" href="{{ f.page }}" data-down><b>{{ f.filename|breakable }}</b></a>{% endif %}
+      {% if f.folder_said and not f.boxes or f.folder_said and not in_folders %}<small>In {{ f.folder_said }}</small>{% endif %}
+      {% if for_column or f.marked or f.tags.all %}<div class="chips">{% if for_column %}{% include 'inventory/_filefor.html' %}{% endif %}{% if f.marked %}{% include 'inventory/_reach.html' with r=f.marked %}{% endif %}{% for t in f.tags.all %}<span class="tag"><span class="tagdot" data-tag="{{ t.pk }}" style="--tint:{{ t.tint }}"></span>{{ t.name }}</span>{% endfor %}</div>{% endif %}
+      <div class="actions"><small>{{ f.size|filesizeformat }} · <span title="Added {{ f.added|date:"M j, Y, g:i A" }}{% if f.added_by and details %} by {{ f.added_by }}{% endif %}">{{ f.added|date:"M j, Y" }}</span></small>
+        {% if f.available %}<a class="btn small icon" href="{{ f.take }}" title="Download {{ f.filename }} ({{ f.size|filesizeformat }})" aria-label="Download {{ f.filename }}">{% icon 'download' %}</a>{% endif %}
+        {% if f.boxes %}<label class="remove" title="{% if f.product and not f.device %}Delete this file for every device of the model{% else %}Delete this file{% endif %}"><input type="checkbox" name="f{{ f.pk }}-remove" aria-label="Delete {{ f.filename }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</div></div>
+  </article>{% if forloop.last %}</div></section>{% endif %}{% endfor %}

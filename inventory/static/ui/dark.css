@@ -1,0 +1,97 @@
+/* The design core, part one, by night: the same names as tokens.css, with the values a dark page has.
+
+   Nothing but colors and shadows (and how light and how strong the rooms' are drawn): every size, space, corner and movement is the day's. A page asks for this sheet
+   after tokens.css, and only where it is wanted (the page's head: {% look %}): while the system is dark, in a
+   browser whose theme is left on Auto; always, in one set to Dark; never, in one set to Light. And on a screen
+   only: on paper every name keeps its value of the day. No other stylesheet, template or script knows which it is. Each asks for
+   a color by its name, and here the names say something else.
+
+   What changes is the ground everything stands on. The surfaces are near-black grays with a little of the main
+   color in them, and the nearer one is to the reader the lighter it is: by day depth is a shadow, by night it is
+   the surface itself (the shadows stay, darker, for the edge they give). Writing is light. Where the main color
+   and the highlight are written they are lighter, where by day they are darker. What says how things stand
+   (danger, good, info) is a lighter color on a dark tint of itself.
+
+   The two colors a place chose are seen to on the server, for the night as for the day (appearance.py: a main
+   color lightened, its hue kept, until it stands out from the dark surface and no further, so that white still
+   reads on it). What stands here is what that makes of the pair the program comes with.
+   (testing/automated/test_design.py holds this set to what can be read, as it holds the day's, and to the day's
+   names: nothing is named here that is not named there.) */
+
+@layer tokens {
+  :root, ::backdrop {
+    color-scheme: dark;
+
+    /* ---------- color: the two an installation chooses, as the night has them (appearance.by_night) ---------- */
+    --main: #0c7b5a;                 /* what is pressed and chosen: white is still written on it */
+    --main-ink: #77d3ae;             /* the main color as text and links: the same hue, light */
+
+    /* ---------- color: surfaces, from the back forward (the nearer, the lighter) ---------- */
+    --ground: color-mix(in oklab, var(--main) 4%, #0e1012);
+    --surface: color-mix(in oklab, var(--main) 4%, #16191b);
+    --sunken: color-mix(in oklab, var(--main) 6%, #1b1f21);
+    --raised: color-mix(in oklab, var(--main) 4%, #1e2225);
+    --scrim: color-mix(in oklab, black 60%, transparent);
+    --glass: color-mix(in oklab, var(--surface) 90%, transparent);
+    --plate: #ffffff;                /* a model's picture keeps the white it was made to stand on: many are not cut out, and a dark thing cut out would be lost */
+
+    /* ---------- color: writing and lines ---------- */
+    --ink: color-mix(in oklab, var(--main) 5%, #e8ebec);
+    --ink-2: color-mix(in oklab, var(--main) 5%, #b9c0c4);
+    --ink-3: color-mix(in oklab, var(--main) 5%, #a8b1b5);
+    --line: color-mix(in oklab, var(--main) 8%, #2a2f32);
+    --line-2: color-mix(in oklab, var(--main) 6%, #212629);
+    --line-strong: color-mix(in oklab, var(--main) 10%, #3b4246);
+    --edge: color-mix(in oklab, var(--main) 10%, #747e83);
+
+    /* ---------- color: the main color at work ---------- */
+    --main-deep: color-mix(in oklab, var(--main) 82%, black);
+    --main-soft: color-mix(in oklab, var(--main) 22%, var(--surface));
+    --main-wash: color-mix(in oklab, var(--main) 10%, var(--surface));
+    --main-line: color-mix(in oklab, var(--main) 50%, var(--surface));
+
+    /* ---------- color: the highlight at work ---------- */
+    --highlight-soft: color-mix(in oklab, var(--highlight) 17%, var(--surface));
+    --highlight-line: color-mix(in oklab, var(--highlight) 50%, var(--surface));
+    --highlight-ink: color-mix(in oklab, var(--highlight) 58%, white);
+
+    /* ---------- color: what things mean ---------- */
+    --danger: #f97a70;
+    --danger-deep: color-mix(in oklab, var(--danger) 80%, white);
+    --danger-soft: color-mix(in oklab, var(--danger) 14%, var(--surface));
+    --danger-line: color-mix(in oklab, var(--danger) 40%, var(--surface));
+    --on-danger: #1b0b09;
+    --good: #58c896;
+    --good-soft: color-mix(in oklab, var(--good) 14%, var(--surface));
+    --good-line: color-mix(in oklab, var(--good) 36%, var(--surface));
+    --info: #7fb2ff;
+    --info-soft: color-mix(in oklab, var(--info) 14%, var(--surface));
+    --info-line: color-mix(in oklab, var(--info) 36%, var(--surface));
+
+    /* ---------- color: what a thing is, wherever it is mentioned ---------- */
+    --of-building: #5b9bf8;
+    --of-nothing: #3d4348;
+    --of-jack: color-mix(in oklab, var(--main) 10%, #7d8488);
+    --of-off: color-mix(in oklab, var(--main) 8%, #565c60);
+    --of-route: #ff5c93;
+    --of-outline: #8e9bb3;
+    --of-north: #f0553f;
+    --of-south: color-mix(in oklab, var(--main) 10%, #6b7074);
+    --of-pattern: color-mix(in oklab, #dfe6ee 44%, transparent);       /* (light marks, and faint: a room's color is deep here, and they would shout on it) */
+    --of-measure: #f2f2f2;
+    --of-draft: #5aa0ff;
+    --map-ground: color-mix(in oklab, var(--main) 4%, #0c0e0f);
+    --map-paper: #0f1214;            /* (on a screen: the ring round what stands on the map, and behind its words) */
+    --room-light: 0.52;              /* the colors a place gave its types of room were chosen for a light floor: half as light here... */
+    --room-strength: 0.8;            /* ...and nearly as strong, so that a classroom's yellow and a kitchen's red are still two colors */
+    --map-veil: color-mix(in oklab, var(--map-ground) 56%, transparent);       /* (in a browser that cannot work them out, the dark floor laid over them: as deep, and grayer) */
+
+    /* ---------- depth ---------- */
+    --shadow-1: 0 1px 2px color-mix(in oklab, black 40%, transparent);
+    --shadow-2: 0 6px 20px color-mix(in oklab, black 50%, transparent), 0 1px 3px color-mix(in oklab, black 40%, transparent);
+    --shadow-3: 0 20px 56px color-mix(in oklab, black 62%, transparent), 0 4px 12px color-mix(in oklab, black 40%, transparent);
+    --shadow-up: 0 -4px 16px color-mix(in oklab, black 45%, transparent);
+    --shadow-more: inset -14px 0 12px -12px color-mix(in oklab, black 60%, transparent);
+    --ring: 0 0 0 3px color-mix(in oklab, var(--main-ink) 40%, transparent);
+  }
+}

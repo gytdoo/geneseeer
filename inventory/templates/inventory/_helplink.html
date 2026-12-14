@@ -1,0 +1,4 @@
+{% load assets %}{% comment %}The way to the page's help where the frame is one column (a phone: frame.css), and the help stands after the stage, at
+the foot of a page that may be long: pressed, the help is opened and brought into sight (ui.js). Not on the map, whose
+help is in its sheet, nor on a page that has none.{% endcomment %}
+{% if request.resolver_match.url_name != 'map' %}<a class="if-narrow" href="#help" data-help>{% icon 'help' %} Help</a>{% endif %}

@@ -17,8 +17,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import access, catalog, downloads, downloads_page, links, paths, people, security, stack
-from .models import Building, Device, DeviceType, Download, Drop, Item, Place, Product, picks, same
-from .pages import after, as_seen, asked_by_script, by_text, changed_note, discard, for_part, number, ordered, posted, save_from, seen, some, sorting, still_there, text
+from .models import Building, Device, DeviceType, Download, Drop, Item, Place, Product, kept_lines, picks, same
+from .pages import after, as_seen, asked_by_script, by_text, changed_note, columns, discard, for_part, how_many, number, ordered, posted, save_from, seen, some, sorting, still_there, text
 
 
 def stands(product):
@@ -28,7 +28,7 @@ def stands(product):
 
 def all_shown(user, product):
     """Whether this login is shown everything recorded with a model: each device of it, each line of it in a cart, on a
-    shelf or with someone, and its files (which a login that does not manage them would take away unseen). Deleting a
+    shelf or with someone, and its files (which a login not shown them would take away unseen: downloads.may_go). Deleting a
     model, or merging it into another, changes all of these: a login shown only some of them may do neither, as People
     and the map refuse it what they do not show it."""
     see = access.visible_to(user)
@@ -36,7 +36,7 @@ def all_shown(user, product):
     return not (product.devices.exclude(access.gear(see)).exists()
                 or lines.filter(device__isnull=False).exclude(access.gear(see, 'device__')).exists()
                 or lines.filter(device__isnull=True, person__isnull=False).exclude(person__in=people.shown_to(user)).exists()
-                or (product.downloads.exists() and not (access.can(user, 'device_files', 'edit') and downloads.model_seen(see, product.pk))))
+                or (product.downloads.exists() and not (downloads.may_go(user, product.downloads) and downloads.model_seen(see, product.pk))))
 
 
 def follow(devices, was, now):
@@ -157,7 +157,7 @@ def save_models(request, did):
         was = [product.maker, product.name, product.kind, product.notes, product.links]
         for field in ('maker', 'name', 'kind', 'notes'):            # a card sends fewer of these than the model's page does
             if p + field in request.POST:
-                setattr(product, field, text(request, p + field))
+                setattr(product, field, kept_lines(request.POST[p + field]) if field == 'notes' else text(request, p + field))
         if p + 'linkurl' in request.POST:           # a line for each: its name, or none, and its address (a line with no address is none)
             product.links = [{'label': ' '.join(label.split()), 'url': url.strip()}
                              for label, url in zip_longest(request.POST.getlist(p + 'linklabel'), request.POST.getlist(p + 'linkurl'), fillvalue='') if url.strip()]
@@ -205,12 +205,13 @@ def save_models(request, did):
         did.append(changed_note(changed))
     if text(request, 'new-name'):
         product = Product(maker=text(request, 'new-maker'), name=text(request, 'new-name'), kind=text(request, 'new-kind'),
-                          notes=text(request, 'new-notes'))
+                          notes=kept_lines(request.POST.get('new-notes')))
         if request.FILES.get('new-picture'):
             product.picture = request.FILES['new-picture']
         product.full_clean()                        # (one of a name the catalog has is refused: its key is taken)
         product.save()
         did.append(f'Added {product.label}.')
+        request.leads_to = reverse('model', args=[product.pk]), 'Open its page'
         named.append(product)
     catalog.relink(named)
 
@@ -284,17 +285,17 @@ def located(row):
 
 # What a model's list of where each one is can be sorted by (pages.ordered), and what its Sort menu calls them: a row is
 # ('placed', a device on the map) or ('held', a line in a cart, on a shelf or with someone). By Location to begin with.
-PLACE_SORTS = {'location': lambda r: by_text(*located(r)), 'qty': lambda r: 1 if r[0] == 'placed' else r[1].quantity,
+# (By Name: the devices that have a name of their own, those on the map; a line that is held is known by where it is.)
+PLACE_SORTS = {'name': lambda r: by_text(r[1].name) if r[0] == 'placed' else '', 'location': lambda r: by_text(*located(r)), 'qty': lambda r: 1 if r[0] == 'placed' else r[1].quantity,
                'specs': lambda r: by_text(r[1].specs), 'notes': lambda r: by_text(r[1].notes)}
-PLACE_MENU = [('location', 'Location'), ('-qty', 'Quantity'), ('specs', 'Specs'), ('notes', 'Notes')]
+PLACE_MENU = [('name', 'Name'), ('location', 'Location'), ('-qty', 'Quantity'), ('specs', 'Specs'), ('notes', 'Notes')]
 
 
 def in_stock(products, user):
     """How many we have of each of these, {id: count}, of what this login is shown, without asking about each one in turn."""
     see, ids = access.visible_to(user), [p.pk for p in products]
     have = dict.fromkeys(ids, 0)
-    for pk in Device.objects.filter(access.gear(see), product__in=ids).values_list('product_id', flat=True):
-        have[pk] += 1
+    have.update(how_many(Device.objects.filter(access.gear(see), product__in=ids), 'product_id'))
     held = Item.objects.filter(product__in=ids).filter(Q(person__in=people.shown_to(user)) | access.gear(see, 'device__'))
     for pk, quantity in held.values_list('product_id', 'quantity'):
         have[pk] += quantity
@@ -356,8 +357,13 @@ def model_page(request, pk):
     sorts = {key: how for key, how in PLACE_SORTS.items() if access.sees_details(user) or key not in ('specs', 'notes')}
     sort = sorting(request.GET, sorts, 'location')
     rows, found, more = some(ordered([('held', i) for i in held] + [('placed', d) for d in placed], sort, sorts), request.GET)
+    # The list's columns that say something in the rows drawn (pages.columns): a device on the map has a name and is
+    # one, a line that is held has a quantity and no name of its own.
+    details = access.sees_details(user)
+    cols = columns(rows, sort, name=lambda r: r[0] == 'placed', qty=lambda r: r[0] == 'held', specs=lambda r: details and r[1].specs, notes=lambda r: details and r[1].notes)
     return render(request, 'inventory/model.html', {
-        'p': product, 'seen': stands(product), 'rows': rows, 'found': found, 'more': more, 'count': count,
+        'p': product, 'seen': stands(product), 'rows': rows, 'cols': cols, 'found': found, 'more': more, 'count': count,
+        'several': at is None and Building.objects.filter(hidden__in=see).count() > 1,          # (each row names its building: where there are several, and none is chosen)
         'sort': sort, 'sorts': [(key, label) for key, label in PLACE_MENU if key.lstrip('-') in sorts],
         'at': at, 'here': len(placed) + sum(i.quantity for i in held), 'places': stack.rows('Buildings', places, find='Find a building') if places else None,
         'up': way_up(request, max(under, key=under.get) if under else product.kind, count),

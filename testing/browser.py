@@ -201,8 +201,11 @@ class Chromium:
     def login(self, name, password):
         self.forget()
         self.go('/accounts/login/?next=/')
-        self.js(f"(() => {{ document.querySelector('[name=username]').value = {json.dumps(name)}; document.querySelector('[name=password]').value = {json.dumps(password)};"
-                " document.getElementById('loginform').requestSubmit(); })()")
+        if name:
+            self.js(f"(() => {{ document.querySelector('[name=username]').value = {json.dumps(name)}; document.querySelector('[name=password]').value = {json.dumps(password)};"
+                    " document.getElementById('loginform').requestSubmit(); })()")
+        else:                   # (nobody by name: the guest, by its button)
+            self.js("document.querySelector('#loginform button[name=guest]').click()")
         self.wait(0.5)
         self.settled()
         if self.js("!!document.getElementById('loginform')"):
@@ -275,17 +278,21 @@ class Chromium:
         self._mouse('mouseWheel', x, y, deltaX=0, deltaY=turn)
         time.sleep(0.25)
 
-    def key(self, name, ctrl=False):
-        """A key pressed where the keyboard is: one of KEYS by its name, or a character."""
+    def key(self, name, ctrl=False, alt=False):
+        """A key pressed where the keyboard is: one of KEYS by its name, or a character; with Ctrl or Alt held, if so said."""
         code = KEYS.get(name, (0, name))[0] or ord(name.upper())
-        more = {'key': name, 'windowsVirtualKeyCode': code, 'nativeVirtualKeyCode': code, 'modifiers': 2 if ctrl else 0}
-        self.cmd('Input.dispatchKeyEvent', type='keyDown', **more, **({'text': name} if len(name) == 1 and not ctrl else {'text': '\r'} if name == 'Enter' else {}))
+        more = {'key': name, 'windowsVirtualKeyCode': code, 'nativeVirtualKeyCode': code, 'modifiers': (2 if ctrl else 0) + (1 if alt else 0)}
+        self.cmd('Input.dispatchKeyEvent', type='keyDown', **more, **({'text': name} if len(name) == 1 and not (ctrl or alt) else {'text': '\r'} if name == 'Enter' else {}))
         self.cmd('Input.dispatchKeyEvent', type='keyUp', **more)
         self.wait(0.1)
 
     def type(self, text):
         for letter in text:
             self.key(letter)
+
+    def paste(self, text):
+        """Text put in whole where the keyboard is, as a paste does."""
+        self.cmd('Input.insertText', text=text)
 
     # ---- a finger (a phone's screen: see size)
     def _touch(self, kind, points):
@@ -342,8 +349,8 @@ class Firefox:
             self.cmd('session.new', capabilities={})
         except RuntimeError as e:
             raise SystemExit(f'The Firefox on port {port} is being driven by something else ({e}): start it again.') from None
-        self.cmd('session.subscribe', events=['log.entryAdded'])
-        self.tab = self.cmd('browsingContext.getTree')['contexts'][0]['context']
+        self.tab = self.cmd('browsingContext.create', type='tab')['context']          # (one of its own, in front: the tab the browser starts with leaves the focus to the address bar, and a page without it hears of none)
+        self.cmd('session.subscribe', events=['log.entryAdded'], contexts=[self.tab])          # (what this tab says, and the frames in it: not what a downloaded PDF, opened in a tab of its own by the browser, has to say)
         self.size(1500)
 
     def __enter__(self):
@@ -354,6 +361,7 @@ class Firefox:
 
     def close(self):
         try:
+            self.cmd('browsingContext.close', context=self.tab)
             self.cmd('session.end')
         except (RuntimeError, OSError):
             pass
@@ -385,12 +393,18 @@ class Firefox:
         got = self.cmd('script.evaluate', expression=expression, target={'context': self.tab}, awaitPromise=True, resultOwnership='none')
         if got.get('type') == 'exception':
             raise RuntimeError(str(got.get('exceptionDetails', {}).get('text'))[:500])
-        result = got.get('result', {})
-        if result.get('type') in ('undefined', 'null'):
-            return None
-        if result.get('type') == 'number' and isinstance(result.get('value'), str):       # (NaN, Infinity: said as words)
-            return float(result['value'])
-        return result.get('value')
+        return self._plain(got.get('result', {}))
+
+    def _plain(self, said):
+        """What a script answered, as Python has it. (A list comes as a list of such answers, an object as its pairs.)"""
+        kind, value = said.get('type'), said.get('value')
+        if kind == 'array':
+            return [self._plain(one) for one in value or []]
+        if kind == 'object':
+            return {name if isinstance(name, str) else self._plain(name): self._plain(one) for name, one in value or []}
+        if kind == 'number' and isinstance(value, str):       # (NaN, Infinity: said as words)
+            return float(value)
+        return None if kind in ('undefined', 'null') else value
 
     wait, settled, login, editing = Chromium.wait, Chromium.settled, Chromium.login, Chromium.editing
 
@@ -423,9 +437,16 @@ class Firefox:
     def click(self, x, y, times=1, button='left', held=False):
         which = 2 if button == 'right' else 0
         to = [] if held else [{'type': 'pointerMove', 'x': round(x), 'y': round(y), 'duration': 0}]
-        for _ in range(times):
-            self._pointer(*to, {'type': 'pointerDown', 'button': which}, {'type': 'pointerUp', 'button': which})
+        self._pointer(*to, *([{'type': 'pointerDown', 'button': which}, {'type': 'pointerUp', 'button': which}] * times))          # (in one go: two clicks asked for apart are no double-click to it)
         self.wait(0.15)
+
+    def _mouse(self, kind, x, y, button='left', **more):
+        """A drag a piece at a time, as a check asks it of a Chromium: mousePressed, mouseMoved, mouseReleased."""
+        does = {'mousePressed': 'pointerDown', 'mouseReleased': 'pointerUp'}.get(kind)
+        self._pointer({'type': 'pointerMove', 'x': round(x), 'y': round(y), 'duration': 0}, *([{'type': does, 'button': 2 if button == 'right' else 0}] if does else []))
+
+    def _alt(self, down):
+        self._act('key', 'keys', [{'type': 'keyDown' if down else 'keyUp', 'value': '\ue00a'}])
 
     def drag(self, x, y, dx, dy, steps=6, alt=False, midway=None):
         alt_key = lambda kind: self._act('key', 'keys', [{'type': kind, 'value': '\ue00a'}])
@@ -437,9 +458,11 @@ class Firefox:
             self._pointer({'type': 'pointerMove', 'x': round(x), 'y': round(y), 'duration': 0}, {'type': 'pointerDown', 'button': 0}, *moves[:half])
             if alt == 'late':
                 alt_key('keyDown')
+                self._pointer(*moves[half:half + 1])          # (a LibreWolf keeps Shift, Ctrl and Alt themselves from every page, for privacy: that one is held is heard with the next move)
+                half += 1
             if midway:
                 midway()
-            self._pointer(*moves[half:], {'type': 'pointerUp', 'button': 0})
+            self._pointer(*moves[half:], {'type': 'pause', 'duration': 80}, {'type': 'pointerUp', 'button': 0})          # (held still for a moment, as Chromium's is: let go of on the move, a map glides on)
             if alt:
                 alt_key('keyUp')
         except Exception:           # (whatever went wrong on the way, nothing is left pressed for what follows)
@@ -451,13 +474,16 @@ class Firefox:
         self._act('wheel', 'wheel', [{'type': 'scroll', 'x': round(x), 'y': round(y), 'deltaX': 0, 'deltaY': round(turn)}])
         time.sleep(0.25)
 
-    def key(self, name, ctrl=False):
-        value = KEYS.get(name, (0, name))[1]
-        self._act('key', 'keys', ([{'type': 'keyDown', 'value': '\ue009'}] if ctrl else []) + [{'type': 'keyDown', 'value': value}, {'type': 'keyUp', 'value': value}]
-                  + ([{'type': 'keyUp', 'value': '\ue009'}] if ctrl else []))
+    def key(self, name, ctrl=False, alt=False):
+        value, held = KEYS.get(name, (0, name))[1], (['\ue009'] if ctrl else []) + (['\ue00a'] if alt else [])
+        self._act('key', 'keys', [*({'type': 'keyDown', 'value': k} for k in held), {'type': 'keyDown', 'value': value}, {'type': 'keyUp', 'value': value},
+                                  *({'type': 'keyUp', 'value': k} for k in reversed(held))])
         self.wait(0.1)
 
     type = Chromium.type
+
+    def paste(self, text):
+        self.js(f"document.execCommand('insertText', false, {json.dumps(text)})")
 
     def work(self):
         return None

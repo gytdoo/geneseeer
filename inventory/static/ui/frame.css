@@ -5,56 +5,78 @@
    .frame   under it, two columns:
      .side > .panel   on the left, what is open and where it is: the trail of layers that leads back up, the
                       heading, and what is known of it or what narrows it. The map's panel, on every page.
+     .side > .foot    under the panel, what is about the page as a whole: its help, and how the disk is used (Downloads)
      .sizer           the panel's edge, astride the line between the two: dragged, it makes the panel wider or
                       narrower, one width for every page (ui.js)
      .stage           on the right, the thing itself: the map, a list, a form.
    On a phone the panel comes first and the stage under it; the part of a panel that is long (.sheet: the
-   choices that narrow a list, the sections of Settings) waits out of sight and is drawn up from the bottom
-   when asked for. The map page lays the same frame out its own way (map.css). */
+   choices that narrow a list) waits out of sight and is drawn up from the bottom when asked for, and the
+   choices about a panel's heading (the other buildings, the other sections of Settings) fold behind it
+   (.levels[data-compact], core.css). The map page lays the same frame out its own way (map.css). */
 
 @layer frame {
   /* ---------- the bar ---------- */
   .topbar { position: sticky; inset-block-start: 0; z-index: var(--z-bar); display: flex; align-items: center; gap: var(--s-3); block-size: var(--bar); padding: 0 var(--s-4); border-block-end: var(--rule) solid var(--main);
-    background: var(--surface); white-space: nowrap; overflow-x: clip; transition: border-color var(--t-3); }       /* (clipped across only, should the page be drawn before ui.js has fitted it: what drops from it still shows) */
-  .topbar.out { border-block-end-color: var(--highlight); }
+    background: var(--surface); white-space: nowrap; overflow-x: clip; transition: border-color var(--t-slide-back) var(--ease); }       /* (clipped across only, should the page be drawn before ui.js has fitted it: what drops from it still shows) */
+  .topbar.out { border-block-end-color: var(--highlight); transition-duration: var(--t-slide); }       /* (with Undo and Save: as they slide out, and back as quickly as they go) */
   .brand { display: flex; flex: none; align-items: center; gap: var(--s-2); min-inline-size: 0; color: var(--main-ink); text-decoration: none; }          /* (its name is given its room by ui.js: the search is what gives way) */
+  .brand > .mark.plated { box-shadow: 0 0 0 min(var(--s-0), (var(--bar) - var(--control)) / 2 - var(--s-0)) var(--plate); }          /* (a logo's plate keeps clear of the bar's edges: on a phone, where the logo is a finger tall, it reaches no further than the logo) */
   .wordmark { min-inline-size: var(--field-sm); max-inline-size: var(--name); overflow: hidden; font-family: var(--font-display); font-size: var(--text-lg); font-weight: var(--weight-bold); font-variant-caps: small-caps;
     letter-spacing: var(--tracking-caps); line-height: 1; }
   .wordmark.wraps { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; text-wrap: balance; }       /* (two lines at the most) */
   .topbar nav { display: flex; gap: var(--s-1); }
   .topbar nav a { display: inline-flex; align-items: center; gap: var(--s-2); min-block-size: var(--control); padding: 0 var(--s-3); border-radius: var(--r-2); color: var(--ink-2); font-weight: var(--weight-mid); text-decoration: none;
-    transition: background-color var(--t-1), color var(--t-1); }
+    transition: background-color var(--t-1) var(--ease), color var(--t-1) var(--ease); }
   .topbar nav a:hover { background: var(--main-wash); color: var(--ink); }
   .topbar nav a[aria-current] { background: var(--main-soft); color: var(--main-ink); }       /* (where you are: chosen, as in the panel, but in the weight of its neighbors: nothing in the bar shifts from page to page. Solid color is kept for the one thing to do.) */
   /* A count of what waits for an admin there (.due) stands at the corner of what leads there, over it: Settings, and on a
      phone the account button, whose menu holds Settings. Nothing in the bar moves for it. */
   .topbar nav a:has(> .due), .who > summary:has(> .due) { position: relative; }
   .topbar nav a > .due, .who > summary > .due { position: absolute; inset-block-start: calc(var(--s-1) * -1); inset-inline-end: calc(var(--s-1) * -1); }
-  /* Where the bar is crowded the search gives way first, down to the least it can be used at; then the name, which is set smaller and on two lines (fitName);
-     then, in steps measured by ui.js, the names of Undo, Save and the account (.snug), the sections' names (.tight), and this copy's name (.tighter).
-     The narrower screens further down take the same steps by width alone. */
-  .topbar.snug .who > summary .name { display: none; }
-  .topbar.snug .editctl button > span:not(.ico, .tick) { display: none; }
-  .topbar.snug .editctl button { inline-size: calc(var(--control) - 2 * var(--s-0)); padding: 0; }
+  /* Where the bar is crowded its pieces give way one at a time, each staying as its icon, in an order stack.js keeps (it
+     measures what each form of the bar needs, and takes the first that fits): the account's name (.short-who); Undo's
+     and Save's with it (.snug); this copy's name (.unnamed); the sections' names (.tight); the name of Edit
+     (.short-edit). No width of window decides any of it: a login with two sections keeps their names where one with
+     five has their icons. */
+  .topbar:is(.short-who, .snug) .who > summary .name { display: none; }
+  .topbar.snug .editacts button > span:not(.ico, .tick) { display: none; }          /* Undo and Save as their icons (their names are still their titles) */
+  .topbar.snug .editacts button { inline-size: calc(var(--control) - 2 * var(--s-0)); padding: 0; }
   .topbar.tight nav a { inline-size: var(--control); padding: 0; justify-content: center; }
   .topbar.tight nav a > span:not(.ico) { display: none; }
-  .topbar.tighter .wordmark { display: none; }
+  .topbar.unnamed .wordmark { display: none; }
+  .topbar.short-edit .editswitch > span:not(.ico) { display: none; }
+  .topbar.short-edit .editswitch { inline-size: calc(var(--control) - 2 * var(--s-0)); padding: 0; }
   .topbar > .find { flex: 1 100 var(--field); min-inline-size: var(--field-sm); max-inline-size: var(--search); margin-inline: auto; }
   .topbar > .find input { border-color: var(--line-strong); background: var(--sunken); }
   .topbar > .find input:focus-visible { background: var(--surface); }
-  /* what the search finds, under its box */
-  #findresults { position: absolute; z-index: var(--z-over); inset-block-start: calc(100% + var(--s-1)); inset-inline: auto 0; inline-size: 100%; min-inline-size: min(var(--form), calc(100vw - 2 * var(--s-3))); max-block-size: min(var(--most-pop), var(--pop-tall)); overflow-y: auto; padding: var(--s-1); border: var(--hair) solid var(--line);
-    border-radius: var(--r-3); background: var(--raised); box-shadow: var(--shadow-2); white-space: normal; animation: arrive var(--t-2) var(--ease-enter); }
-  #findresults a { display: flex; align-items: center; gap: var(--s-2); min-block-size: var(--touch); padding: var(--s-1) var(--s-2); border-radius: var(--r-2); color: var(--ink); text-decoration: none; }
-  #findresults a:hover, #findresults a[aria-selected=true] { background: var(--main-soft); }
-  #findresults a > img { flex: none; inline-size: var(--control-sm); block-size: var(--control-sm); object-fit: contain; }
-  #findresults .what { display: grid; gap: 0; flex: 1; min-inline-size: 0; }          /* (a name and the line under it: one thing) */
-  #findresults .what > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }          /* (where it is, under its name, is read in full) */
-  #findresults em { flex: 0 1 auto; max-inline-size: 45%; font-size: var(--text-xs); text-align: end; overflow-wrap: anywhere; }          /* what stands at the end of its line: who is in a room, what a cart holds (the name keeps the larger share) */
-  #findresults em.mono { flex: none; max-inline-size: none; font-family: var(--font-mono); }          /* (an address, whole) */
-  #findresults .none { padding: var(--s-3); color: var(--ink-2); }
-  #findresults .more { margin-block-start: var(--s-1); border-block-start: var(--hair) solid var(--line-2); padding-block-start: var(--s-1); }
-  #findresults .more a { color: var(--main-ink); font-weight: var(--weight-mid); }
+  /* What the search finds, under its box: a part to each kind of thing, what answers best first, each under its label,
+     which stays in sight while its part is gone through; and at the foot, always in sight, the lists that hold all of
+     it. It is as wide as names are read well, whatever the box over it has, and in the window: --reach and --below, set
+     as it opens, are how far into the window the box's end is, and how much of it is in sight under the box. */
+  #findresults { position: absolute; z-index: var(--z-over); inset-block-start: calc(100% + var(--s-1)); inset-inline: auto 0; display: flex; flex-direction: column; inline-size: 100%; min-inline-size: min(var(--search), calc(var(--reach, 100vw) - var(--s-2)));
+    max-block-size: min(var(--search-tall), max(calc(var(--below, 100dvh) - var(--s-4)), calc(3 * var(--touch)))); overflow: hidden; border: var(--hair) solid var(--line-strong); border-radius: var(--r-3); background: var(--raised); box-shadow: var(--shadow-2); white-space: normal; animation: arrive var(--t-2) var(--ease-enter); }
+  #findresults .found { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+  #findresults .found > p { padding: var(--s-4) var(--s-3); color: var(--ink-2); }
+  #findresults h3 { position: sticky; inset-block-start: 0; padding: var(--s-2) var(--s-3); border-block-end: var(--hair) solid var(--line-2); background: var(--sunken); }
+  #findresults .part + .part > h3 { border-block-start: var(--hair) solid var(--line-2); }
+  /* A result is a thing in a row (.what): its mark; its name, with what it is beside it, and at the end of the line an
+     address or a count; and under them, across the whole width, what it was found by and where it is. A name is read in
+     full, on a second line where it must be: names of a kind begin alike and differ at their ends. Nothing is cut short. */
+  #findresults .what, #findresults .rest { min-block-size: calc(var(--touch) + var(--s-2)); padding: var(--s-2) var(--s-3); scroll-margin-block-start: var(--control); }
+  #findresults .what { gap: var(--s-3); }
+  #findresults .what + .what, #findresults .what + .rest { box-shadow: inset 0 var(--hair) 0 var(--line-2); }
+  #findresults .what:hover, #findresults .rest:hover, #findresults .what[aria-selected=true], #findresults .rest[aria-selected=true] { background: var(--main-soft); }
+  #findresults .what:hover b { color: inherit; text-decoration: none; }
+  #findresults .what > .tile-icon, #findresults .what > .thumb { inline-size: var(--badge-lg); block-size: var(--badge-lg); font-size: var(--text-sm); }
+  #findresults .what > .avatar { --size: var(--badge-lg); }
+  #findresults .what > div > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+  #findresults .what b { line-height: var(--leading-tight); overflow-wrap: anywhere; }
+  #findresults .what em { margin-inline-start: var(--s-1); font-size: var(--text-sm); }
+  #findresults .what .n { flex: none; font-size: var(--text-sm); color: var(--ink-2); }
+  #findresults small > span { display: inline-block; }          /* (where it is wraps between the building and the room: each stays in one piece where it can) */
+  #findresults .rest { display: block; inline-size: 100%; min-block-size: var(--touch); border: 0; border-radius: 0; background: none; color: var(--main-ink); font: inherit; font-weight: var(--weight-mid); text-align: start; }
+  #findresults .allin { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-block-start: var(--hair) solid var(--line); font-size: var(--text-sm); color: var(--ink-2); }
+  #findresults .goto[aria-selected=true] { background: var(--main); color: var(--on-main); }
 
   /* Edit, with Undo and Save beside it: one set of controls, here, for every page. While editing they stand in
      the highlight color; with something not yet saved, Save is the one solid thing in the bar. The switch is
@@ -87,7 +109,7 @@
   .topbar[data-slide] > .find::before { inset-inline-start: calc(100% - var(--control) / 2 + var(--s-0)); inline-size: 100%; background: var(--surface); }          /* (under the end's corners, not its straight edge: nothing of the ground shows along that) */
   .topbar[data-slide] > .find::after { inset-inline-end: 0; inline-size: calc(var(--control) / 2); border: var(--hair) solid var(--line-strong); border-inline-start: 0; border-radius: 0 var(--r-full) var(--r-full) 0; background: var(--sunken); }
   .editswitch { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); padding: 0 var(--s-3); border: var(--hair) solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: var(--text); cursor: pointer;
-    transition: background-color var(--t-1), border-color var(--t-1), color var(--t-1); }
+    transition: background-color var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease); }
   .editswitch:hover { border-color: var(--highlight); background: var(--highlight-wash); }
   .editswitch:has(input:checked) { border-color: var(--highlight); background: var(--highlight); color: var(--on-highlight); }
   #savebtn:not(:disabled) { background: var(--main); color: var(--on-main); }
@@ -125,7 +147,7 @@
      --z-float): there the edge stands over the map's first pixels, where a room or a marker would otherwise take the
      press. */
   .sizer { grid-area: 1 / 1; justify-self: end; align-self: stretch; z-index: var(--z-panel); display: grid; justify-items: center; inline-size: var(--s-2); margin-inline-end: calc(var(--s-1) * -1); cursor: col-resize; touch-action: none; }
-  .sizer::before { content: ''; inline-size: var(--rule); background: transparent; transition: background-color var(--t-2); }
+  .sizer::before { content: ''; inline-size: var(--rule); background: transparent; transition: background-color var(--t-2) var(--ease); }
   .sizer:hover::before, .sizer.holding::before, .sizer:focus-visible::before { background: var(--main); }
   .sizer:focus-visible { outline: 0; }
   .sizer:focus-visible::before { inline-size: var(--accent-rule); }
@@ -142,13 +164,17 @@
   /* The panel's scrollbar stands in the panel's own margin, not beside it: what the panel holds is the same distance
      from both edges, with or without one. (--panel-end: what is left of that margin inside the scrollbar, never less than
      the ring round a box the keyboard is in. What reaches to the panel's edges, a form's foot, reaches that far.) */
-  @media screen and (min-width: 48rem) { .side > .panel { --panel-end: max(var(--s-1), calc(var(--s-3) - var(--gutter))); padding-inline-end: var(--panel-end); } }
+  @media screen and (min-width: 48rem) { .side > .panel, .side > .foot { --panel-end: max(var(--s-1), calc(var(--s-3) - var(--gutter))); padding-inline-end: var(--panel-end); } }
   .panel:focus { outline: 0; }          /* (the keyboard is sent there when something is opened with it; nothing to draw round) */
-  .restacking .side > .panel { visibility: hidden; }          /* (a page reached from the stack, until its stack is set moving from what it was: stack.js) */
-  .panel h3:not(:first-child) { margin-block-start: var(--s-4); }
+  .restacking .side > .panel, .restacking .side > .foot { visibility: hidden; }          /* (a page reached from the stack, until its stack is set moving from what it was: stack.js) */
+  /* The panel's foot follows it down the side: as far from the edges, as far under the panel's last part as that is from
+     the one before it (the panel's own end), and measured as the panel is, for what it holds to count its room by. It
+     is no part of the stack: whatever is open, it is the same, and stands where the panel ends. */
+  .foot { padding: 0 var(--s-3) var(--s-3); container-type: inline-size; }
+  .foot:empty { display: none; }
+  .panel h3:not(:first-child), .foot h3:not(:first-child) { margin-block-start: var(--s-4); }
   .stage { grid-area: 1 / 2; min-inline-size: 0; padding: var(--s-5) var(--s-6) var(--s-7); container: stage / inline-size; --gap: var(--s-4); }
   .stage > * { max-inline-size: var(--page); }
-  .stage > .narrow { max-inline-size: var(--measure); }          /* (a card that is one short question does not stretch across the stage) */
   /* what a page has to say of the last thing done sits at the top of its stage */
   .stage > .notice { margin-block-end: var(--s-4); }
   :root:not(.https) [data-if-browser-https] { display: none; }          /* (said only to a browser on https, which the server may not know of: stack.js tells the page, before it is painted) */
@@ -169,27 +195,64 @@
   .center .flow > .picked { display: grid; inline-size: fit-content; margin-inline: auto; }          /* (one's own photo, as one's account is created: over the boxes, as large as on one's page) */
   .center .flow > .picked .avatar { --size: calc(var(--portrait) * 0.75); }
 
+  /* ---------- a phone's bar (.compact: stack.js) ----------
+     A bar that has no room for its pieces even as icons, and every bar on a screen as narrow as a phone's. Everything
+     in it is a finger wide, so there is room for only so much: the sections are their icons and Settings is in the
+     account's menu; the search is its magnifier until it is pressed, and then takes the bar; and while editing, Undo
+     and Save take a line of their own, with their names, hung under the bar (the outer div), the bar's foot drawn
+     under it instead. The bar keeps its height: what is under it is moved down to make room (below; the map's stage
+     alone, map.css), and the line comes down from under the bar as editing begins and goes back up under it as
+     editing ends, what is under it moving with it (UI.slide, stack.js). A window with the room (a tablet, upright)
+     has the bar every wider one has, Undo and Save in it. */
+  .topbar.compact { flex-wrap: wrap; gap: var(--s-1); block-size: auto; min-block-size: var(--bar); padding-inline: var(--s-2); transition: none; }          /* (its foot comes back at once, where the line has just drawn it) */
+  .topbar.compact nav { gap: 0; }
+  .topbar.compact nav a { inline-size: var(--control); padding: 0; justify-content: center; }
+  .topbar.compact nav a > span:not(.ico), .topbar.compact .wordmark, .topbar.compact .editswitch > span:not(.ico), .topbar.compact .who > summary .name, .topbar.compact .who > summary .chev { display: none; }
+  @media (min-width: 48rem) { .if-narrow { display: none; } }          /* (the way to the page's help, in the account's menu, where the help stands after the stage: a frame of one column) */
+  .topbar.compact .unless-compact, .topbar:not(.compact) .if-compact { display: none; }          /* (Settings: among the sections, or in the account's menu, with the count of who waits there) */
+  .topbar.compact .editswitch { inline-size: calc(var(--control) - 2 * var(--s-0)); padding: 0; }
+  .topbar.compact .who > summary { padding: 0 var(--s-1); }
+  .topbar.compact > .find { flex: none; inline-size: var(--control); min-inline-size: 0; margin-inline: auto 0; }
+  .topbar.compact > .find input { padding-inline: 0; color: transparent; cursor: pointer; }
+  .topbar.compact > .find input::placeholder { color: transparent; }
+  .topbar.compact > .find > label > .ico { inset-inline: 0; justify-content: center; }
+  .topbar.compact > .find:focus-within { position: absolute; z-index: var(--z-over); inset-inline: var(--s-2); inline-size: auto; max-inline-size: none; }       /* (over everything, with what it finds: on the map page the bar itself is not stacked over the map) */
+  .topbar.compact > .find:focus-within input { padding-inline: calc(var(--s-2) * 2 + var(--icon)) var(--s-2); color: inherit; cursor: text; }
+  .topbar.compact > .find:focus-within input::placeholder { color: var(--ink-3); }
+  .topbar.compact > .find:focus-within input:focus-visible { outline-offset: calc(var(--rule) * -1); }          /* (the ring inside its edge: outside it, the top of the window cut it) */
+  .topbar.compact > .find:focus-within > label > .ico { inset-inline: var(--s-2) auto; }
+  .topbar.compact:has(> .find:focus-within) > .brand { visibility: hidden; }          /* (nothing of the bar shows round the ends of the open box) */
+  .topbar.compact #findresults { position: fixed; inset-block-start: calc(var(--bar) + var(--s-1)); inset-inline: var(--s-2); inline-size: auto; min-inline-size: 0; }
+  .topbar.compact .editctl, .topbar.compact .editacts { display: contents; }
+  .topbar.compact .editacts > div { position: absolute; inset: 100% 0 auto; display: none; justify-self: stretch; inline-size: auto; block-size: var(--editline); margin: 0; overflow: clip; }
+  .topbar.compact[data-slide] > .find::before, .topbar.compact[data-slide] > .find::after { content: none; }          /* (the search here is its magnifier, which does not give way) */
+  .topbar.compact.out .editacts > div, .topbar.compact[data-slide] .editacts > div { display: block; }
+  .topbar.compact.out, .topbar.compact[data-slide] { border-block-end-color: transparent; }
+  .topbar.compact .editacts > div > div { gap: var(--s-1); block-size: 100%; padding: var(--s-1) var(--s-2); border: 0; border-block-end: var(--rule) solid var(--main); border-radius: 0; background: var(--surface); }
+  .topbar.compact.out .editacts > div > div { border-block-end-color: var(--highlight); }
+  .topbar.compact .editctl button { flex: 1; inline-size: auto; padding: 0; border: var(--hair) solid var(--highlight-line); border-radius: var(--r-2); background: var(--highlight-soft); }
+  .topbar.compact.out ~ .frame, .topbar.compact.out ~ form > .frame { margin-block-start: calc(var(--editline) - var(--rule)); }
+  .topbar.compact #editnote { inset-block-start: calc(100% + var(--s-1)); inset-inline: var(--s-2); inline-size: auto; max-inline-size: none; }
+  .topbar.compact.out #editnote { inset-block-start: calc(100% + var(--editline) + var(--s-1)); }          /* (under the line, not over it) */
+
+
   /* ---------- narrower screens ---------- */
-  @media (max-width: 74.99rem) {
-    .who > summary .name { display: none; }
-    .editctl button > span:not(.ico, .tick) { display: none; }          /* Undo and Save as their icons (their names are still their titles) */
-    .editctl button { inline-size: calc(var(--control) - 2 * var(--s-0)); padding: 0; }
-  }
   @media (max-width: 59.99rem) {
-    .topbar { gap: var(--s-2); padding: 0 var(--s-2); }
-    .topbar nav a { inline-size: var(--control); padding: 0; justify-content: center; }
-    .topbar nav a > span:not(.ico) { display: none; }
-    .topbar .wordmark { display: none; }          /* (in the bar: where the name is the page's own heading, at the door, it stays) */
-    .editswitch > span:not(.ico) { display: none; }
-    .editswitch { inline-size: calc(var(--control) - 2 * var(--s-0)); padding: 0; }
+    .topbar { gap: var(--s-2); padding: 0 var(--s-2); }          /* (its pieces stand closer; which of them keep their names is measured, above) */
   }
   @media (max-width: 47.99rem) {
-    /* the panel first, the stage under it; the long part of the panel in a sheet */
-    .frame { display: block; }
-    .side { position: static; block-size: auto; overflow: visible; border: 0; background: none; }
+    /* the panel first, the stage under it, and the panel's foot last: what was come for is not kept waiting by the
+       page's help. The side column is no box here: its two parts stand in the frame themselves, either side of the
+       stage (the map's is one all the same, a sheet under the map: map.css). The long part of the panel waits in a sheet.
+       (The keyboard still meets the help right after the panel, as the page is written. reading-flow, which would send
+       it down the page as it is seen, is left out: with a column that is no box, Chromium then passes over the whole
+       stage.) */
+    .frame { display: flex; flex-direction: column; align-items: stretch; }
+    .side { display: contents; position: static; block-size: auto; overflow: visible; border: 0; background: none; }
     .sizer { display: none; }          /* (the panel is the screen's width) */
     .panel { padding: var(--s-3) var(--s-4) 0; }
-    .stage { padding: var(--s-4) var(--s-4) var(--s-7); }
+    .stage { order: 1; padding: var(--s-4) var(--s-4) var(--s-5); }
+    .foot { order: 2; padding: 0 var(--s-4) var(--s-7); }
     .sheetbtn { display: flex; inline-size: 100%; justify-content: space-between; text-align: start; }
     .sheet:not(:popover-open) { display: none; }
     .sheet:popover-open { position: fixed; inset: auto 0 0 0; inline-size: 100%; margin: 0; max-block-size: var(--most-sheet); overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s-4) var(--s-5); border-radius: var(--r-4) var(--r-4) 0 0;
@@ -200,37 +263,6 @@
     .sheethead { position: sticky; inset-block-start: 0; z-index: var(--z-raised); display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-inline: calc(var(--s-4) * -1); padding: var(--s-3) var(--s-4);
       border-block-end: var(--hair) solid var(--line); background: var(--raised); }
     .sheethead b { font-size: var(--text-md); }
-    /* the search is its magnifier until it is pressed; then it takes the bar */
-    .topbar > .find { flex: none; inline-size: var(--control); min-inline-size: 0; margin-inline: auto 0; }
-    .topbar > .find input { padding-inline: 0; color: transparent; cursor: pointer; }
-    .topbar > .find input::placeholder { color: transparent; }
-    .topbar > .find .ico { inset-inline: 0; justify-content: center; }
-    .topbar > .find:focus-within { position: absolute; z-index: var(--z-over); inset-inline: var(--s-2); inline-size: auto; max-inline-size: none; }       /* (over everything, with what it finds: on the map page the bar itself is not stacked over the map) */
-    .topbar > .find:focus-within input { padding-inline: calc(var(--s-2) * 2 + var(--icon)) var(--s-2); color: inherit; cursor: text; }
-    .topbar > .find:focus-within input::placeholder { color: var(--ink-3); }
-    .topbar > .find:focus-within .ico { inset-inline: var(--s-2) auto; }
-    .topbar:has(> .find:focus-within) > .brand { visibility: hidden; }          /* (nothing of the bar shows round the ends of the open box) */
-    .who > summary .chev { display: none; } .who > summary { padding: 0 var(--s-1); }
-    /* Everything in the bar is a finger wide, so there is room for only so much: its pieces stand closer, and
-       while editing, Undo and Save take a line of their own, with their names, hung under the bar (the outer div),
-       the bar's foot drawn under it instead. The bar keeps its height: what is under it is moved down to make room
-       (below; the map's stage alone, map.css), and the line comes down from under the bar as editing begins and goes
-       back up under it as editing ends, what is under it moving with it (UI.slide, stack.js). */
-    .topbar { flex-wrap: wrap; gap: var(--s-1); block-size: auto; min-block-size: var(--bar); padding-inline: var(--s-2); transition: none; }          /* (its foot comes back at once, where the line has just drawn it) */
-    .topbar nav { gap: 0; }
-    .editctl, .editacts { display: contents; }
-    .editacts > div { position: absolute; inset: 100% 0 auto; display: none; justify-self: stretch; inline-size: auto; block-size: var(--editline); margin: 0; overflow: clip; }
-    .topbar[data-slide] > .find::before, .topbar[data-slide] > .find::after { content: none; }          /* (the search here is its magnifier, which does not give way) */
-    .topbar.out .editacts > div, .topbar[data-slide] .editacts > div { display: block; }
-    .topbar.out, .topbar[data-slide] { border-block-end-color: transparent; }
-    .editacts > div > div { gap: var(--s-1); block-size: 100%; padding: var(--s-1) var(--s-2); border: 0; border-block-end: var(--rule) solid var(--main); border-radius: 0; background: var(--surface); }
-    .topbar.out .editacts > div > div { border-block-end-color: var(--highlight); }
-    .editctl button { flex: 1; inline-size: auto; border: var(--hair) solid var(--highlight-line); border-radius: var(--r-2); background: var(--highlight-soft); }
-    .editctl button > span:not(.ico, .tick) { display: inline; }
-    .topbar.out ~ .frame, .topbar.out ~ form > .frame { margin-block-start: calc(var(--editline) - var(--rule)); }
-    #editnote { inset-block-start: calc(100% + var(--s-1)); inset-inline: var(--s-2); inline-size: auto; max-inline-size: none; }
-    .topbar.out #editnote { inset-block-start: calc(100% + var(--editline) + var(--s-1)); }          /* (under the line, not over it) */
-    #findresults { position: fixed; inset-block-start: calc(var(--bar) + var(--s-1)); inset-inline: var(--s-2); inline-size: auto; min-inline-size: 0; }
     /* A form that pops open takes the width of the screen, right under what opened it (where the finger is, and
        clear of the keyboard that is about to come up from the foot). It hangs from the page, not from its button:
        nothing here is fixed to the window, which older browsers do not allow inside a part that is measured. */
@@ -251,9 +283,9 @@
   /* ---------- on paper ---------- */
   @media print {
     .topbar, a.skip, .listbar .tools, .sheetbtn, .trail, .side .sheet, .side .notice, .sizer { display: none !important; }       /* (what leads elsewhere or narrows the list stays off the page) */
-    .levels .pick, .levels .picks, .levels .chev, .levels .up, #help, input.addchip { display: none !important; }       /* (so do the other choices of a level, the arrows, the page's help and a place to add something) */
+    .levels .pick, .levels .picks, .levels .chev, .levels .up, .foot, input.addchip { display: none !important; }       /* (so do the other choices of a level, the arrows, the panel's foot with the page's help, and a place to add something) */
     .frame { display: block; }
-    .topbar.out ~ .frame, .topbar.out ~ form > .frame { margin-block-start: 0; }          /* (an upright page is as narrow as a phone: no room is kept on it for a phone's Undo and Save) */
+    .topbar.compact.out ~ .frame, .topbar.compact.out ~ form > .frame { margin-block-start: 0; }          /* (printed from a phone while editing: no room is kept on paper for the line its Undo and Save stand on) */
     .side { position: static; inline-size: auto; block-size: auto; overflow: visible; border: 0; }       /* (what the page is about is printed above it: a person's name and how to reach them, a model's picture) */
     .panel { padding: 0 0 var(--s-4); }
     .stage { padding: 0; }

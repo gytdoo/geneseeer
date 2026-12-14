@@ -1,6 +1,8 @@
 """The service, tried without installing it: the unit `geneseeer service` writes, run by this account's own systemd.
 
-    python3 testing/service.py /path/to/a/scratch/copy      start it (the folder holds the binary and its data folder)
+    python3 testing/service.py /path/to/a/scratch/copy [NAME=VALUE ...]      start it (the folder holds the binary and
+                                             its data folder), with what is named in its environment: SSL_CERT_FILE, for
+                                             an update from github_like.py, whose certificate only a test is to trust
     python3 testing/service.py --stop                        stop it
 
 Installing the service for real takes sudo and puts a file under /etc. This runs the same settings as a passing
@@ -41,7 +43,8 @@ def main():
             command = shlex.split(value)
         elif key and not key.startswith('#') and key not in ONLY_THE_SYSTEMS:
             settings += ['-p', line.strip()]
-    started = subprocess.run(['systemd-run', '--user', f'--unit={NAME}', '--collect', *settings, *command])
+    named = [f'--setenv={one}' for one in sys.argv[2:]]
+    started = subprocess.run(['systemd-run', '--user', f'--unit={NAME}', '--collect', *named, *settings, *command])
     if started.returncode:
         sys.exit(f'It did not start. See: journalctl --user -u {NAME}')
     print(f'Running as {NAME}, with the unit\'s own settings less {", ".join(ONLY_THE_SYSTEMS)}.')

@@ -16,6 +16,7 @@ from django.http import Http404
 from inventory import access, downloads, models, paths
 from inventory.models import DEPTH, Account, Building, Device, Download, Floor, Folder, Person, Place, Product, Role, Room, Tag, same
 from .base import Base, cookie
+from .test_public_links import OPENED
 
 FETCH = {'X-Requested-With': 'fetch'}
 
@@ -232,7 +233,7 @@ class AddressTests(PlacesBase):
         self.client.force_login(self.it)
         for kind, f in made.items():                                        # (each read back as what it is, and handed out)
             r = self.client.get(self.path(f))
-            self.assertEqual((r.status_code, r['Content-Disposition']), (200, f'attachment; filename="{f.filename}"'), kind)
+            self.assertEqual((r.status_code, r['Content-Disposition']), (200, f'{"inline" if f.filename.endswith(OPENED) else "attachment"}; filename="{f.filename}"'), kind)
 
     def test_a_thing_whose_name_cannot_be_part_of_an_address_is_known_by_its_id(self):
         slashed = Product.objects.create(maker='Cisco', name='C9300-48P/UXM')
@@ -281,7 +282,7 @@ class AddressTests(PlacesBase):
         self.file('Lesson.pdf', person=self.jane)                       # (something kept for someone: Users is there)
         self.client.force_login(self.it)
         r = self.client.get('/downloads/Caf%C3%A9/Men%C3%BC.pdf')
-        self.assertEqual((r.status_code, r['Content-Disposition']), (200, "attachment; filename*=utf-8''Men%C3%BC.pdf"))
+        self.assertEqual((r.status_code, r['Content-Disposition']), (200, "inline; filename*=utf-8''Men%C3%BC.pdf"))
         for address, there in (('/downloads/CAFÉ/menü.PDF', '/downloads/Caf%C3%A9/Men%C3%BC.pdf'), ('/downloads/' + unicodedata.normalize('NFD', 'café/MENÜ.pdf'), '/downloads/Caf%C3%A9/Men%C3%BC.pdf'),
                                ('/downloads/café?file=Men%C3%BC.pdf', '/downloads/Caf%C3%A9/?file=Men%C3%BC.pdf'), ('/downloads/BUILDINGS/northgate/forms/', '/downloads/buildings/Northgate/Forms/'),
                                ('/downloads/buildings/Northgate', '/downloads/buildings/Northgate/'), ('/downloads/people/Jane%20Doe', '/downloads/people/Jane%20Doe/'),
@@ -734,7 +735,7 @@ class BuildingsTests(PlacesBase):
         # (one there is to list: Buildings is that building, named under it, with no level between them)
         self.assertEqual(self.collections(reader)[1], ('Buildings', theirs(self.south), 'Southside · 1 file'))
         page = self.get(reader, theirs(self.south)).context
-        self.assertEqual((page['stack']['up'], page['stack']['head']['key'], page['stack']['head']['sub'], page['view']), ([], 'files:buildings', 'Southside · 1 file', 'buildings'))
+        self.assertEqual((page['stack']['up'], page['stack']['head']['key'], page['stack']['head']['sub'], page['collection']), ([], 'files:buildings', 'Southside · 1 file', 'buildings'))
         self.file('Map.pdf', building=self.north)
         self.assertEqual(self.collections(reader)[1], ('Buildings', '/downloads/buildings/', '2 files'))
         page = self.get(reader, '/downloads/buildings/').context
@@ -1122,7 +1123,7 @@ class MyFilesTests(PlacesBase):
                                      (get_user_model().objects.get(pk=self.it.pk), Place('account', self.it), f'/downloads/accounts/{self.it.pk}/')):
             self.assertEqual((access.has_my_files(user), access.own_place(user), downloads.first_page(user)), (True, place, address), user)
             page = self.get(user, address).context
-            self.assertEqual((page['view'], page['stack']['head']['name'], page['page'].views[0]), ('mine', 'My files', 'mine'))
+            self.assertEqual((page['collection'], page['stack']['head']['name'], page['page'].views[0]), ('mine', 'My files', 'mine'))
             self.assertTrue(self.client.post(address, {'new-file': [upload('mine.txt')], 'new-folder': 'Lessons'}, headers=FETCH).json()['ok'])
             self.assertTrue(Download.objects.filter(place.files(), filename='mine.txt').exists() and Folder.objects.filter(place.kept(), name='Lessons').exists())
         Role.objects.filter(key='guest').update(own_files=True, downloads='view')
@@ -1200,10 +1201,10 @@ class MyFilesTests(PlacesBase):
         Folder.objects.create(name='Lessons', person=jane)
         self.client.force_login(self.it)
         self.client.cookies[cookie('editing')] = '1'
-        self.assertContains(self.client.get(f'/people/{jane.pk}/'), 'Deleting them deletes the 1 folder kept for them too. Merged, these move to the entry kept.')
+        self.assertContains(self.client.get(f'/people/{jane.pk}/'), 'The 1 folder kept for them is deleted; merged instead, it moves to the entry kept.')
         self.file('notes.pdf', person=jane)
         self.file('plan.pdf', person=jane)
-        self.assertContains(self.client.get(f'/people/{jane.pk}/'), 'Deleting them deletes the 2 files and 1 folder kept for them too.')
+        self.assertContains(self.client.get(f'/people/{jane.pk}/'), 'The 2 files and 1 folder kept for them are deleted; merged instead, they move to the entry kept.')
 
     def test_an_admin_adds_a_local_accounts_first_file_at_the_front_by_its_username(self):
         _, desk = self.role('Desk', downloads='view', own_files=True)           # (with My files: Users is there, for its files)
@@ -1564,7 +1565,7 @@ class FoldersInTheListTests(PlacesBase):
         self.client.force_login(self.it)
         self.client.cookies[cookie('editing')] = '1'
         page = self.client.get('/downloads/').content.decode()
-        self.assertRegex(page, rf'name="o{self.a.pk}-in"[^>]*><small>1 file</small>')          # (under its boxes, as it is under its name when read)
+        self.assertRegex(page, rf'(?s)name="o{self.a.pk}-in"[^>]*></label>\s*<div class="fields reachbox inrow">.*?</div>\s*</div><small>1 file</small>')          # (under its boxes, the folder it is in and its access side by side, as it is under its name when read)
 
     def test_the_owners_example_a_tag_filters_through_the_folders(self):
         """At the top of General, 1.file tagged boop, and a folder with no tag, folder 1, holding 2.file tagged
@@ -1595,9 +1596,9 @@ class FoldersInTheListTests(PlacesBase):
         said = re.search(r'<p class="count">(.*?)</p>', html, re.S).group(1)
         return ' '.join(re.sub(r'<[^>]+>', ' ', re.sub(r'<span class="tag">.*?</span>|<a class="clear".*?</a>', '', said, flags=re.S)).split())
 
-    def test_the_count_says_what_is_listed_and_never_none_of_something(self):
-        self.assertEqual(self.count('/downloads/'), '1 folder')                       # (folders alone)
-        self.assertEqual(self.count(self.path(self.c)), '')                            # (nothing at all: the empty state says so)
+    def test_the_count_says_what_is_listed(self):
+        self.assertEqual(self.count('/downloads/'), '1 folder')                       # (folders alone: never none of the other)
+        self.assertEqual(self.count(self.path(self.c)), '0 files')                     # (nothing at all: the bar says so, as over every list, and the empty state what to do)
         self.assertContains(self.get(self.it, self.path(self.c)), 'Nothing in this folder yet')
         self.file('deep.pdf', folder=self.c)
         self.assertEqual(self.count(self.path(self.c)), '1 file')                      # (files alone)
@@ -1632,7 +1633,7 @@ class FoldersInTheListTests(PlacesBase):
         # its row where what is carried is put down; deleted with what is in it, which the question before Save says.)
         self.assertIn('<tr class="removable" data-row data-drop="A / B">', page)
         self.assertIn(f'href="/downloads/A/B/" data-go data-down draggable="false" data-carry="o{b}-in" data-path="A / B" data-room="8" data-name="B"', page)
-        self.assertIn(f'name="o{b}-name" value="B"', page)
+        self.assertRegex(page, rf'<textarea name="o{b}-name"[^>]*>\nB</textarea>')
         self.assertIn(f'name="o{b}-in" value="A"', page)
         self.assertRegex(page, rf'data-says="B goes with what is in it: 1 file and 1 folder." ><input type="checkbox" name="o{b}-remove" value="1:1:[0-9a-f]{{16}}"')
         # (The lines over what is open take what is carried, its heading and the rows of the stack do not.)

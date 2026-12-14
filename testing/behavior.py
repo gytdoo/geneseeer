@@ -87,8 +87,27 @@ def main():
         someone = (q("document.querySelector('table.list tbody tr .what div a')?.textContent.trim() || ''")).split(' ')[-1]
         q(f"(() => {{ const b = document.getElementById('find'); b.focus(); b.value = {json.dumps(someone)}; b.dispatchEvent(new Event('input', {{bubbles: true}})); }})()")
         page.wait(1.5)
-        more = "document.querySelector('#findresults li.more a[href^=\"/people/?q=\"]')"
+        more = "document.querySelector('#findresults .allin a[href^=\"/people/?q=\"]:not([hidden])')"
         check('someone found by the search is one step from the list of everyone found', (bool(someone), q(f"{more} !== null")), (True, True))
+        parts = lambda: json.loads(q("JSON.stringify([...document.querySelectorAll('#findresults .part')].map((part) => [part.querySelector('h3').firstChild.textContent.trim(), parseInt(part.querySelector('h3 em').textContent, 10), part.querySelectorAll('a').length, part.querySelector('.rest')?.textContent || '']))"))
+        check('what is found stands in parts, each under its name and how many it holds, with what was typed marked in it',
+              ([name for name, *_ in parts()][:1], all(n == rows or (rows == 5 and rest == f'Show {n - 5} more') for _, n, rows, rest in parts()), q("document.querySelector('#findresults .what mark')?.textContent.toLowerCase()")), (['People'], True, someone.lower()))
+        # (A search that finds many of several kinds: the rest of one is listed where its button stood, and the arrow keys go on from there.)
+        q("(() => { const b = document.getElementById('find'); b.focus(); b.value = 'er'; b.dispatchEvent(new Event('input', {bubbles: true})); })()")
+        page.wait(1.5)
+        long = next((n for n, (_, _, _, rest) in enumerate(parts()) if rest), None)
+        if long is not None:
+            before = sum(rows + bool(rest) for _, _, rows, rest in parts()[:long])
+            for _ in range(before + 6):
+                page.key('ArrowDown')
+            on = "document.querySelector('#findresults [aria-selected=true]')"
+            check('...the rest of a kind is a press away', q(f"{on}.className"), 'rest')
+            page.key('Enter')
+            page.wait(0.3)
+            check('...listed where the button stood, the keyboard on the first of them and still in the box',
+                  (parts()[long][1] == parts()[long][2], parts()[long][3], q(f"[...{on}.closest('.part').querySelectorAll('a')].indexOf({on})"), q("document.activeElement.id"), q("document.getElementById('findresults').hidden")), (True, '', 5, 'find', False))
+        q(f"(() => {{ const b = document.getElementById('find'); b.focus(); b.value = {json.dumps(someone)}; b.dispatchEvent(new Event('input', {{bubbles: true}})); }})()")
+        page.wait(1.5)
         q(f"{more}?.click()")
         page.wait(1.5)
         check('...which is People, narrowed to what was typed and saying so', (q('location.pathname'), q("(document.querySelector('.listbar .count .tag')?.textContent || '').includes(" + json.dumps(someone) + ")")), ('/people/', True))
@@ -101,6 +120,10 @@ def main():
         q("document.querySelectorAll('#list th .sort')[2].click()")
         check('a list on the page sorts by a heading, numbers as numbers', up, ['Wall Clock', 'Printer', 'Switch', 'Camera', 'Access Point'])
         check('...and the other way when pressed again', names(), up[::-1])
+        # (A box that folds and grows, as notes are typed in, sorts by what is typed in it now, as any box does.)
+        q("""[...document.querySelectorAll('#list tbody tr')].forEach((row, at) => { const box = document.createElement('textarea'); box.defaultValue = String(at); row.cells[2].replaceChildren(box); box.value = String(9 - at); })""")
+        q("document.querySelectorAll('#list th .sort')[2].click()")
+        check('...and by what is typed in its boxes now, notes too', names(), up)
 
         # ---- menus and the dialog
         q("document.querySelector('#menus details.menu > summary').click()")
@@ -121,7 +144,7 @@ def main():
         check('Save sleeps until something is changed', q("document.getElementById('savebtn').disabled"))
         check('...and, asleep, still says why to a pointer that rests on it (its title)',
               q("(() => { const b = document.getElementById('savebtn'); const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return Boolean(b.title) && Boolean(hit) && (hit === b || b.contains(hit)); })()"))
-        role = "document.querySelector('table.list tbody tr input[name$=\"-role\"]')"
+        role = "document.querySelector('table.list tbody tr [name$=\"-role\"]')"
         was = q(role + '.value')
         typed = lambda text: (q(TYPE.format(box=role, text=json.dumps(text))), page.wait(0.6))
         typed('Changed by the check')
@@ -196,10 +219,10 @@ def main():
         page.go(q("document.querySelector('.stage a[href^=\"/inventory/models/\"]').getAttribute('href')"))
         rows = "document.querySelector('[data-more]:has([name$=\"-linkurl\"])')"
         there = q(f"{rows}.children.length")
-        check('a model\'s links are a line each, a name and an address, and one empty line for the next', q(f"{rows}.lastElementChild.querySelectorAll('input').length === 2 && [...{rows}.lastElementChild.querySelectorAll('input')].every((box) => !box.value)"))
+        check('a model\'s links are a line each, a name and an address, and one empty line for the next', q(f"{rows}.lastElementChild.querySelectorAll('input, textarea').length === 2 && [...{rows}.lastElementChild.querySelectorAll('input, textarea')].every((box) => !box.value)"))
         q(f"(() => {{ const box = {rows}.lastElementChild.querySelector('[name$=\"-linkurl\"]'); box.value = 'https://example.org/guide'; box.dispatchEvent(new Event('input', {{bubbles: true}})); }})()")
         check('...typed in, the empty line is followed by another', q(f"{rows}.children.length"), there + 1)
-        check('...which is empty, and changes nothing by being there', q(f"[...{rows}.lastElementChild.querySelectorAll('input')].every((box) => !box.value && !box.hasAttribute('data-changed'))"))
+        check('...which is empty, and changes nothing by being there', q(f"[...{rows}.lastElementChild.querySelectorAll('input, textarea')].every((box) => !box.value && !box.hasAttribute('data-changed') && !box.parentElement.dataset.said)"))
         q(f"(() => {{ const box = {rows}.children[{there - 1}].querySelector('[name$=\"-linklabel\"]'); box.value = 'Guide'; box.dispatchEvent(new Event('input', {{bubbles: true}})); }})()")
         check('...and typing more in a line that is no longer the last adds nothing', q(f"{rows}.children.length"), there + 1)
         check('...Save is awake', q("!document.getElementById('savebtn').disabled"))
@@ -309,13 +332,39 @@ def main():
             check('...and Undo takes its number back with its name: nothing is left to save', now(), ['', '', False])
             # (A page whose form has no button of its own, as a model's: to a browser Enter there does nothing, and the
             # page makes it the Save, as in a row of a list.)
-            notes = "document.querySelector('input[name$=\"-notes\"]')"
-            q(CATCH.format(name=json.dumps(q(notes + '.name'))))
-            q(TYPE.format(box=notes, text=json.dumps('Typed, then Enter')))
-            q(f"{notes}.focus()")
+            maker = "document.querySelector('input[name$=\"-maker\"]')"
+            q(CATCH.format(name=json.dumps(q(maker + '.name'))))
+            q(TYPE.format(box=maker, text=json.dumps('Typed, then Enter')))
+            q(f"{maker}.focus()")
             page.key('Enter')
             page.wait(0.8)
             check("Enter in a box of a page with no button of its own (a model's) saves it, as Save does", q('JSON.stringify(window.caught)'), json.dumps(['Typed, then Enter']))
+            q("document.getElementById('undobtn').click()")
+            page.wait(0.5)
+
+            # ---- the boxes that grow with their words ({% grows %}): notes, and a name where its place is narrow
+            notes, title = "document.querySelector('textarea[name$=\"-notes\"]')", "document.querySelector('.head textarea[name$=\"-name\"]')"
+            stands = lambda box: json.loads(q(f"JSON.stringify((() => {{ const b = {box}, r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), b.scrollHeight <= b.clientHeight + 1]; }})())"))
+            at_end = lambda box: q(f'{box}.focus(); {box}.setSelectionRange({box}.value.length, {box}.value.length)')
+            was = {box: (q(f'{box}.value'), stands(box)) for box in (notes, title)}
+            at_end(notes)
+            page.key('Enter')
+            page.type('a line of its own')
+            grown = stands(notes)
+            check('Enter in Notes begins a line, and the box is taller by it, no wider, with nothing in it out of sight',
+                  (q(f'{notes}.value'), grown[0], grown[1] > was[notes][1][1], grown[2]), (was[notes][0] + '\na line of its own', was[notes][1][0], True, True))
+            q("document.getElementById('undobtn').click()")
+            page.wait(0.5)
+            check('...and Undo gives it back what it held, and its height', (q(f'{notes}.value'), stands(notes)), was[notes])
+            at_end(title)
+            page.paste(' with words enough\nfor two lines of a panel')
+            grown, held = stands(title), was[title][0] + ' with words enough for two lines of a panel'
+            check('a name too long for its place folds in its box, and a line break put into it is a space',
+                  (q(f'{title}.value'), grown[0], grown[1] > was[title][1][1], grown[2]), (held, was[title][1][0], True, True))
+            q(CATCH.format(name=json.dumps(q(title + '.name'))))
+            page.key('Enter')
+            page.wait(0.8)
+            check('...in which Enter saves', (q('JSON.stringify(window.caught)'), q(f'{title}.value')), (json.dumps([held]), held))
             q("document.getElementById('undobtn').click()")
             page.wait(0.5)
         else:
@@ -324,7 +373,7 @@ def main():
         # ---- leaving with something typed: each of the three answers
         page.editing(True)
         page.go('/people/')
-        role = "document.querySelector('table.list tbody tr input[name$=\"-role\"]')"
+        role = "document.querySelector('table.list tbody tr [name$=\"-role\"]')"
         was = q(role + '.value')
         typed = lambda text: (q(TYPE.format(box=role, text=json.dumps(text))), page.wait(0.5))
         leave = lambda: (q("document.querySelector('.topbar nav a[href=\"/inventory/\"]').click()"), page.wait(0.6))
@@ -345,9 +394,9 @@ def main():
         check('Ctrl+S saves the page (and what was there is put back)', (q(role + '.value'), q("document.getElementById('savebtn').disabled"), q("document.querySelector('.stage .notice.good') !== null")), (was, True, True))
         # (On a phone the stage, and what a save said at its head, stands under the panel, below the window's foot: it is
         # said under the bar as well. A person's own page, their title typed and put back.)
-        page.size(390, 740)
+        page.size(390, 560)          # (as low as that, so that it is below the foot in a browser with no finger too, whose panel is shorter)
         page.go(q("document.querySelector('table.list tbody tr a[href^=\"/people/\"]').getAttribute('href')"))
-        title = "document.querySelector('input[name$=\"-role\"]')"
+        title = "document.querySelector('[name$=\"-role\"]')"
         own = q(title + '.value')
         for text in ('Changed by the check', own):
             q(TYPE.format(box=title, text=json.dumps(text)))
@@ -394,6 +443,15 @@ def main():
         check('the account menu opens', q("document.querySelector('details.menu.who').open"))
         page.key('Escape')
         check('...and Esc closes it, the keyboard back on what opened it', (q("document.querySelector('details.menu.who').open"), q("document.activeElement?.matches?.('details.menu.who > summary')")), (False, True))
+        # (The menu is the form that logs out: Enter on a choice of Theme in it sent it.)
+        at = q('location.pathname')
+        q("document.querySelector('details.menu.who > summary').click()")
+        q("document.querySelector('input[name=theme][value=dark]').focus(); document.querySelector('input[name=theme][value=dark]').click()")
+        page.key('Enter')
+        page.wait(1.0)
+        check('Enter on a choice of Theme leaves the page as it is, logged in, with the theme chosen', (q('location.pathname'), q("document.querySelector('details.menu.who') !== null"), q("getComputedStyle(document.documentElement).colorScheme")), (at, True, 'dark'))
+        q("document.querySelector('input[name=theme][value=\"\"]').click()")
+        page.key('Escape')
         page.go('/design/')
         q("document.querySelector('button[data-ask]').focus(); document.querySelector('button[data-ask]').click()")
         page.wait(0.4)
@@ -468,18 +526,53 @@ def main():
         page.editing(True)
         shape = lambda: (q("getComputedStyle(document.querySelector('.tablewrap table')).display"), q("document.documentElement.scrollWidth > innerWidth + 1"),
                          q("(() => { const w = document.querySelector('.tablewrap'); return w.scrollWidth > w.clientWidth + 1; })()"))
-        page.size(1120, 900)
-        page.go('/inventory/?view=list', settle=0.8)          # (its eight columns, as boxes: too wide for a stage this size)
+        page.size(1000, 900)
+        page.go('/inventory/?view=list', settle=0.8)          # (its columns, as boxes: too wide for a stage this size, a scrollbar beside it or none)
         check('a list with more boxes than its stage has room for is edited as cards, and nothing scrolls sideways', shape(), ('block', False, False))
         page.size(1600, 900)
         page.wait(0.8)
         check('...and is a list again in a window that has the room', shape(), ('table', False, False))
-        page.size(1120, 900)
+        page.size(1000, 900)
         page.wait(0.8)
         check('...and cards again in the smaller one, without being measured again (the room it needs is its own: core.css)', shape(), ('block', False, False))
-        page.size(1120, 900)
+        page.size(1180, 900)          # (a tablet lying down, its boxes wide enough for what is in them)
         page.go('/people/', settle=0.8)
         check('People is still edited as a list beside the panel in a window of middling width', shape(), ('table', False, False))
+        page.editing(False)
+
+        # ---- Edit moves nothing but what it adds: a list's rows and columns stand where they stood, and the row being read keeps its place
+        page.size(1600, 900)
+
+        def switched():
+            q("document.getElementById('editmode').click()")
+            page.wait(0.6)
+            page.settled()
+            page.wait(0.4)
+
+        stands = ("""(() => { const table = document.querySelector('#results table.list'); const at = (els, side) => els.map((el) => [el.textContent.trim().slice(0, 20), Math.round(el.getBoundingClientRect()[side])]);
+          return JSON.stringify({ columns: at([...table.tHead.rows[0].cells], 'left'), rows: at(window.UI.rowsIn(table), 'top').map(([, top]) => top) }); })()""")
+        for path, what in (('/settings/users/', 'Users'), ('/settings/types/', 'Device types'), ('/settings/roomtypes/', 'Room types')):
+            page.go(path, settle=0.6)
+            was = json.loads(q(stands))
+            switched()
+            now = json.loads(q(stands))
+            moved = [(a[0], a[1], b[1]) for a, b in zip(was['columns'], now['columns']) if abs(a[1] - b[1]) > 1]
+            moved += [(f'row {n + 1}', a, b) for n, (a, b) in enumerate(zip(was['rows'], now['rows'])) if abs(a - b) > 1][:3]
+            check(f'{what}: Edit turned on moves no column and no row', (moved, len(now['columns']) - len(was['columns'])), ([], 0))
+            switched()
+        page.go('/people/?view=list', settle=0.6)
+        if q("window.UI.rowsIn(document.getElementById('results')).length") > 40:
+            q('scrollTo(0, document.documentElement.scrollHeight * 0.6)')
+            page.wait(0.3)
+            read = q("window.UI.rowAt(window.UI.rowsIn(document.getElementById('results')), innerHeight / 3)")
+            stood = lambda: q(f"Math.round(window.UI.rowsIn(document.getElementById('results'))[{read}].getBoundingClientRect().top)")
+            first = stood()
+            switched()
+            check('Edit turned on far down a long list: the row being read keeps its place in the window', abs(stood() - first) <= 1)
+            switched()
+            check('...and keeps it as Edit is turned off', abs(stood() - first) <= 2)
+        else:
+            check('a list of more than forty people to read down (the copy has none)', False)
         page.size(1440, 900)
         page.editing(False)
 
@@ -514,15 +607,18 @@ def main():
         tag = q("document.querySelector('#stack a[data-set^=\"tag=\"]')?.dataset.set || ''")
         if tag:
             page.go(f'/downloads/?{tag}', settle=0.8)
-            folded = q("document.querySelector('.head input.title')?.closest('details')?.open ?? null")
-            box = json.loads(q("JSON.stringify(document.querySelector('.head input.title').getBoundingClientRect())"))
+            named = "document.querySelector('.head :is(input.title, .title > textarea)')"
+            folded = q(named + "?.closest('details')?.open ?? null")
+            box = json.loads(q(f"JSON.stringify({named}.getBoundingClientRect())"))
             page.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
             page.key('a', ctrl=True)
             page.type('A B')
             page.wait(0.3)
-            check("a name with a space typed into a box in a fold's heading (a tag's, with Edit on) is in the box, and the fold stays as it was",
-                  (q("document.querySelector('.head input.title').value"), q("document.activeElement === document.querySelector('.head input.title')"),
-                   q("document.querySelector('.head input.title').closest('details')?.open ?? null")), ('A B', True, folded))
+            as_it_was = lambda: (q(named + '.value'), q(f"document.activeElement === {named}"), q(named + ".closest('details')?.open ?? null"))
+            check("a name with a space typed into a box in a fold's heading (a tag's, with Edit on) is in the box, and the fold stays as it was", as_it_was(), ('A B', True, folded))
+            # (An older browser takes a space typed there for a press of the heading the box stands in, with no pointer: that press, made here.)
+            q(named + ".closest('summary')?.click()")
+            check('...as it does when the browser takes that space for a press of the heading', as_it_was(), ('A B', True, folded))
             q("document.querySelector('form[data-track]').reset()")          # (nothing is saved: what was typed is let go of)
             page.wait(0.3)
         else:

@@ -31,34 +31,36 @@ name, title, email, phone, building or room), **Cards** or **List** (the default
   six they fold away behind the person's heading, with a box to find one (and in a building of more than a hundred,
   the box finds them on the server as it is typed). Their page's **Building** line leads to that building's people
   too.
-- The **Location** column shows each person's building and their rooms in it, and **Contact** their email address with
-  their phone number under it. Each of these headings, and **Name**, sorts by both of its things in turn (Name: by
+- The **Location** column shows each person's building and their rooms in it (their rooms alone, with a building
+  chosen in the panel), and **Contact** their email address with their phone number under it. A column nobody listed
+  has anything in is left out. Each of these headings, and **Name**, sorts by both of its things in turn (Name: by
   last name, then by first name; Location: by building, then by room). For Contact: click it to sort by email (the
   heading then says Email), again to reverse, again to sort by phone, again to reverse, and once more for email.
   Reversed, the people with no address or no number come first, which is the quick way to see who is missing one.
 
 ## Adding and changing people
 
-- **Add person** in the toolbar adds someone, Edit on or not: the building (the one open in the panel, to begin with),
+- **Add person** over the list adds someone, Edit on or not: the building (the one open in the panel, to begin with),
   then a room of it. With Edit on, rows and cards are editable: name, title, email, phone, building and room, and the
   trash icon deletes someone on Save. What they carry and any login they have go with them; an admin is told first,
   and by the save, what else does: the login by its address, how many files and folders are kept for them, and the
   buildings whose files they manage. A login's own entry has no trash icon: the login it is using would go with it.
-- **A building, then its rooms.** A person's room boxes offer the rooms of the building chosen beside them, each by
-  its name there ("22 – Lab"); a room of another building is refused, and the save says whose it is. Choosing another
-  building moves the person: their room boxes empty at once, as Save will let those rooms go, and offer the new
-  building's (choosing the first one again puts them back). Save says who moved where ("Avery Collins moved to
-  Lakeview HS."), and so does the activity log.
+- **A building, then its rooms.** A person's room boxes offer the rooms of the building chosen beside them, each by its
+  name there ("22 – Lab"), and take a room's number or its name alone ("22") where one room there is called that; a room
+  of another building is refused, and the save says whose it is. Choosing another building moves the person: their room
+  boxes empty at once, as Save will let those rooms go, and offer the new building's (choosing the first one again puts
+  them back). Save says who moved where ("Avery Collins moved to Lakeview HS."), and so does the activity log.
 - Equipment is shown as chips. With Edit on, the × on a chip takes it off the person on Save (a portable device is
   removed; a device on the map stays there, unassigned), and **Add** selects a model to add a portable device.
 - A person's page shows contact details, their building and rooms, and equipment. With Edit on, the same page edits
   them in place (a **Building** box above their rooms), along with the photo, notes and portable devices, and offers
-  **Merge or delete** (one's own page, Merge alone). Merged, the entry kept stays based in its building (or takes the
-  other's, if it has none), and the other's rooms in another building are let go, which the save says. Where both have
-  a login, the entry kept keeps its own, and the other's goes: if that one had been set up, the save says so to an
-  admin (and the activity log, whoever merged them), and whether the one kept is set up. **Add equipment**, over their
-  equipment, adds something they carry by its model, Edit on or not: with Edit off it is added by itself, at once, and
-  changes nothing they have; with Edit on, with the page's Save.
+  **Merge or delete** (one's own page, Merge alone). What someone carries is deleted with them, and devices on the map
+  assigned to them stay, unassigned. Merged, the entry kept stays based in its building (or takes the other's, if it
+  has none), and the other's rooms in another building are let go, which the save says. Where both have a login, the
+  entry kept keeps its own, and the other's goes: if that one had been set up, the save says so to an admin (and the
+  activity log, whoever merged them), and whether the one kept is set up. **Add equipment**, over their equipment, adds
+  something they carry by its model, Edit on or not: with Edit off it is added by itself, at once, and changes nothing
+  they have; with Edit on, with the page's Save.
 - For an admin, a person's page also holds the files kept for them (documents, videos, anything to keep safe), under
   **Files** in its panel: **Add files** adds more (Edit off, as soon as they are chosen), and with Edit on the trash
   icon deletes one, with Save. Deleting the person deletes their files; merging two people keeps both sets. And, while

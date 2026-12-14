@@ -277,7 +277,8 @@ backups/.lock   Lets backups and restores take turns, one at a time. It stays wh
 hosting.json    Settings: port, host names, HTTPS, updates, backups, logging in, files' access, and the
                 name and colors.
 geneseeer.log   The activity log (.log.1 and .log.2 are the files before it).
-downloads.log   Files downloaded, by logins and by their links (.log.1 is the file before it): read with the activity log.
+downloads.log   Files downloaded or viewed, by logins and by their links (.log.1 is the file before it): read with
+                the activity log.
 errors.log      Technical details of errors (.log.1 is the file before it).
 secret_key      The key that signs login sessions.
 installation    This installation's own identifier: its backups are marked with it, and its cookies
@@ -288,6 +289,7 @@ running.json, running.lock    There while the server runs, and gone when it stop
 restoring       There while a backup is being restored. Left behind only by a restore that the
                 server stopped under: the Backups page then says to restore that backup again.
 uploads/        Temporary files for uploads and downloads. Cleared daily.
+cache/          Copies of pictures, made for showing. Made again when needed, so safe to delete.
 start/          Optional: catalog and map files to import on the first run.
 
 Leave these files as they are while the server runs. To move the installation, stop it and copy

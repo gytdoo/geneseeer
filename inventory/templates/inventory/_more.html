@@ -1,6 +1,9 @@
 {% comment %}Under a long list: how much of it is drawn, and a way to draw more. Wants rows (those drawn), found (how many
-there are in all) and more (how many "Show more" would draw; nothing when these are all); things says what is counted
-("rows", where the page's own count at the top is of something else: items, by their quantities). See pages.some.{% endcomment %}
-{% load assets %}{% if more %}<p class="more"><span>Showing the first {{ rows|length|num }} of {{ found|num }}{% if things %} {{ things }}{% endif %}.</span>
-  <a class="btn small" href="{% narrowed rows=more %}" data-set="rows={{ more }}" data-keep>Show more</a>
-  <a class="btn small" href="{% narrowed rows=found %}" data-set="rows={{ found }}" data-keep>Show all {{ found|num }}</a></p>{% endif %}
+there are in all) and more (how many "Show more" would draw; nothing when it would draw no more); things says what is
+counted ("rows", where the page's own count at the top is of something else: items, by their quantities). One page
+draws so many rows at the most (pages.MOST): a longer list offers that many, and drawn so far says how the others
+are reached. See pages.some.{% endcomment %}
+{% load assets %}{% with all=found|most %}{% if more %}<p class="more"><span>Showing the first {{ rows|length|num }} of {{ found|num }}{% if things %} {{ things }}{% endif %}.</span>
+  {% if more < all %}<a class="btn small" href="{% narrowed rows=more %}" data-set="rows={{ more }}" data-keep>Show more</a>{% endif %}
+  <a class="btn small" href="{% narrowed rows=all %}" data-set="rows={{ all }}" data-keep>{% if all < found %}Show {{ all|num }}{% else %}Show all {{ found|num }}{% endif %}</a></p>
+{% elif rows|length < found %}<p class="more"><span>Showing the first {{ rows|length|num }} of {{ found|num }}{% if things %} {{ things }}{% endif %}, the most on one page. Search, filter or sort the list to see the others.</span></p>{% endif %}{% endwith %}

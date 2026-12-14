@@ -165,7 +165,7 @@
     if (!box) return;
     if (twinOf(box) && box.value.trim() !== of(box).picked) twinOf(box).value = '';         // (no longer the name picked: its key goes)
     clearTimeout(of(box).timer);
-    of(box).timer = setTimeout(() => look(box), 150);
+    of(box).timer = setTimeout(() => look(box), window.UI.ms('--t-suggest'));
   });
   document.addEventListener('keydown', async (e) => {
     const box = e.target.closest?.('input[data-finds]');
@@ -199,7 +199,7 @@
   document.addEventListener('focusout', (e) => { if (e.target.matches?.('input[data-finds]')) shut(e.target); });
   // A press on one of the list takes it, and the box keeps the keyboard (a finger's too: the tap is the press).
   const optionAt = (e) => e.target.closest?.('[role=option]');
-  const boxOf = (option) => (option?.parentElement.id ? document.querySelector(`input[data-finds][aria-controls="${CSS.escape(option.parentElement.id)}"]`) : null);
+  const boxOf = (option) => (option?.parentElement?.id ? document.querySelector(`input[data-finds][aria-controls="${CSS.escape(option.parentElement.id)}"]`) : null);
   document.addEventListener('pointerdown', (e) => { if (boxOf(optionAt(e))) e.preventDefault(); });
   document.addEventListener('click', (e) => {
     const option = optionAt(e);

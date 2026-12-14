@@ -35,7 +35,7 @@ from django.utils.text import get_valid_filename
 
 from config import hosting
 
-from . import cables, geometry
+from . import cables, geometry, pictures
 from .pictures import PictureField, is_one
 
 UNKNOWN_PORT = 'n/a'       # the one port name that means "on this switch, port not identified yet"
@@ -380,6 +380,12 @@ def size(text):
     return f'{m.group(1)} {unit}'
 
 
+def kept_lines(said):
+    """Notes as a page's box sent them, as they are kept: on the lines they were typed on, without the spaces that end a line
+    or the empty lines before the first and after the last."""
+    return '\n'.join(line.rstrip() for line in str(said or '').splitlines()).strip()
+
+
 # What the memory and storage boxes offer as you type.
 SIZES = {'memory': ['4 GB', '8 GB', '16 GB', '18 GB', '24 GB', '32 GB', '64 GB'],
          'storage': ['32 GB', '64 GB', '128 GB', '256 GB', '512 GB', '1 TB', '2 TB']}
@@ -515,7 +521,13 @@ class Product(models.Model):
 
     @property
     def picture_url(self):
-        return self.picture.url if self.picture else ''
+        """The address its picture is shown at, everywhere it is ('' without one): cut to the product (pictures.trimmed)."""
+        return pictures.address(self.picture.name)
+
+    @property
+    def picture_size(self):
+        """How wide and how tall its picture is as it is shown, or None: on its own page, which keeps the room for it."""
+        return pictures.size(self.picture.name) if self.picture else None
 
     @property
     def family(self):
@@ -1194,7 +1206,8 @@ class Item(models.Model):
         """The lines of a page's item editor (how many, model, memory, storage, notes) as rows for fill(). A line
         that is there already says which it is ("id"), and one marked for deletion ("gone": its id) is left out. Its
         model is the one picked into its box, by its number, or else the text there taken as typed (picks)."""
-        lists = {key: [' '.join(v.split()) for v in post.getlist(f'{prefix}-{key}')] for key in ('qty', 'mem', 'sto', 'inote', 'id')}
+        lists = {key: [' '.join(v.split()) for v in post.getlist(f'{prefix}-{key}')] for key in ('qty', 'mem', 'sto', 'id')}
+        lists['inote'] = [kept_lines(v) for v in post.getlist(f'{prefix}-inote')]
         at = lambda key, n: lists[key][n] if n < len(lists[key]) else ''
         gone = set(post.getlist(f'{prefix}-gone'))
         rows = [{'id': at('id', n), 'quantity': at('qty', n), 'name': what, 'model_id': pk, 'memory': at('mem', n), 'storage': at('sto', n), 'notes': at('inote', n)}
@@ -1271,7 +1284,7 @@ class Item(models.Model):
             raise ValidationError(f'Enter a quantity for "{name}".')
         if not 0 <= self.quantity <= 100000:
             raise ValidationError(f'Enter a quantity from 0 to 100,000 for "{name}".')
-        notes = str(row.get('notes') or '').strip()
+        notes = kept_lines(row.get('notes'))
         if len(notes) > 200:                    # (refused, as too long a name is, rather than cut without a word)
             raise ValidationError(f'The notes on "{name}" are {len(notes)} characters; the maximum is 200.')
         self.product, self.name = product or Product.match(name, known), name

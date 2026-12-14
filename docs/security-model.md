@@ -22,6 +22,7 @@ HTTPS, the certificate and reverse proxies are set out in [Running it on a serve
 - [Failed logins](#failed-logins)
 - [Request limits](#request-limits)
 - [What pages may do](#what-pages-may-do)
+- [Files opened and looked at](#files-opened-and-looked-at)
 - [Pictures and files brought in](#pictures-and-files-brought-in)
 - [The activity log](#the-activity-log)
 - [Cookies](#cookies)
@@ -35,9 +36,7 @@ exact address, and nothing else. This includes pictures: a tracing image is serv
 building, a person's photo only to logins that can open People and are shown that person (and to the person's own
 login), and a reference photo only to logins given photos that can see the room, device or wall jack it is of. A file
 in Downloads is served only to a login given that kind of file (for a device's own, one that can see the device; for a
-person's own, that person and the admins), always as a download (`Content-Disposition: attachment`,
-`application/octet-stream`, `nosniff`, a sandboxing Content-Security-Policy, not stored by the browser); anyone else
-is told there is no such file.
+person's own, that person and the admins); anyone else is told there is no such file.
 
 ## Files by their links
 
@@ -134,7 +133,7 @@ is set up); past that it is busy, and says to try again in a moment.
 | A body sent in pieces (chunked), its size not said beforehand | Refused, from everyone |
 | A request's head | It must arrive within 15 seconds |
 | What a request sends with it | Within 15 seconds more, and a second for every 16 KB of it; an upload from a login that may send it takes as long as it takes, once the server has accepted it |
-| Connections at a time | 128, of which at most 48 send files; past that, a download is answered 503 |
+| Connections at a time | 128, of which at most 48 send files and 48 play a video or a recording; past that, a download is answered 503 |
 | A browser that stops taking a file | Waited for up to five minutes, then the file is cut |
 | Someone not logged in | Nothing larger than a form, but a photo as they set up their account (twelve at a time from one address) and a backup to a new installation's setup link (up to 250 MB) |
 
@@ -153,7 +152,8 @@ logged in sends nothing larger than a form but a photo as they set up their acco
 address) and a backup to a new installation's setup link while the link works (up to 250 MB), and each keeps to its
 time.
 
-The server answers 128 connections at a time, and at most 48 of them send files: past that, a download is answered
+The server answers 128 connections at a time, and at most 48 of them send files (and 48 a part of a video or a
+recording, as it plays): past that, a download is answered
 503, "busy sending files, try again in a moment", so that a class fetching one large file, or anyone fetching it over
 and over, never leaves the rest unanswered or slows their pages much. A browser that stops taking a file (a download,
 a backup, a list) is waited for up to five minutes, a download keeping its place; past that the file is cut, and
@@ -174,6 +174,30 @@ with. Pages cannot be framed by other sites and are not stored by shared caches.
 
 Entered text is always displayed as text and never executed, on the map, in Settings and in exports.
 
+## Files opened and looked at
+
+A file's name decides how it is sent, and nothing in the file does. A PDF, a picture, a video, a recording or a .txt file
+is sent as that one type, for the browser to open; everything else is sent to be saved (`Content-Disposition:
+attachment`, `application/octet-stream`). A web page (.html) or a drawing (.svg) is always saved: opened at the app's own
+address, it would be a page of the app's. Every file goes with `nosniff` and a Content-Security-Policy of its own that
+lets it run nothing and load nothing from anywhere else, and the browser is told to keep none of it.
+
+A [preview](downloads.md#previews) is asked for at the file's own address and passes every check its download does: who
+its access lets in, the network, the password. Nothing in an uploaded file is trusted, and none is given more time or
+memory than was set beforehand:
+
+| The file | What is done with it |
+|:---|:---|
+| A picture | Never in a page as it came: the server makes a copy of the picture alone, without whatever else its file carries, one at a time, and shows that. One over 64 MB or 50 million pixels is not opened, and one whose opening has brought the server down twice is not opened again |
+| Text, a sheet | The first 128 KB, always as text, whatever it says. Characters that draw nothing are shown as signs, and those that turn the direction of the letters after them are left out |
+| A .zip | Its own list of names is read, up to 1 MB of it. Nothing is unpacked, so a zip made to fill a disk is a list of names |
+| A PDF | Shown by the browser's own viewer, walled off from the page it stands in |
+| A video, a recording | Played by the browser from the file, a part at a time |
+
+The text of a device's or a model's file, or of any file that holds a private key, is sent only once **Show contents** is
+pressed. A picture's copies are kept by the browser for a day, but never those of a file that has a password, is for admins
+only or is kept in the network; nor is the page such a file is looked at on.
+
 ## Pictures and files brought in
 
 Uploaded pictures are verified to be images (PNG, JPEG, WebP or GIF) and re-encoded, which also removes embedded
@@ -185,7 +209,7 @@ Passwords are stored hashed and cannot be read back. Backups contain no login se
 ## The activity log
 
 The activity log records logins, failed logins, changes with who made them (moving things about on the map is not
-noted move by move), and lists taken away as exports; files downloaded go to a log of their own beside it
+noted move by move), and lists taken away as exports; files downloaded or looked at go to a log of their own beside it
 (downloads.log, read with it on Settings → Activity), so that anyone taking a public file over and over, or anyone as
 the guest, never pushes out the rest; the same file taken by the same login, or from the same address, is one line in
 ten minutes, the next saying how many more.
@@ -203,7 +227,7 @@ ten minutes, so the log is not filled by someone knocking.
 
 Every cookie is named for its installation (a few characters worked out from its `installation` file), so that two
 installations on one machine, whose cookies a browser keeps together, never read or replace each other's: logging into
-one, switching Edit or opening a floor there leaves the other as it was.
+one, switching Edit, choosing a theme or opening a floor there leaves the other as it was.
 
 ## The data folder and the service
 

@@ -216,7 +216,7 @@ class DeviceLinkTests(Base):
         type(self.floor.building).objects.update(hidden=False)
         self.client.logout()
         access.set_guest(True)
-        self.client.post('/accounts/login/', {'username': '', 'password': ''})
+        self.client.post('/accounts/login/', {'guest': '1'})
         got = self.client.get(self.url)
         self.assertEqual(got.status_code, 200, got.content)
         self.assertEqual((got.json()['links'], got.json()['pages']), ([], []))

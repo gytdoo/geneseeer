@@ -17,7 +17,7 @@
   <a href="CHANGELOG.md">Changes</a>
 </p>
 
-![The map of a school's first floor: rooms, devices and cable runs, a camera's field of view in the cafeteria, the legend, and the camera's own panel at the left](docs/screenshots/map.png)
+![The map of a school's first floor: rooms, devices and cable runs, a camera's field of view in the cafeteria, and the camera's own panel at the left](docs/screenshots/map.png)
 
 Geneseeer is a self-hosted web app for mapping buildings and the IT equipment in them. It shows interactive floor
 plans with every device, wall jack and cable run, and keeps an inventory of equipment, the people it is assigned to,
@@ -38,13 +38,13 @@ home.
 | **[Wiring as it is traced](docs/map.md#wiring)** | A device, its wall jack, the patch panel port and the switch port, each filled in as it is found. Cable runs are drawn by hand or routed along the hallways to the wiring closet. |
 | **[Inventory and models](docs/inventory.md)** | Every device on the map, in carts, in storage or with a person. A catalog of models with pictures, manuals and supplies. Lists export to Excel, CSV and PDF. |
 | **[People](docs/people.md)** | Staff by building and room, with the equipment assigned to them. Contacts import and export as vCard or CSV. |
-| **[Downloads](docs/downloads.md)** | Installers, drivers, firmware and forms, in folders with tags: general files, each building's, and each model's and device's. A file or a folder is shared by its link: public, with a password, or for those who log in. |
+| **[Downloads](docs/downloads.md)** | Installers, drivers, firmware and forms, in folders with tags: general files, each building's, and each model's and device's. Pictures, PDFs, videos, text and what is in a .zip are shown before anything is downloaded. A file or a folder is shared by its link: public, with a password, or for those who log in. |
 | **[Roles and permissions](docs/accounts.md)** | Admins, email logins, a guest, or permissions of a login's own, checked on the server for every request. Buildings can be hidden. |
 | **[Email logins with approval](docs/accounts.md#email-logins)** | With email logins on, everyone in People can log in with their email address. They set up their own account, and an admin approves it. |
 | **[Backups as one file](docs/backups.md)** | Taken on a schedule and kept in as many places as you like. Download one as a `.zip`, and restore it on any copy. |
 | **[Signed self-updates](docs/updates.md)** | The binary updates itself from this repository's releases when an admin asks, and installs only a release signed by its publisher. |
 | **[HTTPS](docs/server.md#https)** | With a certificate of its own, or behind nginx or Caddy. |
-| **[One program](docs/install.md)** | A single binary for 64-bit x86 Linux, or the source with Python 3.10 or newer. No database server, no Docker, no Node. Every page works on a phone. |
+| **[One program](docs/install.md)** | A single binary for 64-bit x86 Linux, or the source with Python 3.10 or newer. No database server, no Docker, no Node. Every page works on a phone, light or dark. |
 
 ## Screenshots
 
@@ -67,6 +67,16 @@ home.
     <td width="50%" valign="top">
       <a href="docs/screenshots/downloads.png"><img src="docs/screenshots/downloads.png" width="360" alt="Downloads: general files with their tags, sizes, checksums and notes"></a><br>
       <b>Downloads</b>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/dark.png"><img src="docs/screenshots/dark.png" width="360" alt="The same floor in dark mode: the rooms and the cables keep a color of their own each"></a><br>
+      <b>Dark mode</b>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/cards.png"><img src="docs/screenshots/cards.png" width="360" alt="A folder of photos in Downloads as cards, each file under its own picture"></a><br>
+      <b>Files as cards</b>, each under its picture
     </td>
   </tr>
   <tr>
@@ -116,7 +126,7 @@ On a server, give Geneseeer a folder of its own, start it on boot as a system se
 ## Try it with sample data
 
 Demopolis Public Schools is a made-up school district to try Geneseeer with: 35 buildings with their floors, rooms,
-devices, wiring and files, and 1,883 people. Every name in it is invented.
+devices, wiring and files, and 1,883 people. Its schools, its people and everything in it are invented.
 
 1. Download `geneseeer` and `geneseeer-demopolis.zip` from the [latest release](../../releases/latest), into a new
    folder.

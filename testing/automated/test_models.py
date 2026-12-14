@@ -1,4 +1,5 @@
 """The catalog's models as one thing each: who may delete one, and what goes with it."""
+import re
 import shutil
 import signal
 import tempfile
@@ -7,8 +8,9 @@ from pathlib import Path
 
 from django.test import TransactionTestCase
 
+from config import hosting
 from inventory import access
-from inventory.models import Building, Device, Floor, Item, Person, Product, Role, Room
+from inventory.models import Building, Device, DeviceType, Floor, Item, Person, Product, Role, Room
 from .base import Base
 
 
@@ -99,6 +101,27 @@ class OneNameTests(Base):
         self.assertFalse(said['ok'])
         self.assertEqual(Product.objects.get(pk=lenovo.pk).label, 'Lenovo 300e')
         self.assertIn('needs a letter or a number', self.save(**{'new-name': '— —'})['message'])
+
+    def test_a_model_added_leads_to_its_page(self):
+        """Found in the last pass over 1.2: a model added stands somewhere in a list of hundreds, and is often added to be
+        opened next (its picture, its supplies): the note of the save leads to it."""
+        said = ' '.join(str(m) for m in self.client.post('/inventory/', {'new-maker': 'Epson', 'new-name': 'PowerLite <1>'}, follow=True).context['messages'])
+        added = Product.objects.get(maker='Epson')
+        self.assertIn('Saved. Added Epson PowerLite &lt;1&gt;. <a class="goto" href="/inventory/models/%s/">Open its page ' % added.pk, said)
+
+    def test_what_a_merge_and_a_deletion_do_is_asked_and_only_a_model_is_taken_where_only_one_will_do(self):
+        """Found in the last pass over 1.2: choosing a model to merge this one into, and Save, deleted it without a
+        question; and the boxes that take a model of the catalog alone offered to use what was typed, which Save refused."""
+        Device.objects.create(floor=self.floor, type=self.ap, name='One', x=1, y=1, product=self.cr1)
+        page = self.client.get(f'/inventory/models/{self.cr1.pk}/').content.decode()
+        box = next(tag for tag in re.findall('<input[^>]*>', page) if f'name="m{self.cr1.pk}-merge"' in tag and 'data-pick' in tag)
+        self.assertIn('data-warns="This model is deleted, and everything recorded with it moves to the one chosen under Merge into. This cannot be undone."', box)
+        self.assertIn('data-warns-title="Save and merge?"', box)
+        for name in ('merge', 'supply'):
+            self.assertIn(' data-known ', next(tag for tag in re.findall('<input[^>]*>', page) if f'name="m{self.cr1.pk}-{name}"' in tag and 'data-pick' in tag), name)
+        self.assertIn('data-says="1 item recorded as this model stays where it is, without a model."', page)
+        bob = Person.objects.create(last_name='Bob')
+        self.assertIn('data-warns-title="Save and merge?"', next(tag for tag in re.findall('<select[^>]*>', self.client.get(f'/people/{bob.pk}/').content.decode()) if f'name="p{bob.pk}-merge"' in tag))
 
     def test_the_database_itself_keeps_two_models_from_one_key(self):
         from django.db import IntegrityError, transaction
@@ -429,6 +452,21 @@ class CatalogFileTests(Base):
             if f.attname not in ('id', 'uid', 'added', 'updated'):
                 self.assertEqual(kept[f.attname], getattr(saved, f.attname), f.attname)
 
+    def test_notes_come_on_the_lines_they_were_typed_on(self):
+        """Found in review of 1.2: a model's notes are typed on lines of their own, and a catalog file carries them so,
+        but the import ran them together into one."""
+        import io
+        from inventory import catalog
+        Product.objects.create(maker='Dell', name='Latitude 5420', notes='Field units\nSpare chargers: IT office')
+        out = io.BytesIO()
+        catalog.save_to(out)
+        Product.objects.all().delete()
+        out.seek(0)
+        self.assertEqual((catalog.bring_in(out), Product.objects.get().notes), ((1, 0), 'Field units\nSpare chargers: IT office'))
+        # (As a page's own box is taken: without the spaces that end a line, and no longer than notes may be.)
+        catalog.bring_in(catalog_file({'maker': 'Dell', 'name': 'Latitude 3140', 'notes': ' \r\nOne \r\n\r\nTwo\n'}, {'maker': 'Dell', 'name': 'Long', 'notes': 'x' * 199 + '\ny' * 9}))
+        self.assertEqual([p.notes for p in Product.objects.filter(name__in=('Latitude 3140', 'Long')).order_by('name')], ['One\n\nTwo', 'x' * 199])
+
     def test_half_a_character_pair_in_a_file_is_read_as_one_that_could_not_be_read(self):
         import io
         import zipfile
@@ -692,6 +730,119 @@ class CatalogSizeTests(Base):
             text = ''.join(map(chr, range(start, min(start + 4096, sys.maxunicode + 1))))
             self.assertEqual(plain(text), was(text), hex(start))
         self.assertEqual([plain(x) for x in ('Asus CR1100CK', 'RS+', 'a_b', 5)], ['asuscr1100ck', 'rs+', 'ab', '5'])
+
+
+class ShownPictureTests(Base):
+    """A model's picture is kept as it came and shown cut to the product in it: a copy without the empty border, made
+    when it is first asked for, kept in cache/ (pictures.trimmed)."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.it)
+
+    def drawn(self, border, thing=(200, 40, 40), size=(640, 480), at=(220, 190, 420, 290), mode='RGB'):
+        """A picture: a block of one color (thing) where at says, on a border of another."""
+        from PIL import Image
+        made = Image.new(mode, size, border)
+        made.paste(thing, at)
+        return made
+
+    def model(self, made, name='AP-515'):
+        """A model whose picture is this one, as an upload keeps it."""
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        out = io.BytesIO()
+        made.save(out, 'PNG')
+        return Product.objects.create(maker='Aruba', name=name, kind='Access Point', picture=SimpleUploadedFile('ap.png', out.getvalue(), content_type='image/png'))
+
+    def sent(self, model):
+        """What its address sends, as a picture."""
+        import io
+        from PIL import Image
+        answer = self.client.get(model.picture_url)
+        self.assertEqual(answer.status_code, 200)
+        self.assertEqual(answer['Cache-Control'], 'private, max-age=31536000, immutable')
+        return Image.open(io.BytesIO(b''.join(answer.streaming_content)))
+
+    def test_the_empty_border_round_a_product_is_not_shown(self):
+        for n, (border, thing, mode) in enumerate((((255, 255, 255), (200, 40, 40), 'RGB'), ((247, 246, 244), (30, 30, 30), 'RGB'),       # white, off-white,
+                                                   ((255, 255, 255, 0), (10, 10, 10, 255), 'RGBA'), ((255, 255, 255, 255), (90, 90, 200, 255), 'RGBA'))):       # see-through, and white in a picture that could be
+            model = self.model(self.drawn(border, thing, mode=mode), f'AP-{n}')
+            with model.picture.open() as kept:
+                from PIL import Image
+                self.assertEqual(Image.open(kept).size, (640, 480))                     # (kept whole)
+            wide, tall = self.sent(model).size
+            self.assertTrue(200 <= wide <= 208 and 100 <= tall <= 108, (border, wide, tall))          # (the block, and a hair of air)
+            self.assertEqual(model.picture_size, (wide, tall))
+            self.assertRegex(self.client.get(f'/inventory/models/{model.pk}/').content.decode(), f'<span class="shot big"><img src="{model.picture_url}" alt="" width="{wide}" height="{tall}">')
+
+    def test_what_has_no_border_is_shown_as_it_is(self):
+        from PIL import Image
+        photo = Image.linear_gradient('L').resize((640, 480)).convert('RGB')                    # a photo: its corners are not of one color
+        screen = self.drawn((8, 8, 8), (40, 90, 200), at=(20, 20, 620, 460))                    # a dark edge is the product's own
+        tight = self.drawn((255, 255, 255), at=(0, 0, 640, 480))
+        plain = self.drawn((255, 255, 255), (255, 255, 255))                                    # (nothing to be seen on it)
+        nothing = self.drawn((0, 0, 0, 0), (0, 0, 0, 0), mode='RGBA')
+        for n, made in enumerate((photo, screen, tight, plain, nothing)):
+            model = self.model(made, f'AP-{n}')
+            answer = self.client.get(model.picture_url)
+            with model.picture.open() as kept:
+                self.assertEqual(b''.join(answer.streaming_content), kept.read(), n)            # (to the byte: not made a second time)
+
+    def test_every_page_shows_the_copy(self):
+        from inventory.models import Device
+        model = self.model(self.drawn((255, 255, 255)))
+        ap = Device.objects.create(name='AP-1', type=DeviceType.objects.get(name='Access Point'), floor=self.floor, room=self.room, x=5, y=5, product=model)
+        address = model.picture_url
+        self.assertRegex(address, r'^/media/trimmed/ap-[a-z2-9]{7}\.webp$')
+        for page in (f'/inventory/models/{model.pk}/', '/inventory/', '/inventory/?view=list', '/api/models/', '/api/models/?q=aruba', f'/api/devices/{ap.pk}/', '/api/search/?q=AP-515'):
+            said = self.client.get(page).content.decode()
+            self.assertIn(address, said, page)
+            self.assertNotIn('/media/models/', said, page)
+
+    def test_it_goes_to_whom_the_picture_itself_would(self):
+        model = self.model(self.drawn((255, 255, 255)))
+        self.assertEqual(self.client.get(model.picture_url).status_code, 200)
+        for path in ('/media/trimmed/other-abcdefg.webp', '/media/trimmed/../db.sqlite3', '/media/trimmed/../trimmed/../hosting.json', '/media/trimmed/', '/media/trimmed'):
+            self.assertIn(self.client.get(path).status_code, (400, 404), path)
+        self.staff_may(map='', inventory='', device_files='', people='')
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(model.picture_url).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(model.picture_url).status_code, 302)
+
+    def test_a_copy_that_is_gone_is_made_again_and_one_that_cannot_be_made_is_not_missed(self):
+        import shutil
+        from unittest import mock
+        model = self.model(self.drawn((255, 255, 255)))
+        size = self.sent(model).size
+        shutil.rmtree(hosting.DATA / 'cache')
+        self.assertEqual(self.sent(model).size, size)
+        shutil.rmtree(hosting.DATA / 'cache')
+        with mock.patch('inventory.pictures.os.replace', side_effect=OSError('No space left on device')):
+            answer = self.client.get(model.picture_url)
+            self.assertEqual((answer.status_code, answer['Cache-Control']), (200, 'private, no-cache'))          # the picture as it was brought in, asked for again next time
+            with model.picture.open() as kept:
+                self.assertEqual(b''.join(answer.streaming_content), kept.read())
+            self.assertEqual(model.picture_size, (640, 480))
+            self.assertEqual(list((hosting.DATA / 'cache' / 'models').iterdir()), [])           # (and nothing half made is left)
+        self.assertEqual(self.sent(model).size, size)
+        model.picture.storage.delete(model.picture.name)                                        # the picture itself gone, by hand
+        shutil.rmtree(hosting.DATA / 'cache')
+        self.assertEqual(self.client.get(model.picture_url).status_code, 404)
+        self.assertEqual(self.client.get(f'/inventory/models/{model.pk}/').status_code, 200)
+
+    def test_the_copy_of_a_picture_that_is_gone_goes_with_the_day(self):
+        from inventory import backups, pictures
+        stays, goes = self.model(self.drawn((255, 255, 255)), 'AP-1'), self.model(self.drawn((255, 255, 255)), 'AP-2')
+        for model in (stays, goes):
+            self.sent(model)
+        kept = hosting.DATA / 'cache' / 'models'
+        (kept / 'half.part').write_bytes(b'RIFF')
+        goes.picture.storage.delete(goes.picture.name)
+        self.assertEqual(backups.sweep()[0], 0)                             # (the copies are not its business)
+        pictures.sweep()
+        self.assertEqual([f'models/{f.name}' for f in kept.iterdir()], [stays.picture.name])
 
 
 class CatalogFileHoldTests(TransactionTestCase):

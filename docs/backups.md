@@ -49,7 +49,9 @@ The kinds of backup, as the list on Settings → Backups names them:
 
 The list shows each backup's type (scheduled, manual, before restore, before update, before replacing a building,
 before an import, or uploaded), contents and locations. Only scheduled backups are thinned out automatically; the
-others stay until deleted.
+others stay until deleted. A backup is downloaded with Edit on or off; **Restore** and **Delete** stand beside
+**Download** with Edit on, and **Upload and restore** under the settings. Restore asks first, with your password, and
+there a backup this server sealed has a box to tick: **Also restore its server settings**.
 
 ## What a backup holds
 
@@ -81,7 +83,7 @@ them and add a new folder (the old one stays as it is, and `./geneseeer restore 
 |:---|:---|
 | The database, and any pictures and files missing here | Always |
 | The place's settings: its name, logo and colors (Appearance), Settings → Users' settings (email logins, file access, login limits, session length) and the time zone | With every restore of a backup that holds settings (held by default; a bare `db.sqlite3` holds none) |
-| This server's settings: port, extra names, address for links, HTTPS, update address | Only with **also restore server settings** (`--with-settings`), and never what would cut off how this server is reached now |
+| This server's settings: port, extra names, address for links, HTTPS, update address | Only with **Also restore its server settings** (`--with-settings`), and never what would cut off how this server is reached now |
 | **Listen on** and **Proxy address** | Never |
 | How backups are kept: how often, how many, what they hold, where | Never |
 | The activity log | Only onto a server that has no admin account yet |
@@ -89,11 +91,11 @@ them and add a new folder (the old one stays as it is, and `./geneseeer restore 
 **Restore** replaces the database, adds any missing pictures and files, and brings the settings that belong to the
 place with its data: its name, logo and colors (Appearance), Settings → Users' settings (email logins, file access,
 login limits, session length) and the time zone. The settings that belong to this server (port, extra names, address
-for links, HTTPS, update address) stay as they are unless **also restore server settings** is selected
+for links, HTTPS, update address) stay as they are unless **Also restore its server settings** is ticked
 (`--with-settings` on the command line), and even then nothing is taken that would cut off how this server is reached
 now: a port it cannot listen on and a certificate it cannot load stay as they are, and the extra names it answers to
-are kept beside the backup's. **Listen on** and **Proxy address**, which decide who can reach the server and whose
-word it takes about each visitor, are never restored (an empty proxy address is a proxy on this server, not none). The
+are kept beside the backup's. **Listen on** and **Proxy address**, which decide who can reach the server and whose word
+it takes about each visitor, are never restored (an empty proxy address is a proxy on this server, not none). The
 restore says which were kept, and why.
 
 How backups are kept (how often, how many, what they hold, where) is never restored: put back, a smaller number kept
@@ -132,7 +134,7 @@ sudo systemctl start geneseeer
 ## Downloading and uploading
 
 **Download** provides a backup as one `.zip` file, from inside the network only: it holds every file, those in the
-network only among them (from outside, the button is greyed out and says so). **Upload and restore** takes such a
+network only among them (from outside, the button is grayed out and says so). **Upload and restore** takes such a
 file, or a bare `db.sqlite3`, up to 250 MB; for a larger one, copy it to the server and run
 `./geneseeer restore FILE`. A new installation's setup page restores one the same way, in place of creating its first
 admin account (see [First run](install.md#first-run)). Downloading, restoring, uploading and deleting a backup ask for

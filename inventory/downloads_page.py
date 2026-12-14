@@ -20,11 +20,11 @@ what is open before its files, in the same list, and a folder opened is the head
 above it. Under the stack, the tags the files of what is open carry, in it or in any folder under it, filter the list:
 one chosen lists the files here that carry it, and the folders that hold one, however deep, each with how many; it
 stays chosen as a folder is opened. A file opened (its name pressed) is the deepest level: its own name and what is
-known of it in the panel, the other files of its folder listed under it, and the room where it will be shown (a
-preview, to come: for now, what kind of file it is) on the stage. A tag chosen and a file opened are of the address
-they are chosen at (?tag=, ?file=): the live list (form[data-live], ui.js) holds only what is not a place (the search,
-the order, how many rows, the tag, the file, and in Users the building whose people are listed); a choice
-that leads to another place is a link to its address, swapped in place the same way.
+known of it in the panel, the other files of its folder listed under it, and what is in it on the stage (previews.py).
+A tag chosen and a file opened are of the address they are chosen at (?tag=, ?file=): the live list (form[data-live],
+ui.js) holds only what is not a place (the search, the order, how many rows, the tag, the file, and in Users the
+building whose people are listed); a choice that leads to another place is a link to its address, swapped in place the
+same way.
 
 A file has one name, its own, which it is downloaded as (models.Download). With Edit on, the list is changed where it
 stands, with one Save for the page, as every list is: names (the ending stays), the folder each is in, tags, notes,
@@ -43,14 +43,15 @@ from django.http import Http404, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
-from . import access, downloads, icons, links, logins, paths, people, security, stack
+from . import access, downloads, icons, links, logins, paths, people, previews, security, stack
 from .api import api
-from .models import DEPTH, TAG_COLORS, TINTS, Account, Building, Device, Download, Folder, Person, Place, Product, Tag, named, natural, picks, reserved, same, split_name, where_in
-from .pages import Refused, by_text, changed_note, count, forbidden, number, ordered, posted, save_from, seen, some, sorting, still_there, text, words
+from .models import DEPTH, TAG_COLORS, TINTS, Account, Building, Device, Download, Folder, Person, Place, Product, Tag, kept_lines, named, natural, picks, reserved, same, split_name, where_in
+from .pages import Refused, by_text, changed_note, columns, count, forbidden, number, ordered, posted, save_from, seen, some, sorting, still_there, text, words
 
 COLLECTIONS = {'mine': ('My files', 'user'), 'general': ('General', 'download'), 'buildings': ('Buildings', 'building'), 'device': ('Devices & models', 'computer'),
                'people': ('Users', 'people')}
 PATHS = {'general': paths.ROOT, 'buildings': f'{paths.ROOT}buildings/', 'device': f'{paths.ROOT}models/', 'people': f'{paths.ROOT}people/'}       # (each collection's own address; My files is the login's own place)
+UNDER = {'Tags': 'filter', 'Models': 'box', 'Devices': COLLECTIONS['device'][1], 'People': 'people', 'Accounts': 'user'}          # (what is listed a level down, behind a button on a phone, and that button's mark: a funnel where it filters what is open, else the mark of the places it leads to: buildings, where none is named here)
 
 
 class Unmodeled:
@@ -59,7 +60,7 @@ class Unmodeled:
     pk = 'none'
     label = paths.NO_MODEL
     kind = ''
-    picture = None
+    picture_url = ''
 
 
 NO_MODEL = Unmodeled()
@@ -72,12 +73,14 @@ LIGHT = ('pk', 'filename', 'size', 'added', 'device_id', 'device__name', 'person
 
 class Light:
     """A file as a list is put in order by, and as the panel lists the others of its folder: its name, size and when
-    it was added, and what it is for (whose: a device's, a person's, a model's name)."""
-    __slots__ = ('pk', 'filename', 'size', 'added', 'device_id', 'whose')
+    it was added, and what it is for (whose: a device's, a person's, a model's name); thumb, its small picture, of those
+    the panel draws (Page.pictured)."""
+    __slots__ = ('pk', 'filename', 'size', 'added', 'device_id', 'whose', 'thumb')
 
     def __init__(self, row):
         self.pk, self.filename, self.size, self.added, self.device_id, device, first, last, account, maker, model, building = row
         self.whose = device or ' '.join(filter(None, [first, last])) or account or ' '.join(filter(None, [maker, model])) or building or ''
+        self.thumb = ''
 
     @property
     def ending(self):
@@ -112,8 +115,9 @@ def holds_mark(files, folders):
 
 
 def to(path, g, *keep):
-    """The address of another place, with what of this page's address goes along to it (keep: its search, its order)."""
-    kept = {key: g[key] for key in keep if g.get(key)}
+    """The address of another place, with what of this page's address goes along to it (keep: its search, its order; and,
+    everywhere, whether it is looked at as cards)."""
+    kept = {key: g[key] for key in (*keep, 'view') if g.get(key)}
     return path + ('?' + urlencode(kept) if kept else '')
 
 
@@ -292,7 +296,8 @@ class Page:
     (the folders' rows of the list, and the lines over what is open, are then where files and folders are dropped)."""
 
     def __init__(self, request, spot, known, editing=False):
-        self.request, self.user, self.g, self.spot, self.known, self.editing = request, request.user, request.GET, spot, known, editing
+        self.request, self.user, self.g, self.spot, self.known, self.editing = request, request.user, request.GET.copy(), spot, known, editing
+        self.g.pop('show', None)          # (what was asked to be shown of one file is for that one: preview)
         self.see, self.sight = access.visible_to(self.user), links.sight(self.user)          # (an admins-only file or folder is not there for a login but an admin)
         self.views = downloads.collections(self.user)
         self.view = collection_of(spot, self.user)
@@ -311,6 +316,8 @@ class Page:
         # account's or building's place; by the name as same() knows it, ?tagged=, beside a place's own ?tag=.)
         typed = self.g.get('tagged', '')[:TAGGED] if spot.level in ('people', 'buildings') else ''
         self.tagged, self.tagged_typed = same(typed), typed
+        self.cards = self.g.get('view') == 'cards'          # (the folders and files open, as cards with pictures: a list, but for this)
+        self.beside = []                  # (of a file open, the one before it and the one after: panel)
         self.cache = {}
 
     def kept(self, key, made):
@@ -614,9 +621,14 @@ class Page:
             if not line.get('go'):
                 line = {**line, 'url': stack.address(g, file='', rows=''), 'set': 'file=', 'clears': 'rows'}
             rows = [{**stack.choice(f'file:{x.pk}', stack.address(g, file=x.filename, tag='', rows=''), x.filename, set=f'file={x.filename}', clears='tag rows'),
-                     'on': x.pk == self.file.pk, 'file': x} for x in sorted(self.here(), key=lambda x: by_text(x.filename))]
-            made = next((r for r in rows if r['on']), None) or {**stack.choice(f'file:{self.file.pk}', '?', self.file.filename), 'on': True, 'file': self.file}
-            return stack.stack(over['up'] + [line], [made], made['key']), [stack.rows('Files', rows, find='Find a file', g=g)] if len(rows) > 1 else []
+                     'on': x.pk == self.file.pk, 'file': x} for x in ordered(ordered(self.here(), 'name', SORTS), sorting(g, SORTS, 'name'), SORTS)]
+            at = next((n for n, r in enumerate(rows) if r['on']), None)
+            if at is not None and len(rows) > 1:
+                self.beside = [('prev', rows[at - 1] if at else None), ('next', rows[at + 1] if at + 1 < len(rows) else None)]
+            made = rows[at] if at is not None else {**stack.choice(f'file:{self.file.pk}', '?', self.file.filename), 'on': True, 'file': self.file}
+            beside = stack.rows('Files', rows, find='Find a file', g=g)
+            self.pictured([c['file'] for c in beside['rows']])
+            return stack.stack(over['up'] + [line], [made], made['key']), [beside] if len(rows) > 1 else []
         if self.view == 'device':
             return self.gear_panel()
         if self.spot.level == 'people':
@@ -635,6 +647,13 @@ class Page:
             tags = self.front_tags()
             return stack.stack([], self.collections(), self.front()['key']), lists + ([stack.rows('Tags', tags, find='Find a tag', g=g)] if tags else [])
         return self.folder_panel()
+
+    def pictured(self, files):
+        """The small pictures (links.thumb) of the files the panel lists beside the one open: photos are told apart by
+        them, and not by names a camera gave them."""
+        few = {x.pk: x for x in files if x.ending.lower() in previews.PICTURES}
+        for f in downloads.listed(Download.objects.filter(pk__in=few).select_related('folder', 'building', 'person', 'account', 'device', 'product'), self.known) if few else ():
+            few[f.pk].thumb = links.thumb(f, self.sight)
 
     def without_file(self):
         """The same page without the file open: the level the file is opened from."""
@@ -696,7 +715,7 @@ class Page:
             files_of[d.product_id] = files_of.get(d.product_id, 0) + owned.get(d.pk, 0)
         address = lambda m: f'{paths.ROOT}models/{paths.encoded(paths.NO_MODEL)}/' if m is NO_MODEL else paths.place_path('model', m.pk, known)
         model = lambda m: go(f'model:{m.pk}', to(address(m), g, 'q', 'sort'), m.label, ' · '.join(filter(None, [m.kind, files_said(shared.get(of(m), 0) + files_of.get(of(m), 0))])),
-                             n=shared.get(of(m), 0) + files_of.get(of(m), 0), icon='box', picture=m.picture.url if m.picture else '')
+                             n=shared.get(of(m), 0) + files_of.get(of(m), 0), icon='box', picture=m.picture_url)
         device = lambda d: go(f'device:{d.pk}', to(paths.place_path('device', d.pk, known), g, 'q', 'sort'), d.name,
                               ' · '.join(filter(None, [d.type.name, d.room.label if d.room else '', d.floor.building.name, files_said(owned.get(d.pk, 0))])),
                               n=owned.get(d.pk, 0), icon=d.type.icon, tint=d.type.color)
@@ -809,7 +828,7 @@ def tied_to(request, spot):
     """Where files being added go, by the Add form that sent them and the address it was sent to: (place, folder);
     and their notes. A place's own address adds to it (in the folder open); a collection's front, a model's page and a
     person's, by what the form says (new-for: a model, a person)."""
-    user, kind, notes = request.user, request.POST.get('new-for', ''), request.POST.get('new-notes', '').strip()
+    user, kind, notes = request.user, request.POST.get('new-for', ''), kept_lines(request.POST.get('new-notes'))
     if spot is not None and spot.place is not None:
         return spot.place, spot.folder, notes
     if kind == 'model':
@@ -945,8 +964,8 @@ def save_files(request, did):
             Folder.objects.filter(pk=o.pk).update(name=o.name, key=same(o.name))
     for f in files:
         p = f'f{f.pk}-'
-        if p + 'notes' in post and text(request, p + 'notes') != ' '.join(f.notes.split()):      # (notes of several lines are shown, and sent back, as one)
-            f.notes = text(request, p + 'notes')
+        if p + 'notes' in post and kept_lines(post[p + 'notes']) != kept_lines(f.notes):
+            f.notes = kept_lines(post[p + 'notes'])
         if p + 'name' in post:          # (the part before its ending: the ending stays as it is)
             typed, ending = post[p + 'name'].strip(), f.suffix
             if typed != f.stem:
@@ -982,12 +1001,15 @@ def save_files(request, did):
         retag(f, p, f.filename, post, done)
     for x in [*folders, *files]:        # (who each one's link lets in, as it was set where it stands: links.take)
         links.take(request, x, done, rules)
+    was_tagged = {}                     # (what a tag of the page was called before this Save: tags_named, for what is added in the same one)
     for t in tags:
         if post.get(f't{t.pk}-remove'):
+            was_tagged[t.place, same(t.name)] = None
             t.delete()                  # (off every file that carried it: the files stay)
             done['removed'].append(f'the tag {t.name}')
             continue
         was = (t.name, t.color)
+        was_tagged[t.place, same(t.name)] = t
         if f't{t.pk}-name' in post:
             t.name = post[f't{t.pk}-name']
         if f't{t.pk}-color' in post:
@@ -1024,6 +1046,7 @@ def save_files(request, did):
         for b in Building.objects.filter(pk__in=sent):
             managed_by(request, b, did)
     named_new = named(post.get('new-folder', ''))
+    made_tags = []                      # (the tags made for what is added: a name no tag of the place had)
     if post.get('adding') == 'folder' and not named_new:          # (Add folder pressed with no name typed: nothing to make)
         raise Refused('Type a name for the new folder, then press Add folder.', 'new-folder')
     if named_new:                       # (a folder added where the page is open: adding needs no Edit)
@@ -1034,6 +1057,7 @@ def save_files(request, did):
         made = Folder(name=named_new, parent=spot.folder, added_by=access.called(user)['name'], **place.tie())
         quietly_clean(made, seeing)
         made.save()
+        made.tags.add(*tags_named(post.getlist('new-folder-tag'), place, made_tags, was_tagged))          # (the tags typed for it, as a file's are)
         new_folders.add(made.pk)
         did.append(f'Added the folder {made.name}{f" to {spot.folder.name}" if spot.folder else ""}.')
     uploads = request.FILES.getlist('new-file')
@@ -1044,19 +1068,18 @@ def save_files(request, did):
             raise ValidationError(f'Your account cannot add files {for_whom(place, folder).strip() or "to General"}.')
         still_here(place, folder)
         downloads.check_room(user, uploads)
-        made_tags = []
-        new_tags = tags_named(post.getlist('new-tag'), place, made_tags)
+        new_tags = tags_named(post.getlist('new-tag'), place, made_tags, was_tagged)
         made = [downloads.take(upload, user, tags=new_tags, folder=folder, notes=notes, **place.tie()) for upload in uploads]
         new_files.update(f.pk for f in made)
         did.append(f'Added {", ".join(f.filename for f in made[:6])}{f" and {len(made) - 6} more" if len(made) > 6 else ""}{for_whom(place, folder, user)}.')
-        if made_tags:
-            did.append(f'Made the tag{"s" if len(made_tags) > 1 else ""} {listed_names(made_tags)}.')
         for f, upload in zip(made, uploads):        # (one already here by that name: this one is numbered, and why is said where this login has that one)
             if f.filename != downloads.called(upload.name) and holders(downloads.called(upload.name), place, folder, seeing, besides=f)[1]:
                 did.append(f'"{downloads.called(upload.name)}" was already {f.where}, so the new one is "{f.filename}".')
             elif f.filename != downloads.called(upload.name) and place.kind == 'general' and folder is None and reserved(downloads.called(upload.name)):
                 did.append(f'"{downloads.called(upload.name)}" begins the addresses of other places, so the new one is "{f.filename}".')
         touched.add(place)
+    if made_tags:
+        did.append(f'Made the tag{"s" if len(made_tags) > 1 else ""} {listed_names(made_tags)}.')
     for place in touched:               # (a tag no file and no folder carries any longer goes)
         if place.has_folders:
             unused = Tag.objects.filter(place.kept(), files__isnull=True, folders__isnull=True)
@@ -1066,7 +1089,7 @@ def save_files(request, did):
                 did.append(f'The tag{"s" if len(gone) > 1 else ""} {listed_names(gone)} {"are" if len(gone) > 1 else "is"} gone: no file or folder carries '
                            f'{"them" if len(gone) > 1 else "it"} now.')
     if before is not None:
-        links.ask_first(request, before, links.openings(links.Rules()), (new_files, new_folders))
+        links.ask_first(request, before, links.Rules(), (new_files, new_folders))
     request.saved_at = now_at(spot, opened)
     # (The last of what was kept for anyone deleted, with nobody's My files on, takes Users away, and this page with it: the
     # page is drawn where Downloads opens.)
@@ -1319,13 +1342,20 @@ def now_at(spot, opened):
     return now if same_as(now) != same_as(opened['was']) else ''
 
 
-def tags_named(names, place, made=None):
+def tags_named(names, place, made=None, was=None):
     """The tags of a place called these (each made, in the next color in turn, if the place has none of that name yet;
-    its name added to made)."""
+    its name added to made). With a tag open, what is added there carries it by the name the page had for it: one the
+    same Save has given another name is meant all the same, and one it has deleted is not made again (was: {(a place, a
+    tag's name there as the page had it): the tag, or None for one deleted})."""
     found = []
     for said in names:
         said = ' '.join(named(str(said)).split())          # (one over 40 characters is refused as it is made: Tag.clean)
         if not said or not place.has_folders:
+            continue
+        if was and (place, same(said)) in was:
+            tag = was[place, same(said)]
+            if tag is not None and tag not in found:
+                found.append(tag)
             continue
         tag = Tag.objects.filter(place.kept(), key=same(said)).first()
         if tag is None:
@@ -1354,6 +1384,50 @@ def for_whom(place, folder, user=None):
     return '' if place.kind == 'general' else f' for {place.name}'
 
 
+# ---------- what a file shows of itself ----------
+
+def preview(request, f):
+    """What a file's own level shows of it on the stage (_preview.html), once its password has been given and where it may be
+    taken from here: 'kind', what it is shown as (previews.kind, or why it is not: 'locked', 'covered', 'away', 'gone', ''), with what that
+    kind needs, and whether the browser opens it by itself (opens).
+
+    The words in a device's or a model's file are covered until they are asked for (?show=1), and so is any private key: a
+    configuration can hold passwords, and its name is pressed for other reasons too, on a screen others may be looking at.
+    What is shown here of what is in a file is noted in the downloads log as viewed, as what is asked for at its address is
+    (links.given)."""
+    if not f.available:
+        return {'kind': 'away'}
+    if f.asks:
+        return {'kind': 'locked', 'asks': links.called(f.asks)}
+    kind, opens = previews.kind(f), bool(previews.opened_as(f))
+    if not f.file.storage.exists(f.file.name):          # (its row is here and the file is not: a restore without the files, say)
+        return {'kind': 'gone'}
+    try:
+        if kind == 'picture':
+            size = previews.measured(f) if previews.pictured(f) else None
+            if size:
+                least = min(1, previews.SIZES['picture'] / max(size))
+                return {'kind': kind, 'opens': opens, 'wide': size[0], 'high': size[1], 'across': max(1, round(size[0] * least)), 'down': max(1, round(size[1] * least))}
+        elif kind == 'zip':
+            held = previews.entries(f)
+            if held:
+                downloads.note(request, f, 'viewed')
+                return {'kind': kind, 'opens': opens, **held}
+        elif kind in ('text', 'sheet'):
+            read = previews.text(f, previews.MOST_LINES if kind == 'text' else None)
+            if read:
+                if (read['secret'] or f.device_id or f.product_id) and request.GET.get('show') != '1':
+                    return {**read, 'kind': 'covered', 'opens': opens, 'text': ''}
+                downloads.note(request, f, 'viewed')
+                rows = previews.sheet(f, read) if kind == 'sheet' else None
+                return {'kind': 'sheet', 'opens': opens, **rows} if rows else {'kind': 'text', 'opens': opens, **(previews.text(f, previews.MOST_LINES) if kind == 'sheet' else read)}
+        elif kind and (kind != 'pdf' or previews.is_pdf(f)):
+            return {'kind': kind, 'opens': opens}
+    except OSError:
+        return {'kind': 'gone'}
+    return {'kind': '', 'opens': False}
+
+
 # ---------- the page ----------
 
 @links.by_link
@@ -1373,6 +1447,11 @@ def downloads_page(request, rest=''):
     spot = paths.resolve(rest, known, may=lambda place, deeper: downloads.sees(user, place), among=lambda kind: downloads.seen(user, kind))
     if not opened(spot, user):
         raise Http404
+    # (An admins-only file or folder is not there for a login but an admin: said before its address is put right, which
+    # would tell whoever tries names that there is one.)
+    seeing = links.sight(user)
+    if spot.file is not None and not seeing.shows(spot.file) or spot.folder is not None and spot.folder.pk in seeing.hidden_folders:
+        raise Http404
     there = paths.canonical(spot, known)                # (each thing has its one address: asked for at another, it is sent on to it)
     if asked(request) != [unquote(part) for part in there.split('/')]:
         if request.method not in ('GET', 'HEAD'):
@@ -1380,9 +1459,6 @@ def downloads_page(request, rest=''):
         return redirect(there + (f'?{request.META["QUERY_STRING"]}' if request.META.get('QUERY_STRING') else ''))
     if spot.file is not None:           # (what its access gives this login, which may see it: links.given)
         return links.given(request, spot.file, sees=True)
-    seeing = links.sight(user)
-    if spot.folder is not None and spot.folder.pk in seeing.hidden_folders:          # (an admins-only folder is not there for a login but an admin)
-        raise Http404
     if spot.folder is not None and not seeing.available(spot.folder) and request.method in ('GET', 'HEAD'):
         return render(request, '404.html', {'away': spot.folder.name}, status=404)          # (kept in the network, asked for from outside it: why not)
     request.spot = spot
@@ -1408,11 +1484,14 @@ def downloads_page(request, rest=''):
         for f in shown:
             if f.uploader_id in unnamed:
                 f.added_by = ''
-    downloads.listed(shown, known)           # (each its own address, and its own level, where its name leads)
+    downloads.listed(shown, known, g)        # (each its own address, and its own level, where its name leads)
     deep = bool(g.get('q')) and page.tree is not None
     whose = folders_said(rows) if spot.level == 'buildings' else {}           # (Buildings' front: every building's files, from any of their folders)
-    # (What each file is for: a column of the list while it holds the files of more than one thing.)
-    for_column = (page.view == 'device' and level != 'device') or (page.view == 'people' and spot.level == 'people') or spot.level == 'buildings'
+    # (What each file is for: a column of the list while it holds the files of more than one thing. At a model's own
+    # level that is where a device of it has a file of its own: the model's are said to be for every one of them by
+    # the line over them, the model itself by the heading.)
+    of_model, own = page.view == 'device' and level == 'model', any(f.device_id for f in rows)
+    for_column = (page.view == 'device' and level != 'device' and (own or not of_model)) or (page.view == 'people' and spot.level == 'people') or spot.level == 'buildings'
     for f in shown:                     # (where each is: under its name when the list is of several folders, a search's; in its Folder box while editing)
         f.folder_box = page.tree.said(f.folder_id) if page.tree is not None and f.folder_id else ''
         f.folder_said = f.folder_box if deep else whose.get(f.folder_id, '')
@@ -1429,6 +1508,12 @@ def downloads_page(request, rest=''):
             if n == 0 or bool(f.device_id) != bool(rows[n - 1].device_id):
                 # (said in small capitals: no name in them, which would be changed to capitals with them)
                 f.group = "Each device's own" if f.device_id else 'For every device of this model' if level == 'model' else 'For every device of a model'
+    # The list's columns: what each file is for (and where it is, under it), while the list holds the files of more than one thing. Files
+    # carry tags in a place with folders, and are listed with them at the fronts of Buildings and Users, where they are
+    # changed at their own building, person or account. Tags and notes are columns where a row drawn has any
+    # (pages.columns: while editing, a box for them counts).
+    cols = columns([*folder_rows, *rows], tags=lambda x: (page.tree is not None or spot.level in ('buildings', 'people')) and (bool(x.tags.all()) or (editing if isinstance(x, Folder) else x.tag_boxes)),
+                   notes=lambda x: not isinstance(x, Folder) and bool(x.boxes or x.notes))
     levels, under = page.panel()
     if level not in ('file', 'tag', 'folder'):          # (a collection's front, or a place's top: its mark, where its files are public by default)
         collection = {'buildings': 'buildings', 'models': 'device', 'nomodel': 'device', 'people': 'people'}.get(spot.level) or links.OF_KIND.get(level, 'people')
@@ -1443,7 +1528,9 @@ def downloads_page(request, rest=''):
         levels['head'] = {k: v for k, v in levels['head'].items() if k not in ('drops', 'drop')}
     front_level = spot.level in ('buildings', 'models', 'people') or (spot.place is not None and spot.place.kind == 'general' and not page.folder)
     front = level not in ('file', 'tag', 'folder') and (front_level and not page.person_in or page.view == 'mine')        # (a collection's own front: the page is named for it alone)
-    adds = manages and level not in ('buildings', 'nomodel', 'file', 'tag') and not (spot.level == 'people' and page.person_in)
+    # (Adding is offered for what is open, a tag chosen there or not: what is added under a tag carries it, said in the
+    # form. Not at Buildings' front or No model, which hold other places' files, nor with a file open.)
+    adds = manages and spot.level not in ('buildings', 'nomodel') and level != 'file' and not (spot.level == 'people' and page.person_in)
     mine = page.view == 'mine'
     folder = page.folder
     managers = {}
@@ -1463,21 +1550,18 @@ def downloads_page(request, rest=''):
         if folder.warns:            # (its name, changed at its heading, says so too)
             levels['head'] = {**levels['head'], 'warns': folder.warns}
         levels['head'] = {**levels['head'], 'reach': folder.marked}           # (its mark under its name, where it is not as the folder it is in)
-    return render(request, 'inventory/downloads.html', {
+    response = render(request, 'inventory/downloads.html', {
         # (The list: its folders, then its files, paged as one: how many of each there are, and of both, and those drawn.)
         'folder_rows': folder_rows, 'rows': rows, 'folders_found': folders_found, 'found': found, 'listed': folders_found + found, 'drawn': folder_rows + rows,
-        'more': more, 'g': g, 'view': page.view, 'level': level, 'front': front, 'page': page, 'file': page.file,
+        'more': more, 'g': g, 'collection': page.view, 'view': 'cards' if page.cards else 'list', 'level': level, 'front': front, 'page': page, 'file': page.file, 'preview': preview(request, page.file) if page.file else None,
         'place': spot.place, 'folder': folder, 'tag': page.tag, 'tagged': {'key': page.tagged, 'name': page.tagged_name()} if page.tagged else None, 'at_device': spot.place.thing if spot.place and spot.place.kind == 'device' else None,
         'at_person': spot.place.thing if spot.place and spot.place.kind == 'person' and not mine else None,
         'at_account': spot.place.thing if spot.place and spot.place.kind == 'account' and not mine and access.is_admin(user) else None,
         # (A building's directory leads to it on the map, for a login shown it there.)
         'on_the_map': spot.place.thing if spot.place and spot.place.kind == 'building' and access.can(user, 'map') and spot.place.thing.hidden in page.see else None,
-        'stack': levels, 'under': under, 'under_said': said_together([r['title'] for r in under]), 'filtered': bool(g.get('q')),
-        # (The columns of the list: what each file is for, and where, while the list holds the files of more than one thing.
-        # Files carry tags in a place with folders (in_folders), and are listed with them at the fronts of Buildings and
-        # Users, where they are changed at their own building, person or account.)
-        'for_column': for_column,
-        'where_column': page.view == 'device' and level != 'device', 'tags_column': page.tree is not None or spot.level in ('buildings', 'people'), 'in_folders': page.tree is not None,
+        'stack': levels, 'under': under, 'under_said': said_together([r['title'] for r in under]), 'under_icon': UNDER.get(under[0]['title'], 'building') if under else '', 'filtered': bool(g.get('q')),
+        'for_column': for_column, 'of_model': of_model, 'tags_column': cols['tags'], 'notes_column': cols['notes'], 'in_folders': page.tree is not None,
+        'columns': 4 + for_column + cols['tags'] + cols['notes'] + bool(manages),          # (how many the list has: a line across it spans them)
         'sort': sort, 'sorts': MENUS[page.view] if front_level and page.view in MENUS else PLAIN, **downloads.told_room(user),
         'disk': downloads.disk_use() if access.is_admin(user) else None,          # (for an admin: how the disk is used, at a glance)
         'mine': mine,
@@ -1491,6 +1575,9 @@ def downloads_page(request, rest=''):
         # (Edit is offered on this list only to a login that may change it: a role that manages another collection is shown this one to look at.)
         'editable': manages, 'editing': editing, 'switched': manages and access.cookie(request, 'switched') == '1', **managers,
     })
+    if page.file and links.guarded(page.file, seeing.rules):          # (what it shows of the file stays in the browser no longer than the file does: Back asks for it again, and for its password)
+        response['Cache-Control'] = 'private, no-store'
+    return response
 
 
 def asked(request):

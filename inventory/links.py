@@ -65,11 +65,12 @@ from django.views.decorators.http import require_POST
 
 from config import hosting, web
 
-from . import access, downloads, paths, security
+from . import access, downloads, paths, previews, security
 from .models import Download, Folder, Place, same
 from .pages import AskFirst
 
 GRANT = 10 * 60                 # seconds a right password holds for that file (or folder) in that browser
+PLAYS = 4 * 60 * 60             # seconds it holds for a video or a recording opened with it: asked for a part at a time, for as long as it plays
 SLOWEST = 60                    # seconds: the longest a password, slowed, makes the next try wait (tried)
 HOUR = 60 * 60                  # seconds without a wrong password after which its are counted afresh (tried)
 HOLD = 10                       # seconds, at the most, that a try waits for those being checked before it (tried)
@@ -232,15 +233,16 @@ def inside(request):
 
 
 class Where:
-    """Where each request comes from, said on its login (inside the network or not), for what the access rules let it
-    take (sight): a file kept in the network is taken only from inside it. A login whose request was not so marked is
-    taken to be outside: it can then take less."""
+    """Where each request comes from, said on its login (inside the network or not), and the cookies it brings (the
+    passwords given here lately: granted), for what the access rules let it take (sight): a file kept in the network is
+    taken only from inside it. A login whose request was not so marked is taken to be outside, with no password given: it can
+    then take less."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        request.user._inside = inside(request)
+        request.user._inside, request.user._brings = inside(request), request.COOKIES
         return self.get_response(request)
 
 
@@ -251,8 +253,20 @@ class Sight:
     everything in it. One kept in the network is there for everyone it is for, but from outside the network it cannot
     be taken: it is shown as not available there (available), and its address says why."""
 
-    def __init__(self, user, inside):
-        self.rules, self.admin, self.inside = Rules(), access.is_admin(user), inside
+    def __init__(self, user, inside, cookies=None):
+        self.rules, self.admin, self.inside, self.cookies, self.asked = Rules(), access.is_admin(user), inside, cookies or {}, {}
+
+    def asks(self, x):
+        """The file or the folder whose password stands between this browser and what is in a file, not given here lately;
+        None where there is none, or it was. (Everyone is asked it, an admin too.)"""
+        holder = self.rules.of(x)[2]
+        if not holder:
+            return None
+        if holder not in self.asked:
+            kind, pk = holder                   # (its own password, as each file of a list may have: what holds it is at hand, and not looked up once a row)
+            over = x if pk == x.pk and isinstance(x, Download if kind == 'file' else Folder) else holding_password(holder)
+            self.asked[holder] = None if given_lately(self.cookies, over) else over
+        return self.asked[holder]
 
     @cached_property
     def hidden_folders(self):
@@ -297,7 +311,7 @@ def sight(user):
         return user._sight
     except AttributeError:
         pass
-    user._sight = Sight(user, getattr(user, '_inside', False))
+    user._sight = Sight(user, getattr(user, '_inside', False), getattr(user, '_brings', None))
     return user._sight
 
 
@@ -468,8 +482,9 @@ def described(files, user, editing=False):
     """The files a page shows (those this login is shown: Sight), each with what it says of its link: reach (its access)
     and its mark; marked, the mark a list shows by its name, where it is not what the folder it is in stands for (one
     that follows shows none), or, for one kept in the network listed to a login outside it, that it is not available
-    there (AWAY_MARK); available and gives (whether this login can take it from where it is); own_reach (an access of
-    its own); default_said, what it follows; reach_choices (what this login may give it, with Edit on, where the page
+    there (AWAY_MARK); available and gives (whether this login can take it from where it is); asks (the file or the folder
+    whose password it waits for: Sight.asks), take (the address its Download leads to) and thumb (its picture's, where it is
+    one that may be shown); own_reach (an access of its own); default_said, what it follows; reach_choices (what this login may give it, with Edit on, where the page
     lets it change the file: f.boxes) and inside_now; shares (the owner's Share, in My files: one of their own that is
     signed in, which they may make public); and warns (what renaming or moving it does to its link, said before Save:
     one anyone with the link may open)."""
@@ -481,6 +496,8 @@ def described(files, user, editing=False):
         asks = asks_admins(standing)
         f.mark, f.own_reach, f.inside_now = mark(f.reach, kept, asks), f.access in SAID, kept
         f.available = f.gives = seeing.gives(f)
+        f.asks = seeing.asks(f)
+        f.take, f.thumb = taken(f), thumb(f, seeing)
         f.marked = AWAY_MARK if not f.available else f.mark if (f.reach, kept, asks) != (*rules.there(f.folder_id, collection_of(f)), rules.asks_there(f.folder_id)) else None
         f.default_said = followed(f, rules)
         choices = offered(user, f, rules, True) if paths.tie_of(f)[0] in ('person', 'account') and downloads.mine(user, f.place) else None
@@ -489,6 +506,20 @@ def described(files, user, editing=False):
         f.warns = (f'{f.filename} can be downloaded by its link: renamed or moved, it has a new link, and the old one stops working.'
                    if f.reach in OPEN else '')
     return files
+
+
+def taken(f):
+    """Where a file's Download leads: to its address (url), to be saved whatever it is; or, while its password is still to
+    be given (asks), to its level in Downloads (page), where that is asked. The link is not marked as a download
+    in the page: should a page come in the file's place after all (the login has run out, or the password was given too
+    long ago), the browser shows it, where it would save a marked one's under the file's name."""
+    return f.page if f.asks else f'{f.url}?as=save'
+
+
+def thumb(f, seeing):
+    """The address of the small picture that stands in the place of a file's mark (_filemark.html; f.url, its own
+    address), where it is a picture and may be shown to this login here and now: its password, if it has one, given lately; ''."""
+    return f'{f.url}?as=thumb&v={f.sha256[:8]}' if previews.pictured(f) and seeing.gives(f) and not seeing.asks(f) else ''
 
 
 def described_folders(folders, user, editing=False, manages=False):
@@ -665,22 +696,25 @@ def given(request, x, sees=False):
         if user.is_authenticated:
             raise Http404
         return ORDINARY(request)
-    back = paths.folder_path(x, paths.Known()) if isinstance(x, Folder) else paths.file_path(x, paths.Known())
+    shown, known = '' if isinstance(x, Folder) else request.GET.get('as', ''), paths.Known()           # (what is asked of a file, where not simply it: to be saved; on its level; of what its preview is made)
+    level = paths.file_page(x, known, request.GET) if sees and shown in ('save', 'page') else None       # (asked on its own level in Downloads, where its password is asked too)
     if holder and request.method == 'POST':          # (a password asked: of everyone it lets in, admins too, in an admins-only folder as well)
-        return tried(request, holding_password(holder), back, x)
+        return tried(request, holding_password(holder), level or address(x, known) + ('?as=save' if shown == 'save' else ''), x, level)
     if request.method not in ('GET', 'HEAD'):
         if user.is_authenticated:
             raise Http404
         return ORDINARY(request)
-    if holder and not granted(request, holding_password(holder)):
-        return asking(request, x)
+    if holder and not granted(request, holding_password(holder), PLAYS if plays(request, x) else GRANT):
+        return HttpResponse(status=403) if shown in previews.SIZES else HttpResponseRedirect(level) if level else asking(request, x)
     if isinstance(x, Folder):
         return shared(request, x, rules)
-    if sees:
-        return downloads.handed_out(request, x)
-    who = 'Someone not logged in' if not user.is_authenticated else 'A guest' if access.is_guest(user) else user.username
-    return downloads.handed_out(request, x, noted=lambda: security.took(request, x.pk, '%s downloaded "%s" (%s) by its link, from %s', who, x.filename,
-                                                                         where_said(x), security.address(request)))
+    how = None if sees else f' ({where_said(x)}) by its link, from {security.address(request)}'
+    if shown in previews.SIZES:
+        response = previews.picture(request, x, shown, guarded=guarded(x, rules))
+        if shown == 'picture' and request.method == 'GET' and response.status_code in (200, 304):           # (shown on its own level, as a picture is looked at; the small one in a list is no more than its mark)
+            downloads.note(request, x, 'viewed', how)
+        return response
+    return downloads.handed_out(request, x, how, viewed=shown == 'view', save=shown == 'save')
 
 
 def holding_password(holder):
@@ -698,7 +732,7 @@ def shared(request, folder, rules):
     is a page of what it shares that lets them in too (up): a folder shared by itself says nothing of where it is kept.
     A folder or a file in it that would not let them in is left out, with no count and no sign of it; one with a
     password of its own is listed with its mark, and asks for it."""
-    here, known = inside(request), paths.Known()
+    here, known, seeing = inside(request), paths.Known(), Sight(request.user, inside(request), request.COOKIES)
     _, _, holder = rules.of(folder)
     lets = lambda x: rules.of(x)[0] in OPEN and (here or not rules.of(x)[1])
     asks = lambda x: rules.of(x)[0] == 'password' and rules.of(x)[2] != holder
@@ -708,6 +742,7 @@ def shared(request, folder, rules):
         o.url, o.asks = paths.folder_path(o, known), asks(o)
     for f in files:
         f.url, f.asks = paths.file_path(f, known), asks(f)
+        f.thumb = thumb(f, seeing)
     parent = folder.parent if folder.parent_id else None
     up = {'url': paths.folder_path(parent, known), 'name': parent.name} if parent and shares(parent, rules) and lets(parent) else None
     response = render(request, 'registration/folder.html', {'folder': folder, 'up': up, 'folders': folders, 'files': files, 'key_mark': mark('password')})
@@ -725,12 +760,35 @@ def where_said(x):
     return ' / '.join([place.name, *(o.name for o in over)])
 
 
-def asking(request, x, error=''):
+def asking(request, x, error='', level=None):
     """The page that asks a password: the login page's look and nothing else of the app, the name of what was asked for
-    (a file, or a folder), one box."""
-    response = render(request, 'registration/file.html', {'name': called(x), 'folder': isinstance(x, Folder), 'error': error})
+    (a file, or a folder), one box, and what a right one does. level: it was asked on the file's own level in Downloads, and
+    what was wrong with it (error) is said there instead."""
+    if level:
+        messages.error(request, error, extra_tags='plain')
+        return HttpResponseRedirect(level)
+    does = 'folder' if isinstance(x, Folder) else 'file' if request.GET.get('as') != 'save' and previews.opened_as(x) else 'download'
+    response = render(request, 'registration/file.html', {'name': called(x), 'does': does, 'error': error})
     response['Cache-Control'] = 'no-store'
     return response
+
+
+def address(x, known):
+    return paths.folder_path(x, known) if isinstance(x, Folder) else paths.file_path(x, known)
+
+
+def plays(request, x):
+    """Whether what is asked for is a part of a video or a recording, as a player asks while it plays. (A part of one
+    that is being saved is a download's, taken up again.)"""
+    return isinstance(x, Download) and 'Range' in request.headers and request.GET.get('as') != 'save' and previews.kind(x) in ('video', 'sound')
+
+
+def guarded(x, rules=None):
+    """Whether nothing of what is in a file may stay behind in a browser that was shown it, its picture and the page it
+    was looked at on: it has a password, is for admins only, or is kept in the network, and would be there to be seen
+    later by someone who is not given it, or from somewhere it is not given. (The file itself is kept by none: handed_out.)"""
+    at, kept, holder = (rules or Rules()).of(x)
+    return bool(holder) or kept or at == 'admins'
 
 
 def word(x):
@@ -746,11 +804,15 @@ def password_mark(x):
     return hashlib.sha256(x.password.encode()).hexdigest()[:24]
 
 
-def granted(request, x):
+def granted(request, x, within=GRANT):
     """Whether this browser was given a file, or a folder with what is in it under its password, a short while ago
-    (GRANT), with its password as it is now."""
+    (within: seconds), with its password as it is now."""
+    return given_lately(request.COOKIES, x, within)
+
+
+def given_lately(cookies, x, within=GRANT):
     try:
-        said = signing.loads(request.COOKIES.get(grant_cookie(x), ''), salt=SALT, max_age=GRANT)
+        said = signing.loads(cookies.get(grant_cookie(x), ''), salt=SALT, max_age=within)
     except signing.BadSignature:
         return False
     return isinstance(said, dict) and said.get(word(x)) == x.pk and constant_time_compare(str(said.get('with', '')), password_mark(x))
@@ -769,9 +831,10 @@ def slowed(key, now):
     return held if held and now - held[1] < HOUR else (0, 0.0, False)
 
 
-def tried(request, f, back, asked):
+def tried(request, f, back, asked, level=None):
     """A file's password, or a folder's, sent from the page of what was asked for (asked: a file, or a folder, that
-    follows it; back: its address, which a right one leads back to). Counted for the address, all files and folders
+    follows it; back: its address, which a right one leads back to), or from the file's own level in Downloads (level,
+    which a wrong one leads back to). Counted for the address, all files and folders
     together, as wrong logins are for all names together but three times as generously (FROM_ONE_ADDRESS), for the
     address itself and, four times as generously again, for an IPv6 address's /64 (security.from_where), as each try is
     let through to be checked: one machine working through many files' passwords is held there, and while it has had
@@ -841,16 +904,16 @@ def tried(request, f, back, asked):
                         security.by_address.touch(key, pause)
                 starts = checked(slow, at, right, tries)
     if refused:
-        return asking(request, asked, refused)
+        return asking(request, asked, refused, level)
     if not right:
         security.by_anyone('wrong file password', security.logins.warning, 'Wrong password for the %s "%s" (%s) from %s', word(f), called(f), where_said(f), here)
         if starts:                                  # (said once, as it begins, and always: they are few)
             security.logins.warning('Slowed tries at the password of the %s "%s" (%s) after %s wrong ones within an hour: '
                                     'each now waits up to a minute after the last wrong one', word(f), called(f), where_said(f), tries)
-        return asking(request, asked, 'Incorrect password.')
+        return asking(request, asked, 'Incorrect password.', level)
     response = HttpResponseRedirect(back)
     response.status_code = 303                      # (asked for again, plainly: the download, which the browser may take up again)
-    response.set_cookie(grant_cookie(f), signing.dumps({word(f): f.pk, 'with': password_mark(f)}, salt=SALT), max_age=GRANT, path=paths.ROOT,
+    response.set_cookie(grant_cookie(f), signing.dumps({word(f): f.pk, 'with': password_mark(f)}, salt=SALT), max_age=PLAYS, path=paths.ROOT,
                         secure=request.is_secure(), httponly=True, samesite='Lax')
     return response
 
@@ -925,28 +988,34 @@ def opened_by(before, after, made=((), ())):
     return out, inner
 
 
-def opened_said(out, inner):
-    """What a change opens, as Save asks it first: "This makes 3 files and 1 folder open to anyone with their links." """
+def opened_said(out, inner, rules):
+    """What a change opens, as Save asks it first: "This makes 3 files and 1 folder open to anyone with their links."
+    What asks for a password by the rules it leaves is said for itself: "... with its link and password." """
+    asking = (set(Download.objects.filter(rules.reach_q('password')).values_list('pk', flat=True)),
+              {pk for pk, (at, _, _) in rules.folders.items() if at == 'password'})
     said = []
-    for (files, folders), who in ((out, 'anyone'), (inner, 'anyone in the network')):
-        n = len(files) + len(folders)
-        if n:
-            things = ' and '.join(filter(None, [f'{len(files)} file{"" if len(files) == 1 else "s"}' if files else '',
-                                               f'{len(folders)} folder{"" if len(folders) == 1 else "s"}' if folders else '']))
-            said.append(f'{things} open to {who} with {"its link" if n == 1 else "their links"}')
+    for opened, who in ((out, 'anyone'), (inner, 'anyone in the network')):
+        for asks in (False, True):
+            files, folders = ([pk for pk in pks if (pk in locked) == asks] for pks, locked in zip(opened, asking))
+            n = len(files) + len(folders)
+            if n:
+                things = ' and '.join(filter(None, [f'{len(files)} file{"" if len(files) == 1 else "s"}' if files else '',
+                                                   f'{len(folders)} folder{"" if len(folders) == 1 else "s"}' if folders else '']))
+                by = ('its link and password' if asks else 'its link') if n == 1 else ('their links and passwords' if asks else 'their links')
+                said.append(f'{things} open to {who} with {by}')
     return f'This makes {", and ".join(said)}.'
 
 
-def ask_first(request, before, after, made=((), ())):
+def ask_first(request, before, rules, made=((), ())):
     """A change that opens by their links what was not open, or lets out of the network what was open only in it
-    (opened_by), is asked first: refused, saying so (AskFirst), unless the save was sent again once that very change was
-    asked ("asked": the key of what it opens)."""
-    out, inner = opened_by(before, after, made)
+    (opened_by: the openings before it, and those by the rules it leaves), is asked first: refused, saying so (AskFirst),
+    unless the save was sent again once that very change was asked ("asked": the key of what it opens)."""
+    out, inner = opened_by(before, openings(rules), made)
     if not any([*out, *inner]):
         return
     key = asked_key(request, out, inner)
     if not constant_time_compare(str(request.POST.get('asked', '')), key):
-        raise AskFirst(opened_said(out, inner), key)
+        raise AskFirst(opened_said(out, inner, rules), key)
 
 
 def asked_key(request, out, inner):
@@ -1010,7 +1079,7 @@ def save_defaults(request, did):
         if key.startswith('inside_') and not at:
             let_out(request, hosting.FIELDS[key.replace('inside_', 'access_')][2])
     now = {collection: (sent.get(key, saved[key]), sent.get(inside_key, saved[inside_key])) for collection, (key, inside_key) in COLLECTIONS.items()}
-    ask_first(request, openings(Rules()), openings(Rules(now)))
+    ask_first(request, openings(Rules()), Rules(now))
     said = []
     for collection, (key, inside_key) in COLLECTIONS.items():
         if key in sent or inside_key in sent:

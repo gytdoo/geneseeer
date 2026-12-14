@@ -10,7 +10,6 @@ from collections import Counter
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.http import Http404, HttpResponseNotModified, JsonResponse
@@ -19,9 +18,11 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from PIL import Image
 
+from config import VERSION
+
 from . import access, appearance, autoroute, cables, downloads, geometry, icons, logins, people, pictures, security, stack
 from .api import api, body, note_typed
-from .models import (CONNECTIONS, SIZES, UNKNOWN_PORT, Building, Cable, Device, DeviceType, Drop, Floor, Item, Person, Product, Room, RoomType, SwitchPort, catalog_order, natural,
+from .models import (CONNECTIONS, SIZES, UNKNOWN_PORT, Building, Cable, Device, DeviceType, Drop, Floor, Item, Person, Product, Room, RoomType, SwitchPort, catalog_order, kept_lines, natural,
                      settle_stacks, stack_up)
 from .pages import Stale, check_seen, count, discard, forbidden, number, stamp, words
 from .wiring import (drop_if_unused, keeping_unseen, own_cable, plate_mates, reachable, record_panel_port, remove_device, rest_of_plate, save_jack, seen_by, set_cables,
@@ -867,6 +868,8 @@ def apply(obj, data, fields):
                 value = snap_points(value)
             if f in ('ip', 'gateway') and value == '':
                 value = None
+            if f in ('notes', 'route_notes'):
+                value = kept_lines(value)
             setattr(obj, f, value)
 
 
@@ -1050,7 +1053,7 @@ def api_device(request, pk):
     see = access.visible_to(request.user)
     device = get_object_or_404(WIRED_DEVICES, access.gear(see), pk=pk)
     if request.method == 'DELETE':
-        if not access.can(request.user, 'device_files', 'edit') and device.downloads.exists():        # (its files would go with it)
+        if not downloads.may_go(request.user, device.downloads):        # (its files would go with it)
             raise ValidationError(f'Your account cannot delete "{device.name}": some of what is recorded with it is not shown to your account. Ask an admin.')
         went = goes_with(device)
         discard(device.photo)
@@ -1191,7 +1194,7 @@ def in_use(user, kept=False):
 
 def model_row(pk, maker, name, kind, notes, picture):
     """A model as the picker is sent it: [number, maker, name, kind, notes, picture's address]."""
-    return [pk, maker, name, kind, notes, default_storage.url(picture) if picture else '']
+    return [pk, maker, name, kind, notes, pictures.address(picture)]
 
 
 @api(reads=access.picks_models)
@@ -1205,7 +1208,7 @@ def api_models(request):
     if 'q' in request.GET or 'kind' in request.GET:
         return searched(request)
     version = Product.version()
-    tag = f'"{version}"'
+    tag = f'"{version}-{VERSION}"'            # (and with the program's: what is said of a model may differ from one to the next)
     if tag in [said.strip().removeprefix('W/') for said in request.headers.get('If-None-Match', '').split(',')]:
         answer = HttpResponseNotModified()
     else:

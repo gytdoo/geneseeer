@@ -14,17 +14,17 @@
     {% if no_admin %}<p class="notice">This installation has not been set up yet. Open its setup link to create the admin account: the link is in
       <code>geneseeer.log</code> in the data folder, on the tray icon's menu, and in the terminal the server was started from. Or run <code>./geneseeer login admin --admin</code> on the server.</p>{% else %}
     {# (A copy that has no admin yet has nobody to log in: its form would only be refused.) #}
-    <form method="post" id="loginform" class="flow" {% if guest_on %}novalidate{% endif %}>
+    <form method="post" id="loginform" class="flow">
       {% csrf_token %}
       <label>{% if email_on %}Email or username{% else %}Username{% endif %} {{ form.username }}</label>
       <label>Password {{ form.password }}</label>
       <input type="hidden" name="next" value="{{ next }}">
-      <button type="submit" class="primary wide">{% if guest_on %}<span id="asguest">{% icon 'user' %}</span><span id="askey" hidden>{% icon 'key' %}</span> <span id="logintext">Continue as guest</span>{% else %}{% icon 'key' %} <span>Log in</span>{% endif %}</button>
-      {% if guest_on %}<p class="hint">No account? Leave both boxes empty to continue as a guest.</p>{% endif %}
+      <button type="submit" class="primary wide">{% icon 'key' %} <span>Log in</span></button>
+      {# (A guest types nothing: this one asks for neither box, and goes by neither, filled in by the browser as they may be.) #}
+      {% if guest_on %}<button type="submit" name="guest" value="1" class="wide" formnovalidate>{% icon 'people' %} <span>Continue as guest</span></button>{% endif %}
     </form>
     {% if email_on %}<a class="btn wide" href="{% url 'setup_account' %}">{% icon 'user' %} <span>Set up your account</span></a>
     <p class="hint">First time here, or your password was reset? Set up your account with your email address.{% if approval %} Your IT staff then approves it.{% endif %}</p>{% endif %}{% endif %}
   </section>
 </main>
-{% if guest_on and not no_admin %}<script src="{% asset 'inventory/login.js' %}" defer></script>{% endif %}
 {% endblock %}

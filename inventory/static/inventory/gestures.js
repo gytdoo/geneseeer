@@ -25,6 +25,7 @@ window.mapGestures = (map, store, held) => {
   // and leaves a name too small to show where it is). Stretched with the picture instead, a name would stand at
   // several times its size by the end of a long pinch, and snap back.
   const clampZoom = (z) => Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), z));
+  const REST = 140;         // how long a pinch or a swipe has been quiet before it is over (ms): what it moved is then laid out again, once
   let glide = null;         // a pinch in progress: { zoom, at, frame, done }
   function glideDraw() {
     glide.frame = 0;
@@ -49,7 +50,7 @@ window.mapGestures = (map, store, held) => {
       if (glide.frame) { cancelAnimationFrame(glide.frame); glideDraw(); }
       glide = null;
       map._moveEnd(true);             // now everything is laid out again, once
-    }, 140);
+    }, REST);
   }
   // A swipe moves the map as a drag does: the picture is slid along, once per screen frame, and the map is laid
   // out afresh once, a moment after the fingers stop. Each step is held to the map's limits as it is taken: the
@@ -64,7 +65,7 @@ window.mapGestures = (map, store, held) => {
     slide.by = slide.by.add([dx, dy]);
     if (!slide.frame) slide.frame = requestAnimationFrame(slideDraw);
     clearTimeout(slide.done);
-    slide.done = setTimeout(slideEnd, 140);
+    slide.done = setTimeout(slideEnd, REST);
   }
   function slideDraw() {
     slide.frame = 0;

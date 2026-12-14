@@ -30,9 +30,10 @@ window.UI = (() => {
                              the panel (the tags of what is open) is not pushed aside at once
      a list's title          and its box to find a row in come and go with its rows; a list gathered out of the stack's
                              own rows (a level's choices, back under their heading) opens its frame round them
-     what stays put          whatever is open (data-fixture: the page's help, the note that editing is off, a phone's
-                             button for the lists) never comes in: it stands still, and opens out or closes up only
-                             between a page that has it and one that has not
+     what stays put          whatever is open (data-fixture: the note that editing is off, a phone's button for the
+                             lists) never comes in: it stands still, and opens out or closes up only between a page
+                             that has it and one that has not. (The panel's foot, with the page's help, is no part of
+                             the panel: it stands where the panel ends.)
      what is open            under the stack, its details (a device's, a model's picture) come in with its heading, but
                              what stood there already (the same words in the same place) stays as it is
      the panel's scroll      a panel scrolled down to what was pressed keeps its place as the change goes in, then glides
@@ -44,12 +45,14 @@ window.UI = (() => {
    from what the panel was on the page before it (look: kept by ui.js as that page is left; play), but for what is under
    its stack: all of that is new, and stands where it ends from the first frame (play: ends). */
 window.UI.restack = (() => {
-  // What the stack is drawn with, in order: its rows, the title and find box of each list of them (a title under the
-  // last row heads something else: a help block, a form), and what stays put. One folded away out of sight, or in a
-  // phone's sheet (drawn over the page, not in it), is not seen; nor is one going.
+  // What the stack is drawn with, in order: its rows, the title and find box of each list of them (a title that heads
+  // something else is none of it: a thing's files, standing over a list of rows; and under the last row a form, a
+  // note), and what stays put. One folded away out of sight, or in a phone's sheet (drawn over the page, not in it),
+  // is not seen; nor is one going.
   const seen = (el) => (!el.checkVisibility || el.checkVisibility()) && !el.closest('[popover]:popover-open, .ghost');
   const parts = (box) => {
-    const all = [...box.querySelectorAll('[data-layer], h3, .pickfind, [data-fixture]')].filter((el) => seen(el) && !el.parentElement.closest('[data-fixture]'));
+    const all = [...box.querySelectorAll('[data-layer], h3, .pickfind, [data-fixture]')]
+      .filter((el) => seen(el) && !el.parentElement.closest('[data-fixture]') && (!el.matches('h3') || el.nextElementSibling?.matches('.levels[aria-label]')));
     const last = all.findLastIndex((el) => el.dataset.layer);
     return all.filter((el, i) => i <= last || 'fixture' in el.dataset);
   };
@@ -515,7 +518,9 @@ window.UI.restack = (() => {
    UI.NAMES       the name at the head of the panel's stack
    UI.slide       Undo and Save slid out from under the Edit switch, or back in (ui.js, as the map's switch is pressed;
                   here, on a page drawn again because it was)
-   UI.watchLists  every list on the page measured and watched (ui.js: once all have been read, and when one is swapped) */
+   UI.watchLists  every list on the page measured and watched (ui.js: once all have been read, and when one is swapped)
+   UI.fitLists    every list given its form now, a table or cards, and not when the browser next lays the page out
+                  (ui.js: where a reader's place in a list is kept as more of it is drawn) */
 window.UI.narrow = window.matchMedia('(max-width: 47.99rem)');
 window.UI.coarse = window.matchMedia('(pointer: coarse)');
 /* A name is never cut short. One too long for its line is set smaller until it fits; one too long even at the
@@ -581,40 +586,51 @@ window.UI = Object.assign(window.UI, (() => {
       if (pageGutter() !== room) try { localStorage.setItem('page-gutter', room); } catch { /* a private window */ }
     }).observe(document.documentElement);
   });
-  const side = (panel) => {
-    if (steady && kept() && !narrow.matches) panel.style.setProperty('--gutter', `${Number(kept()) || 0}px`);
+  // (column: the side, which scrolls; its panel is watched too, once it has been read: on a phone the column is no box
+  // (frame.css), and the panel alone says how much room the name has.)
+  const side = (column) => {
+    if (steady && kept() && !narrow.matches) column.style.setProperty('--gutter', `${Number(kept()) || 0}px`);
+    let panel = null;
     let wide = -1;                      // (how wide the panel was when its heading was last fitted)
     const fit = (seen) => {
       if (steady && !narrow.matches) {      // (on a phone the panel does not scroll by itself)
-        const edges = getComputedStyle(panel);
-        const room = `${Math.max(0, Math.round(panel.offsetWidth - panel.clientWidth - parseFloat(edges.borderInlineStartWidth) - parseFloat(edges.borderInlineEndWidth)))}`;
-        if (panel.style.getPropertyValue('--gutter') !== `${room}px`) panel.style.setProperty('--gutter', `${room}px`);
+        const edges = getComputedStyle(column);
+        const room = `${Math.max(0, Math.round(column.offsetWidth - column.clientWidth - parseFloat(edges.borderInlineStartWidth) - parseFloat(edges.borderInlineEndWidth)))}`;
+        if (column.style.getPropertyValue('--gutter') !== `${room}px`) column.style.setProperty('--gutter', `${room}px`);
         if (kept() !== room) try { localStorage.setItem('gutter', room); } catch { /* a private window */ }
       }
       // (A panel only taller or shorter, as the page comes in or the window is, leaves its heading the room it had.)
-      if (seen && panel.clientWidth === wide) return;
-      wide = panel.clientWidth;
-      panel.querySelectorAll(NAMES).forEach((name) => fitName(name));
+      const room = (panel || column).clientWidth;
+      if (seen && room === wide) return;
+      wide = room;
+      column.querySelectorAll(NAMES).forEach((name) => fitName(name));
     };
-    new ResizeObserver(fit).observe(panel);
-    return () => fit();
+    const watching = new ResizeObserver(fit);
+    watching.observe(column);
+    return Object.assign(() => fit(), { panel: (el) => { panel = el; watching.observe(el); } });
   };
 
-  // The bar. Where it is crowded, its pieces give way in steps: the search first, down to the least it is used at,
-  // and this copy's name, set smaller and on two lines (fitName); then the names of Undo, Save and the account
-  // (snug); then the sections' names, their icons staying (tight); and last this copy's name, its logo staying
-  // (tighter). Measured, not guessed from the window's width: the room the bar needs depends on the length of the
-  // name, on how many sections this login has, and on its username. Undo and Save are counted whether or not they
-  // are out, so nothing in the bar shifts as editing begins or ends: the search alone gives them their room (slide,
-  // below). Fitted when the bar is laid out, and again once its typeface has arrived. (On a phone the bar is laid out
-  // its own way: frame.css.)
-  // What each step leaves the pieces needing does not depend on how wide the bar is: it is measured once, step by
-  // step, and again only when what it depends on changes (the typeface arriving, a screen of another size, which
-  // has rules of its own: frame.css, or the page zoomed). As the window is resized the bar's width alone is read,
-  // and the step that fits it is taken: nothing more is measured, and nothing is changed that is already right.
+  // The bar. Where it is crowded its pieces give way one at a time, what is missed least first, each staying as its
+  // icon. The search narrows first, to where the words in it still fit beside Undo and Save. Then goes the account's
+  // name (short-who), then Undo's and Save's, together (snug). Then this copy's name is set smaller, and on two lines
+  // (fitName), and after that the search narrows to the least it is used at, saying Search alone. Then that name
+  // goes, its logo staying (unnamed): the sections keep their names longer than the place keeps its own. Then the
+  // sections' names go (tight), which leaves this copy's name its room again; then that goes too; and last the name
+  // of Edit (short-edit). A bar with no room even so is laid out as a phone's is (compact: frame.css), and so is
+  // every bar on a screen as narrow as a phone's. Measured, not guessed from the window's width: the room the bar
+  // needs depends on the length of the name, on how many sections this login has, and on its username. Undo and Save
+  // are counted whether or not they are out, so nothing in the bar shifts as editing begins or ends: the search alone
+  // gives them their room (slide, below). Fitted when the bar is laid out, and again once its typeface has arrived.
+  // What each form leaves the pieces needing does not depend on how wide the bar is: it is measured once, the first
+  // time it is asked for (a bar that fits whole is laid out whole, and no other way), and again only when what it
+  // depends on changes (the typeface arriving, a screen of another size, which has rules of its own: frame.css, or the
+  // page zoomed). As the window is resized the bar's width alone is read, and the first form that fits it is taken:
+  // nothing is measured twice, and nothing is changed that is already right.
   let waiting = null;                         // (a phone's line sliding on a page drawn again: what is under the bar, not yet read, and what it is to do)
-  const STEPS = ['snug', 'tight', 'tighter'];
-  const SIZES = [narrow, ...['(max-width: 74.99rem)', '(max-width: 59.99rem)', '(max-width: 24.24rem)', '(max-width: 22.49rem)', '(pointer: coarse)'].map((q) => window.matchMedia(q))];
+  const FORMS = [[], ['short-who'], ['snug'], ['snug', 'unnamed'], ['snug', 'tight'], ['snug', 'tight', 'unnamed'], ['snug', 'tight', 'unnamed', 'short-edit'], ['compact']];
+  const NAMED = 2;                            // (the forms before this one keep a small name or more: taken only where this copy's name has its whole room, and the search its words)
+  const PHONE = window.matchMedia('(max-width: 30rem)');          // (a phone held upright: no bar has room there but a phone's, and nothing is measured)
+  const SIZES = [PHONE, narrow, ...['(max-width: 59.99rem)', '(max-width: 24.24rem)', '(max-width: 22.49rem)', '(pointer: coarse)'].map((q) => window.matchMedia(q))];
   const screen = () => [...SIZES.map((q) => q.matches), window.devicePixelRatio].join();          // (and zoomed in or out: writing is drawn to other pixels)
   const topbar = (bar) => {
     const wordmark = () => bar.querySelector('.wordmark');
@@ -638,33 +654,61 @@ window.UI = Object.assign(window.UI, (() => {
       const style = getComputedStyle(bar);
       return pieces.reduce((sum, el) => sum + least(el), 0) + gaps(bar, pieces.length) + px(style.paddingLeft) + px(style.paddingRight);
     };
-    let known = null;                           // at each step (none yet, then each of STEPS): what the pieces need, and the name's own room and full width
-    let set = null;                             // the step and the name's room last set
-    const measure = () => {
+    let known = null;                           // what the pieces need in each form asked for so far; and the name's own least room and full width, and the room the search's words want beyond its least (comfy)
+    let set = null;                             // the form and the name's room last set
+    const find = bar.querySelector('#find');
+    const whole = find && (find.getAttribute('aria-label') || find.placeholder);         // (as the page wrote it: a guest's says what a guest can search)
+    const worded = () => {                      // how wide the search's box has to be for its words to fit in it, as they are written (measured in a drawing of its own, which lays nothing out)
+      if (!find) return 0;
+      const at = getComputedStyle(find), pen = (fitName.pen ||= document.createElement('canvas').getContext('2d'));
+      pen.font = `${at.fontWeight} ${at.fontSize} ${at.fontFamily}`;
+      // (A browser keeps room at the box's end for the button that clears it, even while it is empty: a letter and a half's.)
+      return Math.ceil(pen.measureText(whole).width + px(at.paddingLeft) + px(at.paddingRight) + px(at.borderLeftWidth) + px(at.borderRightWidth) + 1.5 * px(at.fontSize)) + 2;
+    };
+    // (Only where it is another than the bar has: a class taken off and put back has the browser work out the whole page again.)
+    let formed = bar.classList.contains('compact') ? 'compact' : '';
+    const form = (named) => {
+      if (formed === String(named)) return;
+      formed = String(named);
+      bar.classList.remove('short-who', 'snug', 'unnamed', 'tight', 'short-edit', 'compact');          // (every class of FORMS, by name)
+      if (named.length) bar.classList.add(...named);
+    };
+    const plain = (named) => {                  // the bar in a form, its name as the stylesheet alone has it
       const name = wordmark();
-      bar.classList.remove('snug', 'tight', 'tighter');          // (STEPS, by name)
+      form(named);
       if (name) { name.style.inlineSize = ''; name.style.fontSize = ''; name.classList.remove('wraps'); }
       set = null;
-      if (narrow.matches) return { at: [0], full: 0, nameLeast: 0, as: screen() };
-      const at = [needs()];
-      const full = name && shown(name) ? Math.min(name.scrollWidth, px(getComputedStyle(name).maxWidth) || Infinity) : 0;
-      const nameLeast = name ? least(name) : 0;
-      STEPS.forEach((step) => { bar.classList.add(step); at.push(needs()); });
-      return { at, full, nameLeast, as: screen() };
+    };
+    const measure = () => {
+      // (A phone's bar stays a phone's: a wider one's for a moment, it would be laid out twice, with what is under it, and the typeface of a name it does not show fetched.)
+      plain(PHONE.matches ? ['compact'] : []);
+      if (PHONE.matches) return { at: [], full: 0, nameLeast: 0, comfy: 0, as: screen() };
+      const name = wordmark();
+      const named = name && shown(name);
+      const full = named ? Math.min(name.scrollWidth, px(getComputedStyle(name).maxWidth) || Infinity) : 0;
+      const nameLeast = named ? least(name) : 0;
+      const box = find?.closest('.find');
+      const comfy = box && shown(box) ? Math.max(0, worded() - least(box)) : 0;
+      return { at: [needs()], full, nameLeast, comfy, as: screen() };
+    };
+    const wants = (n) => {                      // what the bar wants in a form: what its pieces need and, where the name is there, its whole room and the search's words
+      if (known.at[n] === undefined) { plain(FORMS[n]); known.at[n] = needs(); }
+      return known.at[n] + (n < NAMED ? known.full - known.nameLeast + known.comfy : 0);
     };
     const fit = (again = false) => {
       if (again || !known || known.as !== screen()) known = measure();
       const room = bar.clientWidth;
-      let step = 0;
-      if (!narrow.matches) while (step < STEPS.length && known.at[step] > room + 0.5) step += 1;
-      // The name's room: what it asks for at its full size, or what the bar has left for it, whichever is less. Set
-      // as its width, so that the name, set smaller to fit, does not then ask for less room and get less still.
+      let now = PHONE.matches ? FORMS.length - 1 : 0;
+      while (now < FORMS.length - 1 && wants(now) > room + 0.5) now += 1;
+      // The name's room: what it asks for at its full size, or what the bar has left for it once the search has room
+      // for its words, whichever is less. Set as its width, so that the name, set smaller to fit, does not then ask
+      // for less room and get less still.
       const name = wordmark();
-      const shows = name && !narrow.matches && step < STEPS.length && known.full > 0;
-      const given = shows ? Math.max(known.nameLeast, Math.min(known.full, known.nameLeast + room - known.at[step])) : 0;
-      if (set && set.step === step && Math.abs(set.given - given) < 0.5) return;
-      STEPS.forEach((one, n) => bar.classList.toggle(one, n < step));
-      set = { step, given };
+      const shows = name && now < FORMS.length - 1 && !FORMS[now].includes('unnamed') && known.full > 0;
+      const given = shows ? Math.max(known.nameLeast, Math.min(known.full, known.nameLeast + room - known.at[now] - known.comfy)) : 0;
+      if (set && set.now === now && Math.abs(set.given - given) < 0.5) return;
+      if (!set || set.now !== now) form(FORMS[now]);
+      set = { now, given };
       if (!shows) return;
       name.style.inlineSize = `${given}px`;
       fitName(name, 0.66, 0.72);
@@ -672,18 +716,24 @@ window.UI = Object.assign(window.UI, (() => {
       // and what is left goes back to the search, rather than standing empty beside the name.)
       const lines = document.createRange();
       lines.selectNodeContents(name);
-      const takes = Math.ceil(Math.max(0, ...[...lines.getClientRects()].map((line) => line.width)));
-      if (takes > 0 && takes < given - 0.5) name.style.inlineSize = `${takes}px`;
+      const wide = Math.ceil(Math.max(0, ...[...lines.getClientRects()].map((line) => line.width)));
+      if (wide > 0 && wide < given - 0.5) name.style.inlineSize = `${wide}px`;
     };
     // The search says what it searches (Search everything) where it has room to, and Search where it has not: by the
-    // room it has once still, so that its words do not change while Undo and Save slide (they change as the slide
-    // begins, and stay).
-    const find = bar.querySelector('#find');
-    const whole = find && (find.getAttribute('aria-label') || find.placeholder);         // (as the page wrote it: a guest's says what a guest can search)
+    // room it has with Undo and Save out, whether or not they are, so that its words are the same before, while and
+    // after they slide.
+    const compact = () => bar.classList.contains('compact');
+    const lends = (box, strip) => {            // how much of its width the search gives Undo and Save once they are out: what they take beyond the room it had to spare
+      const at = getComputedStyle(box), its = getComputedStyle(strip);
+      const spare = px(at.marginLeft) + px(at.marginRight), takes = strip.offsetWidth + px(its.marginLeft) + px(its.marginRight);
+      return { spare, takes, gives: Math.max(0, takes - spare) };
+    };
     const words = () => {
       if (!find) return;
-      const room = bar.dataset.slide ? Number(bar.dataset.rest) : find.clientWidth;
-      const says = narrow.matches || room < Math.max(12, whole.length * 0.7) * px(getComputedStyle(find).fontSize) ? 'Search' : whole;          // (twelve letters' widths for "Search everything")
+      const box = find.closest('.find'), strip = bar.querySelector('.editacts > div');
+      let room = bar.dataset.slide ? Number(bar.dataset.rest) : width(find);
+      if (!bar.dataset.slide && strip && !compact() && !bar.classList.contains('out')) room -= lends(box, strip).gives;
+      const says = compact() || room < worded() ? 'Search' : whole;
       if (find.placeholder !== says) find.placeholder = says;
     };
     // Undo and Save slide out from under the Edit switch as editing begins (out), and back in as it ends, the search
@@ -696,11 +746,12 @@ window.UI = Object.assign(window.UI, (() => {
     // the page's own thread's to draw, and falls behind what the compositor moves.) Measured once, as the slide begins:
     // the room the buttons take once out, and the room the box had to spare (a wide window centers it in that): only
     // what they take beyond that comes off its width. Its width once still is kept for its words (data-rest).
-    // On a phone their line hangs under the bar instead (frame.css), and comes down from under it, what is under the
-    // bar moving down with it to make room (the map's stage alone: the sheet stays where it stands, over the stage's
-    // foot), and goes back up as editing ends. The map's stage keeps its place until the line is down, and is laid out
-    // again once there, its foot run on under the sheet meanwhile; everything else is laid out as it will be from the
-    // first, and moved from where it was (on a page drawn again, as soon as it has been read: waiting).
+    // In a phone's bar (compact) their line hangs under the bar instead (frame.css), and comes down from under it, what is under the
+    // bar moving down with it to make room, and goes back up as editing ends: all laid out as it will be from the
+    // first, and moved from where it was (on a page drawn again, as soon as it has been read: waiting). Over the map
+    // the line comes down as a curtain does: nothing under it moves but the tools along the map's top, which go down
+    // before it, and what is on the map stands where it stands (map.js: lineMoved). The map's stage gives the line
+    // its room only once the line is down, and has it back from the first as the line sets off back up (map.css).
     // Pressed again before they got there, everything goes back from where it has got to.
     let moves = null;
     const slide = (out) => {
@@ -711,7 +762,7 @@ window.UI = Object.assign(window.UI, (() => {
       moves?.forEach((move) => move.cancel());
       moves = waiting = null;
       delete bar.dataset.slide;
-      if (strip && !calm.matches && (box || narrow.matches)) {
+      if (strip && !calm.matches && (box || compact())) {
         bar.dataset.slide = out ? 'out' : 'in';
         // (They wait a moment, the switch taking its color meanwhile: what moves is then ready to be drawn where it
         // starts, and its first frame is its first step, not one well on its way.)
@@ -723,22 +774,20 @@ window.UI = Object.assign(window.UI, (() => {
           return el.animate(frames, { ...timing, ...more });
         };
         let these;
-        if (narrow.matches) {
+        if (compact()) {
           const line = strip.firstElementChild;
           const drop = line.getBoundingClientRect().height - px(token('--rule'));          // (how far the line comes down: its foot is where the bar's was)
           const onMap = document.body.classList.contains('mapbody');
           these = moves = [go(line, { translate: `0 ${-drop}px` }, { translate: '0 0' })];
           const under = (el) => these.push(onMap ? go(el, { translate: '0 0' }, { translate: `0 ${drop}px` })
             : go(el, { translate: `0 ${out ? -drop : 0}px` }, { translate: `0 ${out ? 0 : drop}px` }));
-          const what = onMap ? '#stage' : '.frame';
+          const what = onMap ? '.mapbars' : '.frame';
           if (document.querySelector(what)) under(document.querySelector(what)); else waiting = { what, then: under };
         } else {
-          const at = getComputedStyle(box), its = getComputedStyle(strip);
-          const spare = px(at.marginLeft) + px(at.marginRight);
-          const takes = strip.offsetWidth + px(its.marginLeft) + px(its.marginRight);
+          const { spare, takes, gives } = lends(box, strip);
           const shift = -Math.min(spare, takes) / 2;                  // how far the box moves as a whole...
-          const end = shift - Math.max(0, takes - spare);              // ...and how far its right end does
-          bar.dataset.rest = (find?.clientWidth || 0) + (out ? end - shift : 0);
+          const end = shift - gives;                                  // ...and how far its right end does
+          bar.dataset.rest = (find ? width(find) : 0) - gives;          // (the width it has with them out, either way: its words keep to that)
           these = moves = [
             go(strip.firstElementChild, { translate: '100% 0' }, { translate: '0 0' }),
             go(box, { translate: '0 0' }, { translate: `${shift}px 0` }),
@@ -790,7 +839,7 @@ window.UI = Object.assign(window.UI, (() => {
   };
   const watched = new WeakSet();
   const watch = (el) => { if (!watched.has(el)) { watched.add(el); fitting.observe(el); } };
-  const fitting = new ResizeObserver((seen) => new Set(seen.map(({ target }) => target.closest('.tablewrap'))).forEach((wrap) => {
+  const fitOne = (wrap) => {
     const table = wrap?.querySelector(':scope > table');
     if (!table || !wrap.isConnected) return;
     watch(table);          // (the table itself, once it has been read: it grows as its rows come in)
@@ -799,7 +848,9 @@ window.UI = Object.assign(window.UI, (() => {
     if (!fits && table.matches('.stack')) { give(wrap, Math.ceil(wide)); return; }          // (cards now: met here again, laid out as such)
     wrap.toggleAttribute('data-fits', fits);
     wrap.toggleAttribute('data-wide', !fits);
-  }));
+  };
+  const fitting = new ResizeObserver((seen) => new Set(seen.map(({ target }) => target.closest('.tablewrap'))).forEach(fitOne));
+  const fitLists = () => document.querySelectorAll('.tablewrap').forEach(fitOne);
   document.addEventListener('toggle', (e) => {          // (something in a list shut: a help block or a form that was wider than the rest)
     const wrap = !e.target.open && e.target.closest?.('.tablewrap');
     if (wrap) give(wrap, 0);
@@ -815,6 +866,7 @@ window.UI = Object.assign(window.UI, (() => {
   // its pieces come in, so it is not watched until they are all there), the panel and each list as they begin (they
   // grow as they come in, and are measured again as they do). (A page that stands alone, a refusal or a wait, has
   // no panel: its heading is fitted the same, once the page is in.)
+  const PARTS = '.side, .side > .panel, .tablewrap';
   const met = new WeakSet();
   let panelFit = null;
   const meet = (el) => {
@@ -822,6 +874,7 @@ window.UI = Object.assign(window.UI, (() => {
     met.add(el);
     if (el.matches('.topbar')) topbar(el);
     else if (el.matches('.side')) panelFit = side(el);
+    else if (el.matches('.panel')) panelFit?.panel(el);
     else { foreseen(el); watch(el); }
   };
   // (Told of every part as it is read: a long list is thousands of them, so each is asked only what is quick to
@@ -829,11 +882,13 @@ window.UI = Object.assign(window.UI, (() => {
   // of each, it would have the browser look back along all that part's elder siblings, every row of a list again for each.)
   let bar = null;
   const reading = new MutationObserver((records) => {
-    if (!bar) { bar = document.querySelector('.topbar'); if (bar?.nextElementSibling) meet(bar); else bar = null; }
+    // (The bar is met once all of it has been read. On a phone, whose bar is not measured, it is a phone's from the
+    // moment it is begun: nothing of it can be painted as a wider window's.)
+    if (!bar) { bar = document.querySelector('.topbar'); if (bar && PHONE.matches) bar.classList.add('compact'); if (bar?.nextElementSibling) meet(bar); else bar = null; }
     records.forEach((record) => record.addedNodes.forEach((node) => {
       if (node.nodeType !== 1) return;
-      if (node.matches('.side, .tablewrap')) meet(node);
-      if (node.firstElementChild) node.querySelectorAll('.side, .tablewrap').forEach(meet);
+      if (node.matches(PARTS)) meet(node);
+      if (node.firstElementChild) node.querySelectorAll(PARTS).forEach(meet);
       if (node.id === 'stage' && panelFit) panelFit();           // (the panel is whole as the stage begins: fitted before it can be painted)
       if (waiting && node.matches(waiting.what)) { const { then } = waiting; waiting = null; then(node); }
     }));
@@ -841,16 +896,27 @@ window.UI = Object.assign(window.UI, (() => {
   reading.observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('DOMContentLoaded', () => {
     reading.disconnect();
-    document.querySelectorAll('.topbar, .side, .tablewrap').forEach(meet);
+    document.querySelectorAll(`.topbar, ${PARTS}`).forEach(meet);
     watchLists();
     if (!document.querySelector('.side')) document.querySelectorAll('.head').forEach((head) => new ResizeObserver(() => head.querySelectorAll('h1:not(.sr)').forEach((name) => fitName(name))).observe(head));
   });
-  return { NAMES, watchLists };
+  // The rows of the lists in a part of the page, and the cards of one, in their order (what a row opens under it is not
+  // one of its own, nor is a heading among them); and which of them is read at a height in the window: the first that
+  // reaches under it, or -1. (They stand in order: found by halves, not by asking each of thousands.)
+  const rowsIn = (part) => [...part.querySelectorAll('tbody > tr, article')].filter((row) => !row.hidden && !row.closest('.under, .part'));
+  const rowAt = (rows, edge) => {
+    let low = 0, high = rows.length;
+    while (low < high) { const mid = (low + high) >> 1; if (rows[mid].getBoundingClientRect().bottom > edge) high = mid; else low = mid + 1; }
+    return low < rows.length ? low : -1;
+  };
+  return { NAMES, watchLists, fitLists, rowsIn, rowAt };
 })());
 
-/* A page drawn again in place (the Edit switch, a Save: ui.js, redraw) stands where it stood in the window: the nearest
-   thing with an id that was in sight is put back where it was as soon as it has been read, and again as the rest of
-   the page comes in (until the page is tall enough to scroll that far), so that it is never painted from its top. A
+/* A page drawn again in place (the Edit switch, a Save: ui.js, redraw) stands where it stood in the window: the row of a
+   list that was being read (by its number: rows have no ids of their own), or the nearest thing with an id, is put back
+   where it was as soon as it has been read, however much taller the rows over it are with boxes in them, and again as
+   the rest of the page comes in (until the page is tall enough to scroll that far), so that it is never painted from
+   its top. (A list that came back shorter than that: its last row.) A
    browser that holds paint until the page has been read (base.html: #painted) paints none of it before then: there
    it is put back once, when the page is whole, rather than laid out again at every part of it that comes in. */
 (() => {
@@ -863,11 +929,17 @@ window.UI = Object.assign(window.UI, (() => {
   const held = 'blocking' in HTMLLinkElement.prototype;
   // (A page that stood at its top stays there: what the last save said comes in at the top of its stage, in sight, and
   // is not scrolled out of it by what was under it being put back where it stood.)
-  const goal = () => { const at = was.y >= 1 && was.id && document.getElementById(was.id); return at ? scrollY + at.getBoundingClientRect().top - was.top : was.y; };
+  const stood = (whole) => {
+    const home = was.id && document.getElementById(was.id);
+    if (!home || !(was.row >= 0)) return home;
+    const rows = window.UI.rowsIn(home);
+    return rows[was.row] || (whole && (rows.at(-1) || home));
+  };
+  const goal = () => { const at = was.y >= 1 && stood(true); return at ? scrollY + at.getBoundingClientRect().top - was.top : was.y; };
   const place = () => { const y = goal(); if (Math.abs(scrollY - y) > 0.5) scrollTo(0, y); return Math.abs(scrollY - y) <= 0.5; };
   const watch = new MutationObserver(() => {
     if (held) { if (document.getElementById('painted')) { watch.disconnect(); place(); } return; }
-    if ((!was.id || document.getElementById(was.id)) && document.getElementById('stage') && place()) watch.disconnect();
+    if ((!was.id || stood()) && document.getElementById('stage') && place()) watch.disconnect();
   });
   watch.observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('DOMContentLoaded', () => { watch.disconnect(); place(); });

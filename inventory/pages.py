@@ -19,10 +19,12 @@ from django.db.models import Count
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 
 from config import hosting
 
-from . import access, pictures, security
+from . import access, icons, pictures, security
 from .models import natural
 
 
@@ -98,8 +100,8 @@ def still_there(sent, found, one):
 
 
 def count(n, one):
-    """'1 room', '3 rooms': a number with the word for what it counts."""
-    return f'{n} {one}{"" if n == 1 else "s"}'
+    """'1 room', '3 rooms', '1,883 rooms': a number with the word for what it counts."""
+    return f'{n:,} {one}{"" if n == 1 else "s"}'
 
 
 def how_many(things, of='floor'):
@@ -124,6 +126,12 @@ def words(q):
     return q[:TYPED].split()[:8]            # a pasted sentence is searched by its first words
 
 
+def as_a_room(q):
+    """What was typed, as a room is looked for, or what is in it: "room 111" and "rm 111" are the room 111."""
+    first, _, rest = q.strip().partition(' ')
+    return rest.strip() if rest.strip() and first.lower().rstrip('.') in ('room', 'rm') else q
+
+
 def sorting(g, keys, usual):
     """The order a list is shown in: the one its address asks for (?sort=name, or ?sort=-name for the other way
     round) when this list can be put in that order, and otherwise its usual one."""
@@ -143,16 +151,43 @@ def ordered(rows, sort, keys, turned=()):
     return empty + filled if sort.startswith('-') and sort[1:] in turned else filled + empty
 
 
+def columns(rows, sort='', **said):
+    """Which of a list's columns say something: {name: whether}. A column in which no row drawn says anything is not
+    drawn at all (a list of access points has no quantities, and nobody they are assigned to): its room goes to the
+    columns that do say something, and a list that had no room for all of them may have room for these. said: for
+    each column that may be empty, what one row has in it (while editing, whether it has a box there: an empty box
+    is something to fill in). The column the list is in order by is drawn whatever it holds: its heading says how
+    the list stands. (Decided here and not by the page: a heading that went as the last row came in would jump.)"""
+    by = sort.lstrip('-')
+    return {name: name == by or any(has(row) for row in rows) for name, has in said.items()}
+
+
+def shares(cols, **of):
+    """The share of the list that each column has, as its heading says it ({name: class}: th.third and so on, core.css).
+    of: the columns in their order, each with its share; cols: which of them are drawn (columns; one it does not name
+    always is). The last one drawn has none, and takes the rest: so a column stands where it stood as others are added
+    after it, which is what Edit does to a list that gains columns by it."""
+    last = [name for name in of if cols.get(name, True)][-1]
+    return {name: '' if name == last else share for name, share in of.items()}
+
+
 STEP = 100          # how many rows of a long list are drawn to begin with, and how many more each "Show more" adds
+MOST = 2000         # the most rows of a list that one page draws, whatever its address asks for
 
 
-def some(rows, g):
-    """The start of a long list: as many rows as its address asks for (?rows=300), a hundred to begin with. A
-    list of thousands is slow for a browser to draw and is never read to the end: it is searched, narrowed and
-    sorted instead, and what it draws first is what decides how soon the page is there. Returns (the rows to draw, how many there are in all, how many "Show more" would draw, or
-    0 when these are all of them)."""
+def some(rows, g, whole=False):
+    """The start of a long list: as many rows as its address asks for (?rows=300), a hundred to begin with, and
+    never more than MOST. A list of thousands is slow for the server to write out and for a browser to draw (15,000
+    rows were 3.4 seconds and a page of 20 MB, with one of the server's turns held all the while, for any login that
+    asked), and is never read to the end: it is searched, narrowed and sorted instead, and what it draws first is
+    what decides how soon the page is there. whole: a list that is read to its end, however long (the preview of a
+    file being imported, which an admin alone opens). Returns (the rows to draw, how many there are in all, how
+    many "Show more" would draw, or 0 when it would draw no more than these: they are all, or the most a page draws)."""
     limit = max(STEP, number(g, 'rows') or STEP)
-    return rows[:limit], len(rows), (limit + STEP if len(rows) > limit else 0)
+    if whole:
+        return rows[:limit], len(rows), (limit + STEP if len(rows) > limit else 0)
+    limit = min(limit, MOST)
+    return rows[:limit], len(rows), (min(limit + STEP, MOST) if len(rows) > limit < MOST else 0)
 
 
 def by_text(*parts):
@@ -293,7 +328,9 @@ def wrong_box(request, said, why):
 def save_from(request, save, back, log):
     """Run a page's one Save: everything or nothing, answered as the page's script expects. What a save wants done
     to the request itself once it has gone through (keeping an admin logged in under their new password) it leaves
-    in request.once_saved; a refused save does none of it."""
+    in request.once_saved; a refused save does none of it. Where it added something with a page of its own, which a list
+    of hundreds does not show at once, it leaves that page in request.leads_to (its address, and the words of the link
+    the note of what was saved ends with)."""
     did, ok, why = [], True, None
     request.once_saved = []
     try:
@@ -318,6 +355,8 @@ def save_from(request, save, back, log):
     if asked_by_script(request) and not ok:
         at = why is not None and wrong_box(request, said, why)          # (a busy database is about no box)
         return JsonResponse({'ok': False, 'message': said, 'box': at} if at else {'ok': False, 'message': said})
+    if ok and did and getattr(request, 'leads_to', None):
+        said = format_html('{} <a class="goto" href="{}">{} {}</a>', said, *request.leads_to, mark_safe(f'<span class="ico">{icons.svg("arrow")}</span>'))
     (messages.success if ok else messages.error)(request, said)
     # (A save may move what the page has open, a folder renamed: where the page stands now, request.saved_at.)
     at = getattr(request, 'saved_at', '')

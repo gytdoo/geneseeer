@@ -1,0 +1,42 @@
+{% load assets %}{% comment %}A file open in Downloads, on the stage: how much there is of it and what can be done with it, in the bar every list has
+(Download, once its password is given where it has one; Open, in a tab of its own, what a browser opens by itself; Copy link), and under that what it shows of itself
+(previews; downloads_page.preview says which): a picture, a PDF in the browser's own viewer (put in by ui.js, where the browser
+has one and is not used by finger: a phone shows one page of it and no more), a video or a recording, its text, the rows of a sheet, what is in
+a zip. Where nothing can be shown, why not stands in its place, as where a list would be; so it does as a picture or a
+video turns out to be none (ui.js: .failed). A password is sent to the file's own address, by a form of the page's own (#letin,
+outside its one form), and leads back here. f: the file; p: what is shown of it.{% endcomment %}
+<header class="listbar">
+  {# The files of its folder before and after it, in the order its list has (a press each, or the left and right arrow keys: ui.js), at the edge, where neither moves as what is open changes. #}
+  {% if page.beside %}<nav class="steps" aria-label="Files here">{% for way, r in page.beside %}<a class="btn icon" rel="{{ way }}" {% if r %}href="{{ r.url }}" data-set="{{ r.set }}" data-clears="{{ r.clears }}" data-keep title="{% if way == 'prev' %}Previous: {{ r.name }} (←){% else %}Next: {{ r.name }} (→){% endif %}"{% else %}role="link" tabindex="0" aria-disabled="true"{% endif %} aria-label="{% if way == 'prev' %}Previous{% else %}Next{% endif %} file">{% icon 'chevron' %}</a>{% endfor %}</nav>{% endif %}
+  <p class="count">{% if p.kind == 'picture' %}<b>{{ p.wide|num }} × {{ p.high|num }}</b> pixels
+    {% elif p.kind == 'pdf' %}<b>PDF</b>{% elif p.kind == 'video' %}<b>Video</b>{% elif p.kind == 'sound' %}<b>Recording</b>
+    {% elif p.kind == 'text' or p.kind == 'covered' %}{% if p.whole %}<b>{{ p.lines|num }}</b> line{{ p.lines|pluralize }}{% else %}The first <b>{{ p.lines|num }}</b> lines{% endif %}
+    {% elif p.kind == 'sheet' %}{% if p.count == p.rows|length %}<b>{{ p.count|num }}</b> row{{ p.count|pluralize }}{% else %}The first <b>{{ p.rows|length|num }}</b>{% if p.count %} of <b>{{ p.count|num }}</b>{% endif %} rows{% endif %}
+      · {% if p.columns == p.head|length %}<b>{{ p.columns|num }}</b> column{{ p.columns|pluralize }}{% else %}the first <b>{{ p.head|length }}</b> of <b>{{ p.columns|num }}</b> columns{% endif %}
+    {% elif p.kind == 'zip' %}{% if p.whole %}<b>{{ p.count|num }}</b> file{{ p.count|pluralize }}{% if p.count %} · {{ p.size|filesizeformat }} unpacked{% endif %}{% else %}The first <b>{{ p.files|length|num }}</b> of <b>{{ p.count|num }}</b> files{% endif %}{% if p.locked %} · opens with a password{% endif %}
+    {% else %}{% if f.ending %}<b>{{ f.ending }}</b> file{% else %}<b>File</b>{% endif %}{% endif %}</p>
+  {% if f.available %}<div class="tools">
+    {% if not f.asks and p.kind != 'gone' %}<a class="btn primary" href="{{ f.take }}" title="Download {{ f.filename }} ({{ f.size|filesizeformat }})">{% icon 'download' %} Download</a>{% endif %}
+    {% if p.opens %}<a class="btn" href="{{ f.url }}" target="_blank" rel="noopener" title="Open it in a new tab">{% icon 'external' %} Open</a>{% endif %}
+    {% include 'inventory/_copylink.html' with x=f link=f.url %}</div>{% endif %}
+</header>
+{% if p.kind == 'picture' %}<div class="preview" style="--wide:{{ p.across }};--high:{{ p.down }}"><img src="{{ f.url }}?as=picture&amp;v={{ f.sha256|slice:":8" }}" width="{{ p.across }}" height="{{ p.down }}" alt="{{ f.filename }}"></div>
+{% elif p.kind == 'video' %}<div class="preview"><video src="{{ f.url }}?as=view" controls preload="metadata" playsinline aria-label="{{ f.filename }}"></video></div>
+{% elif p.kind == 'sound' %}<div class="preview sound"><span class="filemark huge">{{ f.ending }}</span><audio src="{{ f.url }}?as=view" controls preload="metadata" aria-label="{{ f.filename }}"></audio></div>
+{% elif p.kind == 'text' %}<div class="preview"><pre tabindex="0" aria-label="{{ f.filename }}">
+{{ p.text }}</pre></div>
+{% elif p.kind == 'sheet' or p.kind == 'zip' and p.files %}<div class="preview"><div class="cells{% if p.kind == 'sheet' %} sideways{% endif %}" tabindex="0" role="region" aria-label="{{ f.filename }}"><table>
+  {% if p.kind == 'sheet' %}<thead><tr>{% for cell in p.head %}<th>{{ cell }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for row in p.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  {% else %}<thead><tr><th>Name</th><th class="n">Size</th><th>Modified</th></tr></thead>
+  <tbody>{% for x in p.files %}<tr><td><div class="what"><span class="filemark">{% if x.ending %}{{ x.ending }}{% else %}{% icon 'file' %}{% endif %}</span><div>{{ x.name }}{% if x.folder %}<small>In {{ x.folder }}</small>{% endif %}</div></div></td><td class="n">{{ x.size|filesizeformat }}</td><td class="d">{{ x.when|date:"M j, Y" }}</td></tr>{% endfor %}</tbody>{% endif %}
+</table></div></div>
+{% elif p.kind == 'locked' %}<div class="empty">{% icon 'key' %}<b>{{ p.asks }} needs a password</b>
+  <div class="fields beside"><input type="password" name="password" form="letin" required autofocus autocomplete="current-password" placeholder="Password" aria-label="Password for {{ p.asks }}"><button type="submit" form="letin" formaction="{{ f.url }}?as=page{% if g.sort %}&amp;sort={{ g.sort|urlencode }}{% endif %}{% if view == 'cards' %}&amp;view=cards{% endif %}" class="primary">Unlock</button></div></div>
+{% elif p.kind == 'covered' %}<div class="empty">{% icon 'shield' %}<b>{% if p.secret %}This file holds a private key{% else %}Configurations can hold passwords{% endif %}</b>
+  <span>Its contents are shown when you ask for them.</span><a class="btn" href="{{ f.page }}&amp;show=1">Show contents</a></div>
+{% elif p.kind == 'away' %}<div class="empty">{% icon f.marked.icon %}<b>{{ f.marked.said }}</b><span>{{ f.marked.does }}</span></div>{% endif %}
+{% if p.kind != 'locked' and p.kind != 'covered' and p.kind != 'away' and p.kind != 'text' and p.kind != 'sheet' and not p.files %}<div class="empty{% if p.kind == 'picture' or p.kind == 'video' or p.kind == 'sound' %} instead{% endif %}"{% if p.kind == 'pdf' %} data-pdf="{{ f.url }}?as=view" data-called="{{ f.filename }}"{% endif %}>
+  <span class="filemark huge">{% if f.ending %}{{ f.ending }}{% else %}{% icon 'file' %}{% endif %}</span>
+  <b>{% if p.kind == 'zip' %}Nothing in this zip{% elif p.kind == 'pdf' %}{{ f.filename }}{% elif p.kind == 'gone' %}The file is missing from the server{% elif p.kind %}This {% if p.kind == 'picture' %}picture can't be shown{% else %}{% if p.kind == 'sound' %}recording{% else %}video{% endif %} can't be played{% endif %} here{% else %}No preview for this file{% endif %}</b>
+  {% if p.kind == 'pdf' %}<span>Open shows it in this browser's own viewer.</span>{% elif p.kind and p.kind != 'zip' and p.kind != 'gone' %}<span>Download it to open it.</span>{% endif %}</div>{% endif %}

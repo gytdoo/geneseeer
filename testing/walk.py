@@ -1,5 +1,5 @@
 """Walk a running copy of Geneseeer: its pages, each kind of change on the map, the lists' exports, files and
-pictures uploaded and downloaded, map and catalog files, and a backup taken, downloaded, uploaded and restored.
+pictures uploaded, looked at and downloaded, map and catalog files, and a backup taken, downloaded, uploaded and restored.
 
     python3 testing/walk.py http://127.0.0.1:8785 NAME PASSWORD [--setup WORD] [--releases FOLDER] [--all]
 
@@ -18,11 +18,13 @@ deploy/build.sh runs it against the binary it has just built, so nothing is call
 this: what the binary leaves out to stay small (deploy/geneseeer.spec) was chosen by what this never loads.
 """
 import hashlib
+import html
 import io
 import json
 import re
 import secrets
 import sys
+import wave
 import zipfile
 from pathlib import Path
 
@@ -38,7 +40,8 @@ RELEASES = sys.argv[sys.argv.index('--releases') + 1] if '--releases' in sys.arg
 me = Visitor(BASE)
 ask = me.ask                        # one request, as a browser makes it
 wrong = []
-later = []                          # steps of what came in a later version than the copy may be, gone wrong: judged once it says its version
+later = []                          # steps of what came in a later version than the copy may be, gone wrong before it has said its version
+version_walked, missing = '', {}    # what it says, and what came after that, which it has not got (step's since)
 
 
 def step(name, got, want=200, has=None, kind=None, since=None):
@@ -48,13 +51,29 @@ def step(name, got, want=200, has=None, kind=None, since=None):
     status, headers, body = got
     ok = status == want and (has is None or (has if isinstance(has, bytes) else has.encode()) in body) and (kind is None or kind in headers.get('Content-Type', ''))
     line = f'{"ok  " if ok else "FAIL"} {name}: {status} {headers.get("Content-Type", "")[:40]} {len(body)} bytes' + ('' if ok else f'  <<< {body[:300]!r}')
-    if not ok and since:
+    if not ok and since and not version_walked:
         later.append((name, line, since))
+    elif not ok and since:
+        judge(name, line, since)
     elif ALL or not ok:
         print(line)
     if not ok and not since:
         wrong.append(name)
     return body
+
+
+def judge(name, line, since):
+    """A step gone wrong of what came in a version (step's since): not counted in a copy older than that."""
+    since, what = since
+    try:
+        older = order(version_walked) < order(since)
+    except ValueError:                          # (a version not written as releases are: nothing is taken for older)
+        older = False
+    if older:
+        missing[what] = since
+    else:
+        print(line)
+        wrong.append(name)
 
 
 def said(got):
@@ -94,17 +113,9 @@ step('login page', ask('GET', '/accounts/login/'), has='name="username"')
 step('wrong password', ask('POST', '/accounts/login/', {'username': USER, 'password': 'not it', 'next': '/'}), has='loginform')
 status, headers, body = ask('POST', '/accounts/login/', {'username': USER, 'password': PASSWORD, 'next': '/'})
 step('logged in', (status, headers, body), has='id="map"')
-version_walked, missing = me.version(), {}    # (what came after the copy's version, which it has not got: step's since)
-for name, line, (since, what) in later:
-    try:
-        older = bool(version_walked) and order(version_walked) < order(since)
-    except ValueError:                          # (a version not written as releases are: nothing is taken for older)
-        older = False
-    if older:
-        missing[what] = since
-    else:
-        print(line)
-        wrong.append(name)
+version_walked = me.version() or 'not said'
+for waiting in later:
+    judge(*waiting)
 
 # ---------- the map and its API ----------
 config = lambda page: json.loads(re.search(rb'<script id="config" type="application/json">(.*?)</script>', page, re.S).group(1))
@@ -219,19 +230,40 @@ step('a file added', ask('POST', '/downloads/', {'new-tag': 'Drivers', 'new-note
                          files={'new-file': ('walk-driver.exe', driver, 'application/octet-stream')}, headers=fetch), has='"ok": true')
 listed = ask('GET', '/downloads/?q=walk-driver')[2].decode()
 taken = re.search(r'/downloads/walk-driver\.exe(?=")', listed)          # (its address: where it is downloaded)
-step('...listed, with its checksum', (200 if taken and hashlib.sha256(driver).hexdigest() in listed else 500, {}, listed[-300:].encode()))
+known = re.search(r'href="([^"]+)" data-down>walk-driver(?:<wbr>)?\.exe<', listed)          # (its own page: what is known of it)
+step('...listed, its checksum on its own page', ask('GET', html.unescape(known.group(1))) if known else (None, {}, listed[-300:].encode()), has=hashlib.sha256(driver).hexdigest())
 step('...downloaded whole', ask('GET', taken.group(0) if taken else '/downloads/nothing'), has=driver, kind='octet-stream')
 step('...found by the search', ask('GET', '/api/search/?q=walk-driver'), has='"kind": "file"')
+# What a file shows before it is downloaded, a kind to each of what reads them, and a picture's copies: the binary has to have
+# brought the libraries for it.
+shown = ('1.2.0', "a file's preview")
+photo, packed, tone = picture('JPEG'), io.BytesIO(), io.BytesIO()
+with zipfile.ZipFile(packed, 'w') as z:
+    z.writestr('Drivers/walk-setup.inf', 'walked')
+with wave.open(tone, 'wb') as w:
+    w.setparams((1, 1, 8000, 8000, 'NONE', ''))
+    w.writeframes(bytes(range(256)) * 31)
+for name, body, shows in (('walk-photo.jpg', photo, '<b>640 × 480</b> pixels'), ('walk-list.csv', b'Room,Seats\r\n101,24\r\n', '<td>24</td>'), ('walk-packed.zip', packed.getvalue(), 'walk-setup.inf'),
+                          ('walk-notes.txt', 'Le café est là'.encode('cp1252'), 'Le café est là'), ('walk-tone.wav', tone.getvalue(), '<audio src="/downloads/walk-tone.wav?as=view"')):
+    step(f'{name} added', ask('POST', '/downloads/', {}, files={'new-file': (name, body, 'application/octet-stream')}, headers=fetch), has='"ok": true')
+    step('...shown on its own level', ask('GET', f'/downloads/?file={name}'), has=shows, since=shown)
+for size in ('thumb', 'picture'):
+    step(f"the photo's {size}", ask('GET', f'/downloads/walk-photo.jpg?as={size}'), has=b'WEBPVP8', kind='image/webp', since=shown)
+step('the photo opened at its address', ask('GET', '/downloads/walk-photo.jpg'), has=photo, kind='image/jpeg', since=shown)
+step('...saved', ask('GET', '/downloads/walk-photo.jpg?as=save'), has=photo, kind='octet-stream')
+step('...on a card', ask('GET', '/downloads/?view=cards'), has='<img src="/downloads/walk-photo.jpg?as=thumb', since=shown)
+step('a part of the recording, as a player asks', ask('GET', '/downloads/walk-tone.wav?as=view', headers={'Range': 'bytes=44-99'}), want=206, has=bytes(range(56)), kind='audio/wav', since=shown)
 holder = next((d for d in floor['devices']), None)
+taken_at = lambda f: f.get('take') or f.get('url') or '/downloads/nothing'          # (where a file of a device's panel is downloaded: up to 1.1, its address)
 if holder:
     put = said(step('a file put on a device', ask('POST', '/api/files/', {'device': str(holder['id'])}, files={'file': ('walk-config.txt', b'hostname walked', 'text/plain')}), want=201, kind='json'))
     step('...in its panel', ask('GET', f'/api/devices/{holder["id"]}/'), has='walk-config.txt')
     step('...among the device files', ask('GET', '/downloads/models/'), has='walk-config.txt')
-    step('...downloaded', ask('GET', put['files'][0]['url'] if put.get('files') else '/downloads/nothing'), has=b'hostname walked')
+    step('...downloaded', ask('GET', taken_at((put.get('files') or [{}])[0])), has=b'hostname walked')
     other = said(step('another put on it', ask('POST', '/api/files/', {'device': str(holder['id'])}, files={'file': ('walk-other.txt', b'gone soon', 'text/plain')}), want=201, kind='json'))
-    gone = next((f for f in other.get('files', []) if f['filename'] == 'walk-other.txt'), {'id': 0, 'url': '/downloads/nothing'})
+    gone = next((f for f in other.get('files', []) if f['filename'] == 'walk-other.txt'), {'id': 0})
     step('...deleted', ask('DELETE', f'/api/files/{gone["id"]}/'), kind='json')
-    step('...and gone', ask('GET', gone['url']), want=404)
+    step('...and gone', ask('GET', taken_at(gone)), want=404)
 modeled = next((d for d in floor['devices'] if d.get('model')), None)
 if modeled:
     step("a model's file added on Downloads", ask('POST', '/downloads/models/', {'new-for': 'model', 'new-model': modeled['model']},
@@ -239,9 +271,9 @@ if modeled:
     step('...in the panel of a device of it', ask('GET', f'/api/devices/{modeled["id"]}/'), has='walk-model.bin')
     every = said(step('a file put on a device for every device of its model', ask('POST', '/api/files/', {'device': str(modeled['id']), 'for': 'model'},
                                                                                 files={'file': ('walk-every.bin', b'for all of them', 'application/octet-stream')}), want=201, kind='json'))
-    gone = next((f for f in every.get('model_files', []) if f['filename'] == 'walk-every.bin'), {'id': 0, 'url': '/downloads/nothing'})
+    gone = next((f for f in every.get('model_files', []) if f['filename'] == 'walk-every.bin'), {'id': 0})
     step('...deleted from its panel', ask('DELETE', f'/api/files/{gone["id"]}/?device={modeled["id"]}'), kind='json')
-    step('...and gone', ask('GET', gone['url']), want=404)
+    step('...and gone', ask('GET', taken_at(gone)), want=404)
     step("a model's file added on its own page", ask('POST', f'/inventory/models/{modeled["model_id"]}/', {'new-for': 'model', 'new-model-id': str(modeled['model_id'])},
                                                    files={'new-file': ('walk-page.bin', b'from its page', 'application/octet-stream')}, headers=fetch), has='"ok": true')
     step("...on the model's page", ask('GET', f'/inventory/models/{modeled["model_id"]}/'), has='walk-page')

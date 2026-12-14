@@ -11,7 +11,8 @@
 {% if updates and not editing %}<p class="notice">{% icon 'lock' %} <span><b>Editing is off.</b> The people already here are left as they are. <button type="button" class="link" data-edit-on>Turn on Edit</button> to update them too.</span></p>{% endif %}
 {% for line in said %}<p class="hint">{{ line }}</p>{% endfor %}
 {% if logins %}<p class="hint">{{ logins|num }} will get an email login, which they set up on the login page.</p>{% endif %}
-{% help %}<dl>
+{% endblock %}
+{% block foot %}{% help %}<dl>
   <dt>Preview</dt><dd>What importing the file would do: those it would add first, then those it would update, then the rest. Nothing changes until you press <b>Import</b>.</dd>
   <dt>Add</dt><dd>Someone not in People yet, with what the file says of them.</dd>
   <dt>Update</dt><dd>Someone already here, found by any email address the file gives for them{% if not shows_email %} (for a login shown addresses){% endif %}, or else by their name, however it is capitalized. What the file says differently is changed; what it leaves empty stays as it is. With Edit on.</dd>

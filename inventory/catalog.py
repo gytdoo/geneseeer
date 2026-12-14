@@ -44,7 +44,7 @@ from PIL import Image
 from config import hosting
 
 from . import pictures
-from .models import Item, KeptIn, Product, plain
+from .models import Item, KeptIn, Product, kept_lines, plain
 from .pages import batches, count, decoder
 
 LIST = 'catalog.json'
@@ -298,7 +298,7 @@ def _read(entries, told=None):
         key = entry.get('key')
         picture = PurePosixPath(str(entry.get('picture') or '')[:500]).name
         kept = Entry()
-        kept.maker, kept.name, kept.kind, kept.notes = maker, name, text(entry, 'kind', 40), text(entry, 'notes', 200)
+        kept.maker, kept.name, kept.kind, kept.notes = maker, name, text(entry, 'kind', 40), kept_lines(entry.get('notes'))[:200].rstrip()          # (on the lines they were typed on)
         kept.links = _as_text(Product.kept_links(entry['links'][:MOST_LISTED] if isinstance(entry.get('links'), list) else []))
         kept.uid, kept.label_key = uid, label_key
         kept.key = label_key if key == label_key else plain(str(key or '')[:300])          # (an export's is its name's, as it is kept: read as it stands)

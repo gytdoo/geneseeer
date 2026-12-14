@@ -33,7 +33,10 @@ category the file has for it.
 ### Previewing and importing
 
 **Preview** draws a map file's contents without importing it. Importing adds the building (Edit on or not), or, with
-Edit on, replaces a building of the same name (however it is capitalized) if you choose Replace.
+Edit on, replaces a building of the same name (however it is capitalized) if you choose Replace; with Edit off the
+preview says **Turn on Edit** where Replace would be, and turning it on leaves the preview as it is. A preview has an
+address of its own, which shows it again (to an admin) for as long as the file is kept: until it is imported, and at
+least a day.
 
 ### People in a map file
 

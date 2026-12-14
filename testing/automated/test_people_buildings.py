@@ -116,6 +116,27 @@ class EveryPathTests(PeopleBase):
             self.assertEqual((answer['ok'], answer['message']), (False, why))
         self.assertEqual((self.where(self.bob), Person.objects.filter(last_name='Lee').exists()), (('Northgate', ['22 – Lab']), False))          # (a refused save changes nothing)
 
+    def test_a_room_is_taken_as_it_is_typed_by_hand(self):
+        """Found in the last pass over 1.2: a room box offers "104 – Reception", with a dash no keyboard has, and took
+        nothing else: its number alone, or its name, was "not a room of" the building. Either is taken where one room
+        there is called that; where several are, the box says how many."""
+        floor = self.annex.floors.first()
+        make = lambda number, name: Room.objects.create(floor=floor, number=number, name=name, points=[[0, 0], [1, 0], [1, 1], [0, 1]])
+        make('104', 'Reception')
+        make('105', 'Office')
+        make('106', 'Office')
+        make('', 'Boiler Room')
+        based = lambda line: self.client.post('/people/', {f'p{self.bob.pk}-building': str(self.annex.pk), f'p{self.bob.pk}-room': [line]}, **FETCH).json()
+        for line, room in (('104', '104 – Reception'), ('106 - office', '106 – Office'), ('105  —  Office', '105 – Office'), ('reception', '104 – Reception'), ('Boiler room', 'Boiler Room'), ('1', '1 – Store')):
+            self.assertTrue(based(line)['ok'], line)
+            self.assertEqual(self.where(self.bob), ('Annex', [room]), line)
+        self.assertEqual(based('office')['message'], '2 rooms of Annex are called "office". Choose one of the rooms offered.')
+        self.assertEqual(based('107')['message'], '"107" is not a room of Annex. Choose one of the rooms offered, or assign the room on the map.')
+        self.assertEqual(based('22 - Lab')['message'], '"22 - Lab" is a room of Northgate, not of Annex. Choose one of its rooms, or change the building first.')
+        self.assertEqual(self.where(self.bob), ('Annex', ['1 – Store']))          # (a refused save changes nothing)
+        self.client.post('/people/', {'new-last': 'Lee', 'new-building': str(self.annex.pk), 'new-room': '104'})          # (someone added, the same)
+        self.assertEqual(self.where(Person.objects.get(last_name='Lee')), ('Annex', ['104 – Reception']))
+
     def test_a_persons_page_sets_the_building_then_the_rooms(self):
         p = f'p{self.garner.pk}-'
         form = {p + 'last': 'Garner', p + 'building': str(self.annex.pk), p + 'room': ['2 – Desk', '1 – store', '']}
@@ -522,7 +543,7 @@ class EditedInPlaceTests(PeopleBase):
         page = self.client.get(f'/people/{self.bob.pk}/').content.decode()
         self.assertIn(f'<label class="line"><span>Building</span>\n<select name="p{self.bob.pk}-building" data-rooms="p{self.bob.pk}-room" aria-label="Building of Big Bob" title="Northgate">'
                       f'<option value="">No building</option><option value="{b}" selected>Northgate</option></select>', page)
-        self.assertIn(f'name="p{self.bob.pk}-room" value="22 – Lab" list="roomnames"', page)
+        self.assertIn(f'name="p{self.bob.pk}-room" value="22 – Lab" size="13" list="roomnames"', page)
         rows = self.client.get('/people/').content.decode()
         self.assertIn(f'<select name="p{self.bob.pk}-building" data-rooms="p{self.bob.pk}-room" data-fill="buildingnames" aria-label="Building of Big Bob" title="Northgate"><option value="{b}" selected>Northgate</option></select>', rows)
         self.assertIn(f'<template id="buildingnames"><option value="">No building</option><option value="{b}">Northgate</option></template>', rows)

@@ -36,7 +36,7 @@ Settings → Users lists the local accounts. With Edit on, a click on one opens 
 and every permission under it. Choosing Email logins or Guest shows what that role can do; changing any permission of
 a login makes it **Custom**, its own.
 
-The two shared roles are changed in their own rows, below the accounts, beside the switch that turns each on: the same
+The two shared presets are changed in their own rows, below the accounts, beside the switch that turns each on: the same
 window, with **Reset to default** in place of the choice of role. What they are given, whoever has them is given at
 once.
 
@@ -162,7 +162,9 @@ admins (any login with Settings among them) and to the logins whose permissions 
 directory in Downloads is its managers' as well, as a building's always is. The guest is never shown one. Every other
 building is shown to every login, the guest included, as far as its other permissions go: a new building is not
 hidden, so with guest access on, guests are shown it on the map at once (with no device type until one is checked). A
-building imported from a map file is hidden or not as the file says; replaced from one, it stays as it was here.
+building imported from a map file is hidden or not as the file says; replaced from one, it stays as it was here. What
+is plugged into a switch there (or into one of a type a login is not shown) says, to a login not shown it, "A switch not
+shown to your account", and nothing of which it is or where.
 
 ## Someone not logged in
 

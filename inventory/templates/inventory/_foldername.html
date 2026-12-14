@@ -1,0 +1,4 @@
+{% comment %}A folder's name in what Downloads lists, in its row or on its card, read: what opens it; its mark, where it is not as what it is in
+(links.described_folders); and, under it, how many files it holds, however deep (with a tag, how many carry it; found by a search,
+where it is too). o: the folder.{% endcomment %}{% if o.available %}<div><a href="{{ o.url }}" data-go data-down>{{ o.name }}</a>{% if o.marked %} {% include 'inventory/_reach.html' with r=o.marked %}{% endif %}<small>{{ o.held }}</small></div>
+{% else %}<div><span title="{{ o.marked.does }}">{{ o.name }}</span> {% include 'inventory/_reach.html' with r=o.marked %}<small>{{ o.held }}</small></div>{% endif %}

@@ -1,8 +1,8 @@
 {% extends 'inventory/base.html' %}
 {% load assets %}
 {% comment %}A file or a folder with a password, its own or a folder's over it, opened by its link (links.asking): the login page's
-look, and nothing else of the app. The password is sent to the address asked for, and a right one starts the file's download,
-or opens the folder (links.tried).{% endcomment %}
+look, and nothing else of the app. The password is sent to the address asked for, and a right one opens the file or the folder,
+or starts the file's download (does: links.asking, links.tried).{% endcomment %}
 {% block title %}{{ name }} – {% endblock %}
 {% block bar %}{% endblock %}
 {% block content %}
@@ -14,7 +14,7 @@ or opens the folder (links.tried).{% endcomment %}
       {% csrf_token %}
       <p><b>{{ name }}</b> needs a password.</p>
       <label>Password <input type="password" name="password" required autofocus autocomplete="current-password"></label>
-      <button type="submit" class="primary wide">{% if folder %}{% icon 'folder' %} <span>Open</span>{% else %}{% icon 'download' %} <span>Download</span>{% endif %}</button>
+      <button type="submit" class="primary wide">{% if does == 'download' %}{% icon 'download' %} <span>Download</span>{% else %}{% icon does %} <span>Open</span>{% endif %}</button>
     </form>
   </section>
 </main>

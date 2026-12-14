@@ -12,6 +12,7 @@ What is run, when, and what each thing is for. Everything that tests the program
 | `maptools.py` | The map, worked: every tool pressed and every form of its panel used, with a pointer, keys and a finger |
 | `accounts.py` | Email logins, used: an account set up on the login page (nothing People has shown on the way; approved by an admin where new accounts wait for approval), the bar it is given (and the Edit switch as Downloads' collections change), Add files with Edit off, its profile changed and saved, and its password reset by an admin |
 | `smoothness.py` | How smoothly the interface moves: what jumps, flickers, stalls or scrolls by itself as every page comes in and as the stack, Edit, Help, sorting, searching, a phone's sheets and the map are used |
+| `speed.py` | How fast the interface is: what each page costs the server, the wire and the browser, at a desk's width and a phone's, on this processor and on a slowed one; and how that stands beside an earlier run |
 | `update.py` | An update done through the Server page |
 | `github_like.py` | GitHub's releases, stood in for on this machine: an update over https with GitHub's redirects and a certificate checked, and each thing that can go wrong on the way |
 | `service.py` | The systemd service, tried without installing it |
@@ -39,7 +40,7 @@ changed in it. A new page that is edited is added to its list of pages.
 
 One file of them, `automated/test_design.py`, tests no behavior at all: it holds the interface to its design
 core (`inventory/static/ui/`). It fails on a color, a length or a duration written in a stylesheet other than
-`tokens.css` (in a script: on a color, or a movement's length), on a `style` attribute or a class that the
+`tokens.css` and `dark.css` (in a script: on a color, or a movement's length), on a `style` attribute or a class that the
 core does not know, on a token nobody uses, and on a
 tint that could not be read on what it is written on (it mixes the colors again, as a browser does, for a
 spread of main and highlight colors). It also fails on a rule a browser would have to try on every element of
@@ -60,8 +61,8 @@ The code is also read by a linter, for names that are not defined and imports th
 1. run the automated tests again, with the Python and the libraries that go into the binary;
 2. started the finished binary on an empty data folder and walked through it (`testing/walk.py`): the setup
    link (and a file that is no backup, refused there), its pages, each kind of change on the map, the lists'
-   exports, pictures and files uploaded and downloaded, map and catalog files, a backup taken, downloaded,
-   uploaded and restored, and a release signed with a key that is not the publisher's, which the binary must
+   exports, pictures and files uploaded, looked at and downloaded, map and catalog files, a backup taken,
+   downloaded, uploaded and restored, and a release signed with a key that is not the publisher's, which the binary must
    refuse (what it leaves to the checks in a browser, the top of `walk.py` says);
 3. found the error log of that walk empty.
 
@@ -110,7 +111,8 @@ keyboard, typing wakes Save and Undo, Save and Ctrl+S save, leaving with somethi
 its three answers does what it says), Esc closes one thing, a row marked for deletion is asked about, a row
 of a list opens what is under it, a list sorted on the page leaves nothing to save, a picker opened from a
 menu leaves the menu open, a device type's badge opens its color and its icons, a person's photo shows the
-one chosen, and a model's links end in an empty line. Last, it leaves the main pages (the map, Inventory, People and
+one chosen, a model's links end in an empty line, and Edit turned on moves no row and no column of a list, nor the row
+being read far down a long one. Last, it leaves the main pages (the map, Inventory, People and
 three of Settings) alone for a second each, viewing and editing, and asks the browser how much it did: a page
 that keeps drawing itself when nothing is happening (a movement that never ends) is caught there and nowhere
 else. It types into one person's role, saves it and puts it back; where it presses Add, what would be sent is
@@ -146,6 +148,17 @@ script they were in, as file:line), anything that showed and went again or chang
 a press, and the window or the panel scrolled by itself. Its top says the limits. A line that says WRONG names what
 moved or stalled; the worst are listed again at the end. Chromium only; the numbers are this machine's, so compare
 a change with the run before it on the same machine.
+
+And how fast it is, as an admin, against the same copy (it changes nothing either):
+
+    python3 testing/speed.py http://localhost:8000 NAME [--port 9333] [--slow 4] [--json FILE] [--against FILE] [PATH ...]
+
+For every page: how long the server takes and how much it sends; when the page is painted and when it is all there,
+at a desk's width and a phone's, with the browser's cache as a visit leaves it; what a first visit brings over the
+wire; and, with `--slow 4`, the same on a processor slowed fourfold (about a cheap Chromebook). Give it the busiest
+floor too (`/?floor=N`). `--json FILE` keeps a run, and `--against FILE` sets this run beside a kept one, page by
+page, naming what became slower by more than a fifth and 20 ms: keep the run of each release (measured on the same
+machine, the same day as the one it is set beside) and compare the next with it. Chromium only.
 
 **2. The update, with real binaries.** The new version must be reachable from the one before it, and that is
 only known by doing it. With the previous release's binary in two scratch folders, each with an empty

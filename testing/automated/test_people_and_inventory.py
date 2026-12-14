@@ -93,7 +93,10 @@ class PeopleTests(PeopleBase):
     def test_names_addresses_and_new_people_are_set_on_the_people_page(self):
         said = self.save(**{f'p{self.garner.pk}-first': "Mary-Ann", f'p{self.bob.pk}-email': 'robert.bob@school.example',
                             'new-first': 'Sam', 'new-last': "O'Neil", 'new-role': 'Custodian'})
-        self.assertIn("Added Sam O'Neil", said)
+        added = Person.objects.get(last_name="O'Neil")
+        self.assertIn("Added Sam O'Neil.", html.unescape(said))
+        self.assertIn(f'<a class="goto" href="/people/{added.pk}/">Open their page', said)          # (a step away, in a list of hundreds)
+        self.assertNotIn('<a', self.save(**{f'p{self.bob.pk}-role': 'Aide'}))          # (nothing added: nowhere to lead)
         self.assertEqual([p.address('school.example') for p in Person.objects.order_by('last_name')],
                          ['robert.bob@school.example', 'mgarner@school.example', 'soneil@school.example'])
         self.assertIn('valid email', self.save(**{f'p{self.bob.pk}-email': 'not an address'}))
@@ -135,7 +138,7 @@ class PeopleTests(PeopleBase):
         self.assertEqual(names('?sort=nonsense'), names(''))
         cards, listed = (self.client.get('/people/' + query).content.decode() for query in ('?view=cards&sort=role', '?sort=role'))         # a list unless asked
         self.assertNotIn('<table class="list stack', cards)
-        for seen in ('<table class="list stack', 'data-set="sort=-role"', '<th aria-sort="ascending">', 'Sort: Title</span>', 'Bob iPad'):
+        for seen in ('<table class="list stack', 'data-set="sort=-role"', ' aria-sort="ascending"><a', 'Sort: Title</span>', 'Bob iPad'):
             self.assertIn(seen, listed)
         self.assertEqual(names('?view=cards&sort=role'), names('?sort=role'))
         self.assertTrue(self.client.get('/people/?export=csv&sort=-last').content.decode().splitlines()[1].startswith('Aaron Zimmer,'))
@@ -506,7 +509,7 @@ class CatalogTests(PeopleBase):
         self.fill_the_cart()
         self.give_bob_a_laptop()
         found = {r['name']: r for r in self.client.get('/api/search/?q=cr1100').json()['results']}
-        self.assertEqual(found['Bob iPad']['detail'], 'holds 25 × Asus Chromebook CR1')
+        self.assertEqual(found['Bob iPad']['by'], 'Holds 25 × Asus Chromebook CR1')
         self.assertEqual(found['Asus Chromebook CR1']['url'], f'/inventory/models/{self.cr1.pk}/')
         found = {r['kind']: r for r in self.client.get('/api/search/?q=macbook').json()['results']}
         self.assertEqual((found['person']['url'], found['model']['url']), (f'/people/{self.bob.pk}/', f'/inventory/models/{self.air.pk}/'))
@@ -555,12 +558,12 @@ class CatalogTests(PeopleBase):
         Device.objects.filter(pk=self.pad.pk).update(notes='Line one\nline two')
         line, d, i = Item.objects.get(name='Chargers'), f'd{self.pad.pk}-', f'i{Item.objects.get(name="Chargers").pk}-'
         page = self.client.get('/inventory/?view=list').content.decode()
-        for seen in (f'name="{d}name" value="Bob iPad"', f'name="{d}person" value="Big Bob"', f'name="{i}qty" value="25"',
-                     f'&device={self.pad.pk}&move=1', 'title="Move Bob iPad on the map"',
-                     f'name="{d}notes" value="Line one line two"'):            # (in a box of one line, notes of two are one line: given the break, a browser drops it and sends the box back with every Save)
+        for seen in (f'name="{d}person" value="Big Bob"', f'name="{i}qty" value="25"', f'&device={self.pad.pk}&move=1', 'title="Move Bob iPad on the map"'):
             self.assertIn(seen, page)
+        for name, said in (('name', 'Bob iPad'), ('notes', 'Line one\nline two')):
+            self.assertRegex(page, rf'<span class="grows" data-said="{said}"[^>]*><textarea name="{d}{name}"[^>]*>\n{said}</textarea></span>')
         stamp = Device.objects.get(pk=self.pad.pk).updated
-        row = {d + 'name': 'Bob iPad', d + 'model': as_typed(''), d + 'person': 'Big Bob', d + 'ip': '10.1.1.8', d + 'notes': 'Line one line two'}
+        row = {d + 'name': 'Bob iPad', d + 'model': as_typed(''), d + 'person': 'Big Bob', d + 'ip': '10.1.1.8', d + 'notes': 'Line one\r\nline two'}          # (a browser sends its line breaks so)
         self.client.post('/inventory/', row)                                                # sent back as it was shown: nothing is saved again
         self.pad.refresh_from_db()
         self.assertEqual((self.pad.updated, self.pad.notes), (stamp, 'Line one\nline two'))
@@ -575,7 +578,7 @@ class CatalogTests(PeopleBase):
         self.assertFalse(Item.objects.filter(pk=line.pk).exists())
 
     def test_a_models_card_takes_its_maker_and_name_and_keeps_the_rest(self):
-        self.assertIn(f'name="m{self.air.pk}-name" value="MacBook Air (M1, 2020)"', self.client.get('/inventory/?show=all').content.decode())
+        self.assertRegex(self.client.get('/inventory/?show=all').content.decode(), rf'name="m{self.air.pk}-name"[^>]*>\nMacBook Air \(M1, 2020\)</textarea>')
         self.assertTrue(self.models_post(**{f'm{self.air.pk}-maker': 'Apple', f'm{self.air.pk}-name': 'MacBook Air 13-inch (M1, 2020)'})['ok'])
         self.air.refresh_from_db()
         self.assertEqual((self.air.name, self.air.kind, self.air.notes), ('MacBook Air 13-inch (M1, 2020)', 'Laptop', 'A2337'))
@@ -705,6 +708,88 @@ class CatalogTests(PeopleBase):
         self.assertIn('Failed.', self.client.post('/mapfiles/', {'catalog': '1', 'file': SimpleUploadedFile('x.zip', b'junk')}).content.decode())
 
 
+class ColumnsTests(PeopleBase):
+    """A list draws the columns in which a row it draws says something, and names once what every row would say again."""
+
+    def setUp(self):
+        super().setUp()
+        from inventory.models import Floor
+        self.annex = Floor.objects.create(building=Building.objects.create(name='Annex'))
+        self.far = Device.objects.create(floor=self.annex, type=self.ap, name='CR-9', x=1, y=1, product=self.cr1)
+        self.client.cookies[cookie('editing')] = '0'
+
+    def listed(self, path):
+        """The page, what it says its list's columns are, and the list alone."""
+        page = self.client.get(path)
+        return page, page.context['cols'], page.content.decode().partition('<table class="list stack')[2].partition('</table>')[0]
+
+    def test_inventorys_list_has_the_columns_its_rows_fill(self):
+        page, cols, table = self.listed('/inventory/?view=list')
+        self.assertEqual(cols, {'qty': False, 'person': True, 'specs': False, 'ip': True, 'notes': False})           # (two devices: one is Bob's, with an address)
+        for gone in ('Quantity', 'Specs', 'Notes'):
+            self.assertNotIn(f'data-label="{gone}"', table)
+            self.assertNotIn(f'>{gone}<', table)
+        for there in ('data-label="Assigned to"', 'data-label="IP address"'):
+            self.assertIn(there, table)
+        self.fill_the_cart()                                    # (lines that are held: each has a quantity, one has a note)
+        self.assertEqual(self.listed('/inventory/?view=list')[1], {'qty': True, 'person': True, 'specs': False, 'ip': True, 'notes': True})
+        # Narrowed to what has nothing of a column, the column goes; put in order by it, it stays, to say how the list stands.
+        self.assertEqual(self.listed(f'/inventory/?view=list&building={self.annex.building_id}')[1], {'qty': False, 'person': False, 'specs': False, 'ip': False, 'notes': False})
+        _, cols, table = self.listed(f'/inventory/?view=list&building={self.annex.building_id}&sort=person')
+        self.assertEqual((cols['person'], 'data-label="Assigned to"' in table), (True, True))
+        # While editing a box is something to fill in: a device's person, address and notes.
+        self.client.cookies[cookie('editing')] = '1'
+        _, cols, table = self.listed(f'/inventory/?view=list&building={self.annex.building_id}')
+        self.assertEqual(cols, {'qty': False, 'person': True, 'specs': False, 'ip': True, 'notes': True})
+        self.assertIn(f'name="d{self.far.pk}-person"', table)
+        # A login that is not shown whose things are, or their addresses, has neither column, whatever the rows hold.
+        self.client.cookies[cookie('editing')] = '0'
+        self.client.force_login(self.viewer)
+        cols = self.client.get('/inventory/?view=list').context['cols']
+        self.assertEqual((cols['person'], cols['ip']), (access.sees_equipment(self.viewer) and True, access.sees_addresses(self.viewer) and True))
+
+    def test_a_building_that_is_chosen_is_named_once(self):
+        """Every row of a list of several buildings names its building with its room; the rows of one building chosen
+        say their rooms alone: the panel names it."""
+        named = 'title="Northgate: show on the map"'
+        self.assertIn(named, self.listed('/inventory/?view=list')[2])
+        self.assertNotIn(named, self.listed(f'/inventory/?view=list&building={self.floor.building_id}')[2])
+        self.assertIn('show on the map', self.listed(f'/inventory/?view=list&building={self.floor.building_id}')[2])         # (its room still is)
+        page, cols, table = self.listed('/people/')
+        self.assertEqual((cols, page.context['one_building'], named in table), ({'role': True, 'contact': True, 'location': True, 'equipment': True}, False, True))
+        page, cols, table = self.listed(f'/people/?building={self.floor.building_id}')
+        self.assertEqual((page.context['one_building'], named in table, cols['location']), (True, False, True))
+        cards = self.client.get(f'/people/?building={self.floor.building_id}&view=cards').content.decode()
+        self.assertEqual((named in cards, named in self.client.get('/people/?view=cards').content.decode()), (False, True))
+
+    def test_a_models_list_names_each_device_and_says_where_it_is(self):
+        """A device on the map is a row by its name, and where it is stands in the next column; a line that is held has
+        a quantity and no name. A list of the one sort has no column for the other's."""
+        self.fill_the_cart()                                    # (25 of the model in Bob's iPad; one of it, CR-9, on the map in the Annex)
+        page, cols, table = self.listed(f'/inventory/models/{self.cr1.pk}/')
+        self.assertEqual((cols, page.context['several']), ({'name': True, 'qty': True, 'specs': False, 'notes': True}, True))
+        self.assertEqual(re.findall(r'<th[^>]*>.*?</th>', table.partition('</thead>')[0], re.S).__len__(), 4)            # (Name, Location, Quantity, Notes)
+        held, placed = table.partition('<tbody>')[2].split('</tr>')[:2] if [kind for kind, _ in page.context['rows']][0] == 'held' else reversed(table.partition('<tbody>')[2].split('</tr>')[:2])
+        self.assertIn('<td></td>', held)                        # (no name of its own)
+        self.assertIn('<td class="n" data-label="Quantity">25</td>', held)
+        self.assertIn('<td class="n" data-label="Quantity"></td>', placed)          # (one, as every device is)
+        self.assertIn('<span>CR-9</span>', placed.partition('data-label="Location"')[0])
+        self.assertIn('title="Annex: show on the map"', placed.partition('data-label="Location"')[2])
+        # By name: the devices in the order of their names, then what has none.
+        self.assertEqual([kind for kind, _ in self.client.get(f'/inventory/models/{self.cr1.pk}/?sort=name').context['rows']], ['placed', 'held'])
+        # One building chosen: it is not named again, and of the one sort of row only its own columns.
+        page, cols, table = self.listed(f'/inventory/models/{self.cr1.pk}/?building={self.floor.building_id}')
+        self.assertEqual((cols, page.context['several'], 'title="Northgate: show on the map"' in table, '<span>Bob iPad</span>' in table),
+                         ({'name': False, 'qty': True, 'specs': False, 'notes': True}, False, False, True))
+        page, cols, table = self.listed(f'/inventory/models/{self.cr1.pk}/?building={self.annex.building_id}')
+        self.assertEqual((cols, 'Quantity' in table), ({'name': True, 'qty': False, 'specs': False, 'notes': False}, False))
+        self.assertIn('title="Annex: show on the map"', table)          # (in no room: its building is all there is to say of where it is)
+        self.give_bob_a_laptop()                                # (carried: no device, no name)
+        self.client.cookies[cookie('editing')] = '0'
+        _, cols, table = self.listed(f'/inventory/models/{self.air.pk}/')
+        self.assertEqual((cols['name'], cols['qty'], table.count('<td></td>')), (False, True, 0))
+
+
 class StorageTests(PeopleBase):
     """Spare gear is kept on a storage shelf: a thing placed on the map like a cart, holding counted lines.
     Memory and storage are kept for computers."""
@@ -751,7 +836,7 @@ class StorageTests(PeopleBase):
 
     def test_search_finds_what_a_shelf_holds(self):
         found = self.client.get('/api/search/?q=keyboards').json()['results']
-        self.assertEqual([(r['kind'], r['name'], r['detail']) for r in found], [('device', 'IT office shelf', 'holds 2 × Old keyboards')])
+        self.assertEqual([(r['kind'], r['name'], r['by']) for r in found], [('device', 'IT office shelf', 'Holds 2 × Old keyboards')])
 
     def test_a_computer_on_the_map_keeps_its_own_memory_and_storage(self):
         got = self.patch(self.pad, memory='16', storage='1tb').json()
@@ -764,12 +849,28 @@ class StorageTests(PeopleBase):
 
     def test_looking_inside_a_map_file_draws_it_and_changes_nothing(self):
         saved = self.client.get(f'/mapfiles/{self.floor.building_id}/export/').content
-        page = self.client.post('/mapfiles/', {'look': '1', 'file': SimpleUploadedFile('northgate-map.json', saved)})
-        for seen in ('<polygon points=', 'IT office shelf', 'has not been imported'):
+        page = self.client.post('/mapfiles/', {'look': '1', 'file': SimpleUploadedFile('northgate-map.json', saved)}, follow=True)
+        self.assertRegex(page.redirect_chain[-1][0], r'^/mapfiles/\?looked=[0-9a-f]{32}$')          # (drawn at an address of its own, which draws it again)
+        for seen in ('<polygon points=', 'IT office shelf', 'has not been imported', '<span class="tag">northgate-map.json</span>'):
             self.assertContains(page, seen)
         self.assertEqual(Building.objects.count(), 1)
+        # (The address is the file's alone: another login that is an admin is shown the file, not what this one called it.)
+        from django.contrib.auth.models import User
+        from django.test import Client
+
+        from config import hosting
+        other = Client()
+        other.force_login(User.objects.create_user('second-admin', password='x', is_staff=True))
+        again = other.get(page.redirect_chain[-1][0])
+        self.assertContains(again, 'has not been imported')
+        self.assertNotContains(again, 'northgate-map.json')
+        reader = Client()                   # (and one that is no admin is shown nothing of it)
+        reader.force_login(self.viewer)
+        self.assertNotContains(reader.get(page.redirect_chain[-1][0]), 'IT office shelf', status_code=403)
         bad = SimpleUploadedFile('bad.json', b'{"format": "geneseeer-map", "version": 2, "building": {}}')
-        self.assertContains(self.client.post('/mapfiles/', {'look': '1', 'file': bad}), 'corrupted or incomplete')
+        refused = self.client.post('/mapfiles/', {'look': '1', 'file': bad})
+        self.assertContains(refused, 'corrupted or incomplete')            # (one that cannot be read is refused where it was sent: nothing of it is kept, and no address is made)
+        self.assertEqual(len(list(hosting.uploads().glob('mapfile-*.json'))), 1)
 
 
 class InventoryCornersTests(PeopleBase):
@@ -1028,6 +1129,27 @@ class InventoryListTests(PeopleBase):
         Floor.objects.create(building=Building.objects.create(name='Annex'))
         self.assertContains(self.client.get('/inventory/?view=list'), said)
 
+    def test_a_place_is_written_from_the_outside_in_in_every_list(self):
+        """Its building, its room, what holds it there: the same way round in Inventory, on a model's page, among a
+        person's equipment, in People and in Downloads (which is asked in its own tests)."""
+        from inventory.models import Floor
+        annex = Floor.objects.create(building=Building.objects.create(name='Annex'))
+        den = Room.objects.create(floor=annex, name='Den', points=[[0, 0], [9, 0], [9, 9], [0, 9]])
+        Device.objects.create(floor=annex, room=den, type=self.ap, name='AP-DEN', x=1, y=1, product=self.cr1, person=self.bob)
+        self.fill_the_cart()                                    # (25 in Bob's iPad, in the lab in Northgate)
+        self.client.cookies[cookie('editing')] = '0'
+        named = lambda page: [re.findall(r'title="([^"]+?)(?: \([^"]*\))?: show on the map"', cell) for cell in re.findall(r'<td data-label="Location">(.*?)</td>', page, re.S)]
+        for address in ('/inventory/?view=list', f'/inventory/models/{self.cr1.pk}/'):
+            cells = named(self.client.get(address).content.decode())
+            self.assertIn(['Northgate', '22 – Lab', 'Bob iPad'], cells, address)
+            self.assertIn(['Annex', 'Den'], cells, address)
+        own = named(self.client.get(f'/people/{self.bob.pk}/').content.decode())
+        self.assertIn(['Annex', 'Den'], own)                    # (theirs in another building than they are based in says which)
+        self.assertIn(['22 – Lab'], own)                    # (and one in their own, its room alone)
+        self.assertIn(['Northgate', '22 – Lab'], named(self.client.get('/people/?view=list').content.decode()))
+        one = named(self.client.get(f'/inventory/?view=list&building={annex.building_id}').content.decode())
+        self.assertIn(['Den'], one)                             # (a building chosen is named in the panel alone)
+
     def test_a_models_list_stands_in_order_of_where_each_one_is_and_sorts_on_the_server(self):
         from inventory.models import Floor
         annex = Floor.objects.create(building=Building.objects.create(name='Annex'))
@@ -1038,13 +1160,15 @@ class InventoryListTests(PeopleBase):
         where = lambda page: [x.name if kind == 'placed' else f'{x.quantity} in {x.device.name}' for kind, x in page.context['rows']]
         page = self.client.get(url)
         self.assertEqual(where(page), ['Annex AP', 'Alpha AP', 'Zed AP', '25 in Bob iPad'])           # (by building, then room, then name)
-        self.assertEqual(page.context['sorts'], [('location', 'Location'), ('-qty', 'Quantity'), ('specs', 'Specs'), ('notes', 'Notes')])
+        self.assertEqual(page.context['sorts'], [('name', 'Name'), ('location', 'Location'), ('-qty', 'Quantity'), ('specs', 'Specs'), ('notes', 'Notes')])
         self.assertContains(page, '<th aria-sort="ascending"><a href="?sort=-location"')            # (its headings sort on the server, saying how it stands)
         self.assertEqual(where(self.client.get(url + '?sort=-qty'))[0], '25 in Bob iPad')
+        self.assertEqual(where(self.client.get(url + '?sort=name')), ['Alpha AP', 'Annex AP', 'Zed AP', '25 in Bob iPad'])            # (by name: the devices, then what has none)
+        self.assertEqual(where(self.client.get(url + '?sort=-name')), ['Zed AP', 'Annex AP', 'Alpha AP', '25 in Bob iPad'])            # (the other way round, what has no name is still last, as in every list)
         self.assertEqual(where(self.client.get(url + '?sort=-location')), ['25 in Bob iPad', 'Zed AP', 'Alpha AP', 'Annex AP'])
         self.client.force_login(self.viewer)
         if not access.sees_details(self.viewer):                # (what a login is not shown, it does not sort by)
-            self.assertEqual([key for key, _ in self.client.get(url + '?sort=notes').context['sorts']], ['location', '-qty'])
+            self.assertEqual([key for key, _ in self.client.get(url + '?sort=notes').context['sorts']], ['name', 'location', '-qty'])
             self.assertEqual(self.client.get(url + '?sort=notes').context['sort'], 'location')
 
     def test_a_lists_count_leaves_out_the_row_that_is_all_of_them(self):
@@ -1062,12 +1186,100 @@ class InventoryListTests(PeopleBase):
         self.assertContains(page, 'Clear filters')
 
     def test_the_lists_headings_say_what_its_sort_menu_says(self):
+        sorting = lambda page: re.findall(r'<th[^>]*><a href="[^"]*" data-set="sort=[^"]*" data-keep class="sort"[^>]*>([^<]+)<', page.content.decode())
+        self.assertEqual(sorting(self.client.get('/inventory/?view=list')), ['Name', 'Location', 'IP address', 'Assigned to'])          # (devices alone: no row has a quantity, and there is no column of them)
+        self.fill_the_cart()
         page = self.client.get('/inventory/?view=list')
-        headings = re.findall(r'<th[^>]*><a href="[^"]*" data-set="sort=[^"]*" data-keep class="sort"[^>]*>([^<]+)<', page.content.decode())
-        self.assertEqual(headings, ['Type', 'Quantity', 'Location', 'Assigned to', 'IP address'])          # (the first sorts by type, then by name, and says which)
+        headings = sorting(page)
+        self.assertEqual(headings, ['Name', 'Quantity', 'Location', 'IP address', 'Assigned to'])          # (a column of names is Name, whatever the list is in order by: by type is the menu's alone)
         self.assertLessEqual(set(headings), {label for _, label in page.context['sorts']})
-        self.assertEqual(re.findall(r'<th[^>]*><a href="[^"]*" data-set="sort=[^"]*" data-keep class="sort"[^>]*>([^<]+)<',
-                                    self.client.get('/inventory/?view=list&sort=name').content.decode())[0], 'Name')
+
+    def test_a_type_that_is_chosen_is_said_once(self):
+        """Found in the 1.2 look: with a type chosen in the panel, which names it, every row said it again under its
+        name, and the list was sorted by it. The list is by name then, and the menu does not offer Type."""
+        self.client.cookies[cookie('editing')] = '0'
+        self.fill_the_cart()
+        self.air.notes = ''
+        self.air.save()
+        Device.objects.filter(pk=self.pad.pk).update(product=self.air)
+        every, one = (self.client.get(f'/inventory/?view=list{more}') for more in ('', f'&kind={self.ap.name}'))
+        self.assertEqual([(page.context['sort'], 'type' in dict(page.context['sorts'])) for page in (every, one)], [('type', True), ('name', False)])
+        self.assertContains(every, f'<small class="folds">{self.ap.name} · <a class="quietlink"')
+        self.assertNotContains(one, f'<small class="folds">{self.ap.name}')
+        self.assertContains(one, '<small class="folds"><a class="quietlink"')          # (its model is still said)
+        self.assertEqual(self.client.get(f'/inventory/?view=list&kind={self.ap.name}&sort=-type').context['sort'], 'name')          # (an order asked for before the type was chosen)
+        held = self.client.get('/inventory/?view=list&kind=Chromebook')
+        self.assertContains(held, 'Asus Chromebook CR1')
+        self.assertNotContains(held, '<small class="folds">Chromebook</small>')
+
+    def test_what_is_read_in_a_list_stands_where_it_stood_as_edit_is_switched(self):
+        """The user's look at 1.2: turning Edit on pushed a list's columns about. Each column that another follows has the
+        share of the list its heading says, read and edited alike, and the last has the rest; what Edit adds most often
+        comes last (in Settings, between the name and the counts, which keep the list's end)."""
+        from inventory.pages import shares
+        self.assertEqual(shares({'a': True, 'b': False, 'c': True}, name='third', a='fifth', b='tenth', c='sixth'), {'name': 'third', 'a': 'fifth', 'b': 'tenth', 'c': ''})
+        self.assertEqual(shares({'notes': False}, name='third', notes=''), {'name': '', 'notes': ''})
+        self.client.force_login(self.it)
+        said = lambda page: [(' '.join(re.sub(r'<[^>]+>|[↑↓]', '', words).split()), name) for name, words in
+                             re.findall(r'<th(?: class="([^"]*)")?[^>]*>(.*?)</th>', page.content.decode().split('<thead>', 1)[1].split('</thead>', 1)[0])]
+        def both(path):
+            got = []
+            for on in '01':
+                self.client.cookies[cookie('editing')] = on
+                got.append(said(self.client.get(path)))
+            return got
+        read, edited = both('/inventory/?view=list')
+        self.assertEqual(read, [('Name', 'third'), ('Location', 'quarter'), ('IP address', 'eighth'), ('Assigned to', '')])
+        self.assertEqual(edited, [('Name', 'third'), ('Location', 'quarter'), ('IP address', 'eighth'), ('Assigned to', 'tenth'), ('Notes', ''), ('Actions', 'end')])
+        self.fill_the_cart()
+        for path in ('/inventory/?view=list', '/inventory/?view=list&kind=Chromebook', '/people/?view=list', '/settings/', '/settings/types/', '/settings/roomtypes/', '/settings/users/'):
+            with self.subTest(path):
+                read, edited = both(path)
+                at = [[words for words, _ in edited].index(words) for words, _ in read]          # (none that is read goes)
+                self.assertEqual(at, sorted(at))          # (...nor changes places with another)
+                for (words, name), place in zip(read, at):
+                    if name and 'kept' not in name:
+                        self.assertEqual(edited[place], (words, name))
+        page = self.client.get('/settings/')
+        self.assertEqual([words for words, _ in said(page)], ['Name', 'Notes', 'Hidden', 'Floors', 'Rooms', 'Devices', 'Actions'])
+
+    def test_memory_and_storage_are_offered_where_a_thing_has_them(self):
+        """Found in the 1.2 look: with Edit on, a shelf of cameras had a box for memory and one for storage each."""
+        self.client.force_login(self.it)
+        camera = Product.objects.create(maker='Axis', name='M3085-V', kind='Camera')
+        self.patch(self.pad, contents=[{'quantity': '2', 'name': camera.label, 'model_id': camera.pk}, {'quantity': '3', 'name': self.cr1.label, 'model_id': self.cr1.pk}, {'name': 'Chargers', 'quantity': 25}])
+        self.client.cookies[cookie('editing')] = '1'
+        page = self.client.get('/inventory/?view=list').content.decode()
+        offered = lambda item: f'name="i{item.pk}-mem"' in page
+        of = lambda **what: Item.objects.get(**what)
+        self.assertEqual([offered(of(product=camera)), offered(of(product=self.cr1)), offered(of(product=None))], [False, True, True])          # (what is no model of the catalog may be anything)
+        Item.objects.filter(product=camera).update(memory='8 GB')          # (one that has it is changed there)
+        page = self.client.get('/inventory/?view=list').content.decode()
+        self.assertTrue(offered(of(product=camera)))
+        self.assertNotIn('data-label="Specs"', self.client.get('/inventory/?view=list&kind=Camera&where=map').content.decode())
+
+
+class ThingPageTests(PeopleBase):
+    """A person's page and a model's: their lists say what they list, and merging stands apart from deleting."""
+
+    def test_each_list_says_what_it_lists(self):
+        """Found in the 1.2 look: on a phone "No files yet for Bob" was followed by "1 item", his equipment's."""
+        self.client.cookies[cookie('editing')] = '0'
+        Device.objects.filter(pk=self.pad.pk).update(product=self.air)
+        self.assertRegex(self.client.get(f'/people/{self.bob.pk}/').content.decode(), r'<header class="listbar"><h2>.*? Equipment</h2><p class="count"><b>1</b> item</p>')
+        self.assertRegex(self.client.get(f'/inventory/models/{self.air.pk}/').content.decode(), r'<header class="listbar"><h2>.*? Locations</h2><p class="count"><b>\d+</b> items?</p>')
+        self.client.force_login(self.role('Reception', people='view')[1])          # (one not shown who has what is told their rooms)
+        self.assertRegex(self.client.get(f'/people/{self.bob.pk}/').content.decode(), r'<header class="listbar"><h2>.*? Rooms</h2><p class="count"><b>1</b> room</p>')
+
+    def test_deleting_is_a_line_of_its_own_and_says_what_goes(self):
+        from inventory.models import Download
+        self.client.cookies[cookie('editing')] = '1'
+        person, model = f'/people/{self.bob.pk}/', f'/inventory/models/{self.air.pk}/'
+        line = lambda address: re.search(r'<div class="line"><span>Delete</span>.*?</small></div></div>', self.client.get(address).content.decode(), re.S)[0]
+        self.assertIn('What they carry goes with them. Devices on the map stay, assigned to nobody.</small>', line(person))
+        self.assertIn('Its devices stay on the map without a model.</small>', line(model))
+        Download.objects.create(person=self.bob, filename='a.pdf', size=1)
+        self.assertIn('assigned to nobody. The 1 file kept for them is deleted; merged instead, it moves to the entry kept.</small>', line(person))
 
 
 class FirstModelTests(Base):
@@ -1087,12 +1299,56 @@ class FirstModelTests(Base):
 class PeopleBoxesTests(PeopleBase):
     """People's boxes say what they do: a login's enabled box, and a person's building box pointed at."""
 
+    def test_what_a_person_has_is_listed_as_inventory_lists_it(self):
+        """A person's equipment: the count says how many, the columns are called what Inventory's are (Name,
+        Quantity), and one is drawn where a row says something: how many of what they carry (a device on the map
+        says nothing there), a size or a note where one of theirs has any; with Edit on, where what they carry has
+        the boxes for them."""
+        self.client.force_login(self.it)
+        heads = lambda page: re.findall(r'title="Sort by ([a-z ]+)"', page.partition('id="equipment"')[2].partition('</thead>')[0])
+        self.client.cookies[cookie('editing')] = '0'
+        page = self.client.get(f'/people/{self.bob.pk}/').content.decode()
+        self.assertIn('<b>1</b> item</p>', page)
+        self.assertEqual(heads(page), ['name', 'location'])                    # (the iPad alone: no number, no size, no note)
+        self.assertNotIn('data-label="Quantity"', page)
+        self.client.cookies[cookie('editing')] = '1'
+        self.assertEqual(heads(self.client.get(f'/people/{self.bob.pk}/').content.decode()), ['name', 'location'])          # (a device has no boxes here)
+        self.give_bob_a_laptop()
+        page = self.client.get(f'/people/{self.bob.pk}/').content.decode()
+        self.assertEqual(heads(page), ['name', 'quantity', 'location', 'specs', 'notes'])          # (what they carry: boxes for each)
+        self.client.cookies[cookie('editing')] = '0'
+        page = self.client.get(f'/people/{self.bob.pk}/').content.decode()
+        self.assertIn('<b>2</b> items</p>', page)
+        self.assertEqual(heads(page), ['name', 'quantity', 'location', 'notes'])          # (its note; neither has a size)
+        self.assertIn('<td class="n" data-label="Quantity"></td>', page)          # (the iPad's)
+        self.assertNotIn('Qty', page)
+
     def test_a_logins_enabled_box_says_what_clearing_it_does(self):
         self.email_login(self.bob)
         self.client.force_login(self.it)
         page = self.client.get(f'/people/{self.bob.pk}/').content.decode()                # (Edit on: base.py)
         self.assertIn('Clear the box to disable: they are logged out at once.', page)
         self.assertNotIn('Disabled, they cannot log in', page)                          # (under a box that stands checked)
+
+    def test_a_box_in_a_row_asks_for_the_room_of_what_it_says(self):
+        """A list being edited keeps the columns it is read in: each box of a row has the size of its words (the chars
+        filter: no fewer letters than its least, no more than forty, or the sixty-four of notes), not a browser's twenty
+        for every box. (A box that folds, {% grows %}, asks by its cols.)"""
+        from inventory.templatetags.assets import chars
+        self.assertEqual([chars(''), chars(None), chars('abc', 10), chars('Kindergarten Teacher'), chars('x' * 90), chars('x' * 90, 4, 64)], [4, 4, 10, 20, 40, 64])
+        self.bob.role = 'Technology Coordinator'
+        self.bob.save()
+        table = self.client.get('/people/').content.decode().partition('<table class="list stack')[2].partition('</table>')[0]             # (Edit on: base.py)
+        self.assertRegex(table, rf'<textarea name="p{self.bob.pk}-role" rows="1" cols="22"[^>]*>\nTechnology Coordinator</textarea>')
+        typed = [box for box in re.findall(r'<(?:input type="text"|textarea)[^>]*>', table) if 'class="addchip"' not in box]
+        self.assertTrue(typed)
+        self.assertEqual([box for box in typed if not re.search(r' (size|cols)="\d', box)], [])
+        self.fill_the_cart()
+        table = self.client.get('/inventory/?view=list').content.decode().partition('<table class="list stack')[2].partition('</table>')[0]
+        self.assertRegex(table, rf'<textarea name="d{self.pad.pk}-name" rows="1" cols="10"[^>]*>\nBob iPad</textarea>')
+        typed = [box for box in re.findall(r'<(?:input type="text"|textarea)[^>]*>', table) if 'inputmode="numeric"' not in box]           # (a quantity's box has its own width)
+        self.assertTrue(any('-inote"' in box for box in typed) and any('-ip"' in box for box in typed))
+        self.assertEqual([box for box in typed if not re.search(r' (size|cols)="\d', box)], [])
 
     def test_a_persons_building_box_says_the_whole_name_when_pointed_at(self):
         page = self.client.get('/people/').content.decode()                         # (Edit on: base.py)
@@ -1160,6 +1416,35 @@ class PagesWithoutScriptsTests(Base):
         self.assertEqual(len(self.client.get('/people/?export=csv').content.decode().strip().splitlines()), 451)        # an export is of all of them
         self.assertEqual(len(self.client.get('/inventory/?view=list&export=csv').content.decode().strip().splitlines()), 451)
         self.assertContains(self.client.get('/people/'), '<b>450</b> people')                    # and so is the count
+
+    def test_one_page_draws_so_many_rows_at_the_most_whatever_its_address_asks(self):
+        """A list of thousands drawn whole is seconds of the server's time and a page of megabytes, for any login that
+        asks: a page draws pages.MOST rows at the most, offers that many under a longer list, and says there how the
+        others are reached. A list no longer than that is still offered whole, by the one button that would do it."""
+        from unittest import mock
+        from inventory import pages
+        self.assertEqual(pages.some(list(range(5000)), {'rows': '999999'})[1:], (5000, 0))
+        self.assertEqual(len(pages.some(list(range(5000)), {'rows': '999999'})[0]), pages.MOST)
+        self.assertEqual(pages.some(list(range(5000)), {'rows': str(pages.MOST - 50)})[2], pages.MOST)          # (Show more goes as far as a page does)
+        self.assertEqual([len(pages.some(list(range(5000)), {'rows': '3000'}, whole=True)[0]), pages.some(list(range(5000)), {'rows': '3000'}, whole=True)[2]], [3000, 3100])          # (a file being imported is read to its end)
+        Device.objects.bulk_create(Device(floor=self.floor, type=self.ap, name=f'AP {n:03d}', x=1, y=1) for n in range(448))        # 450 with the two already here
+        Person.objects.bulk_create(Person(first_name='Pat', last_name=f'Person{n:03d}') for n in range(150))
+        row = '<tr class="removable" data-row>'
+        with mock.patch.object(pages, 'MOST', 300):
+            page = self.client.get('/inventory/?view=list').content.decode()
+            for seen in ('Showing the first 100 of 450 rows.', 'data-set="rows=200" data-keep>Show more</a>', 'data-set="rows=300" data-keep>Show 300</a>'):
+                self.assertIn(seen, page)
+            self.assertNotIn('Show all', page)
+            page = self.client.get('/inventory/?view=list&rows=250').content.decode()
+            self.assertEqual((page.count(row), 'Show more' in page, 'data-set="rows=300" data-keep>Show 300</a>' in page), (250, False, True))          # (the one button: both would draw as many)
+            for asked in ('300', '450', '999999999'):
+                page = self.client.get(f'/inventory/?view=list&rows={asked}').content.decode()
+                self.assertEqual(page.count(row), 300, asked)
+                self.assertIn('Showing the first 300 of 450 rows, the most on one page. Search, filter or sort the list to see the others.', page)
+                self.assertNotIn('data-set="rows=', page)
+            self.assertEqual(len(self.client.get('/inventory/?view=list&export=csv').content.decode().strip().splitlines()), 451)          # (an export is still of all of them)
+            page = self.client.get('/people/').content.decode()          # 150 people: under the most
+            self.assertEqual(('Show more' in page, 'data-set="rows=150" data-keep>Show all 150</a>' in page), (False, True))
 
     def test_a_file_of_a_large_installation_says_what_every_other_cable_runs_to(self):
         """A district has more than a thousand streaming boxes on HDMI. (The SQLite inside the binary refuses a
@@ -1308,7 +1593,7 @@ class PagesWithoutScriptsTests(Base):
         self.assertEqual((up, down, len(up) > 1), (sorted(up, key=str.lower), up[::-1], True))
         self.assertEqual(names(''), names('&sort=type'))                                    # by type unless asked
         page = self.client.get('/inventory/?view=list&sort=-name').content.decode()
-        for seen in ('data-set="sort=name"', '<th aria-sort="descending">', 'Sort: Name</span>', 'href="?view=list&amp;sort=location"', 'data-set="sort=ip"'):
+        for seen in ('data-set="sort=name"', '<th class="third" aria-sort="descending">', 'Sort: Name</span>', 'href="?view=list&amp;sort=location"', 'data-set="sort=ip"'):
             self.assertIn(seen, page)
         lines = self.client.get('/inventory/?export=csv&sort=-name').content.decode().splitlines()[1:]
         self.assertEqual([line.split(',')[3] for line in lines], down)

@@ -15,7 +15,7 @@
 <div class="progress full"><div><span>Something finished</span> <b>4 of 4</b></div><div class="bar"><i style="--part:100%"></i></div></div>
 <div class="facts">
   <div class="fact"><span>IP address</span><span class="ip">10.14.0.10</span> <span class="tag">DHCP</span></div>
-  <div class="fact"><span>Connected to</span> <b>SW-MDF-1 · port 11</b> <span class="tag good">Enabled</span><div class="via">via jack A → PP-MDF-1 port 11</div></div>
+  <div class="fact"><span>Connection</span> <b>SW-MDF-1 · port 11</b> <span class="tag good">Enabled</span><div class="via">via jack A → PP-MDF-1 port 11</div></div>
   <div class="fact untraced"><span>Not yet known</span> <b>Untraced</b><div class="via">A fact that wants attention stands on the highlight.</div></div>
 </div>
 <div class="lines">
@@ -34,7 +34,8 @@
   <li><a href="#core"><span>A guide, on its maker's site</span>{% icon 'external' %}</a></li>
   <li><a href="#core">{% icon 'box' %}<span>A model it is used in<small>Toner · Black</small></span> <b>12 recorded</b></a></li>
 </ul>
-{% help %}<p>The page's help: at the foot of every panel, closed until it is asked for, and then open on every page until it is closed again.</p> <dl><dt>A term</dt><dd>What it means, in a sentence.</dd><dt>Another</dt><dd>Beside its meaning where there is room, over it where there is not.</dd></dl>{% endhelp %}
+{% endblock %}
+{% block foot %}{% help %}<p>The page's help: in the foot of every panel, closed until it is asked for, and then open on every page until it is closed again.</p> <dl><dt>A term</dt><dd>What it means, in a sentence.</dd><dt>Another</dt><dd>Beside its meaning where there is room, over it where there is not.</dd></dl>{% endhelp %}
 {% endblock %}
 {% block stage %}
 <section class="card" id="core"><header><h2>{% icon 'palette' %} The design core</h2></header>
@@ -88,7 +89,8 @@
   <label>With a note under it <input type="text" placeholder="e.g. maps.example.org"><small>One short sentence saying what belongs here.</small></label>
   <div class="row"><label>Switched off <input type="text" value="Cannot be changed here" disabled></label><label class="narrow">Color <input type="color" value="#1f6feb"></label>
     <span class="minidev big" style="--tint:#1f6feb" title="How it will look on the map">{% icon 'wifi' %}</span></div>
-  <label>Longer text <textarea rows="2">A box that grows with what is typed in it.</textarea></label>
+  <div class="row"><label>Notes {% grows 'sample-notes' said="Longer text folds onto as many lines as it takes, and Enter begins another." %}</label>
+    <label>A name where its place is narrow {% grows 'sample-name' said='One line of text that folds, in which Enter saves' one=True %}</label></div>
   <label class="check"><input type="checkbox" checked> A box to check, and what checking it means</label>
   <label>A file <input type="file"></label>
   <label class="filepick dropzone">{% icon 'upload' %} <span>A file dropped here, or chosen</span><input type="file"></label>
@@ -172,7 +174,7 @@
   </div>
 </section>
 
-<section class="card" id="glance"><header><h2>Status</h2> <span class="tag good">Applies immediately</span></header>
+<section class="card" id="glance"><header><h2>Status</h2> <span class="tag good">In use</span></header>
   <div class="tiles wide"><div class="good"><span>Server</span> <b>Running</b><small>Up 2 h 14 min</small></div><div><span>Version</span> <b>1.0.0</b><small>Standalone binary</small></div>
     <div class="warn"><span>Newest backup</span> <b>None yet</b><small>Scheduled backups are off</small></div></div>
   <div class="lines wide">
@@ -184,6 +186,20 @@
       <div class="about"><small>Dell</small><a class="name" href="#glance"><b>OptiPlex 7010</b> <span>Micro</span></a><small>1,896 on the map</small></div></article>
     <article class="model unused"><a class="shot" href="#glance" title="Open HP LaserJet Pro 4001" tabindex="-1" aria-hidden="true"><span class="noshot">{% icon 'printer' %}</span></a>
       <div class="about"><small>HP</small><a class="name" href="#glance"><b>LaserJet Pro 4001</b></a><small>None recorded</small></div></article></div>
+</section>
+
+<section class="card" id="files"><header><h2>Files</h2></header>
+  <p class="hint">A file is known by its mark: its ending, the file icon for one with none, and a picture is its own. It stands the same before its name in a list, over a card, at the heading and where nothing can be shown.</p>
+  <div class="actions"><span class="filemark">PDF</span><span class="filemark">{% icon 'file' %}</span><span class="filemark"><img src="{{ picture }}" alt="">JPG</span><span class="filemark big">CSV</span><span class="filemark huge">ZIP</span></div>
+  <h3>Files, as cards</h3>
+  <div class="models"><article class="model"><a class="shot full" href="#files" title="Open Field day.jpg" tabindex="-1" aria-hidden="true"><span class="filemark"><img src="{{ picture }}" alt="">JPG</span></a>
+      <div class="about"><a class="name" href="#files"><b>Field day.jpg</b></a><div class="actions"><small>2.4 MB · Jun 5, 2026</small><a class="btn small icon" href="#files" title="Download" aria-label="Download Field day.jpg">{% icon 'download' %}</a></div></div></article>
+    <article class="model"><a class="shot full" href="#files" title="Open Handbook.pdf" tabindex="-1" aria-hidden="true"><span class="filemark">PDF</span></a>
+      <div class="about"><a class="name" href="#files"><b>Handbook.pdf</b></a><div class="actions"><small>840 KB · Aug 12, 2026</small><a class="btn small icon" href="#files" title="Download" aria-label="Download Handbook.pdf">{% icon 'download' %}</a></div></div></article></div>
+  <h3>Open, with the ones before and after it</h3>
+  <header class="listbar"><nav class="steps" aria-label="Files here"><a class="btn icon" rel="prev" role="link" tabindex="0" aria-disabled="true" aria-label="Previous file">{% icon 'chevron' %}</a><a class="btn icon" rel="next" href="#files" title="Next" aria-label="Next file">{% icon 'chevron' %}</a></nav>
+    <p class="count"><b>320 × 200</b> pixels</p><div class="tools"><a class="btn primary" href="#files">{% icon 'download' %} Download</a></div></header>
+  <div class="preview" style="--wide:320;--high:200"><img src="{{ picture }}" width="320" height="200" alt="A hill under the sun"></div>
 </section>
 
 <section class="card" id="movement"><header><h2>Movement</h2></header>

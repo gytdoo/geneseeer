@@ -1265,6 +1265,13 @@ class PageTests(UpdateBase):
         page = self.page()
         for part in ('value="update_install:99.0.0"', 'New in 99.0.0:', 'Faster &lt;maps&gt;.', 'Released Mar 9, 2026', 'data-ask-password', f'downloaded from {self.repo},'):
             self.assertIn(part, page)
+        # (Update is Edit's: off, the release is still said, and the words that turn Edit on stand where the button would.)
+        self.client.cookies[cookie('editing')] = '0'
+        page = self.page()
+        self.assertNotIn('update_install', page)
+        for part in ('New in 99.0.0:', '<span class="hint"><button type="button" class="link" data-edit-on>Turn on Edit</button> to update to 99.0.0.</span>'):
+            self.assertIn(part, page)
+        self.client.cookies[cookie('editing')] = '1'
         # What was found at one address says nothing of another.
         hosting.save({'update_source': str(self.repo.parent)})
         self.assertIn('Not checked', self.page())

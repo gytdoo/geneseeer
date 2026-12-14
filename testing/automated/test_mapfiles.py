@@ -54,7 +54,7 @@ class MapFileTests(Base):
         files = {b.name: self.client.get(f'/mapfiles/{b.pk}/export/').content for b in Building.objects.all()}
         token = {}
         for name, raw in files.items():                 # one login, two previews open (two tabs, or two people sharing it)
-            page = self.client.post('/mapfiles/', {'look': '1', 'file': SimpleUploadedFile('n.json', raw)}).content.decode()
+            page = self.client.post('/mapfiles/', {'look': '1', 'file': SimpleUploadedFile('n.json', raw)}, follow=True).content.decode()
             token[name] = re.search(r'name="load_looked" value="([0-9a-f]{32})"', page).group(1)
         Room.objects.create(floor=south.floors.get(), name='Added since', points=[[0, 0], [10, 0], [10, 10], [0, 10]])
         said = self.client.post('/mapfiles/', {'load_looked': token['Northgate'], 'replace': '1'}).content.decode()
@@ -77,14 +77,31 @@ class MapFileTests(Base):
         page = self.client.get('/mapfiles/').content.decode()
         self.assertIn('Import a building', page)
         self.assertIn('name="catalog"', page)                                   # (and Import a catalog file)
-        held = lambda page: [any(up.tag == 'fieldset' and 'disabled' in up.attrs for up in node.above()) for node in Page(page).root.all() if node.tag == 'button']
+        sends = lambda page: [node.attrs.get('type') for node in Page(page).root.all() if node.tag == 'button']
         for name, waits in (('Northgate', True), ('Southside', False)):
-            looked = self.client.post('/mapfiles/', {'look': '1', 'file': SimpleUploadedFile('n.json', files[name])}).content.decode()
+            looked = self.client.post('/mapfiles/', {'look': '1', 'file': SimpleUploadedFile('n.json', files[name])}, follow=True)
+            self.assertRegex(looked.redirect_chain[-1][0], r'^/mapfiles/\?looked=[0-9a-f]{32}$')          # (the file looked inside has an address of its own)
+            looked = looked.content.decode()
             card = looked[looked.index('id="inside"'):]
-            self.assertEqual(held(card[:card.index('</form>')]), [waits], name)                # its Replace waits for Edit; its Import does not
+            form = card[:card.index('</form>')]
+            # Its Replace waits for Edit: off, the words that turn Edit on stand where the button would (never a button
+            # grayed, which a phone cannot ask why), and nothing there sends. Its Import does not wait.
+            self.assertEqual((sends(form), 'name="replace"' in form, 'data-edit-on>Turn on Edit</button> to replace it.' in form), (['button'] if waits else ['submit'], False, waits), name)
+            self.assertIn('<form method="post" action="/mapfiles/">', form, name)          # (sent to the page's plain address: the file's own shows the file being looked at, and nothing else)
             token = re.search(r'name="load_looked" value="([0-9a-f]{32})"', looked).group(1)
+            if waits:           # (and with Edit turned on the page is drawn again at that address: the file is still there, by its name, with its Replace)
+                self.client.cookies[cookie('editing')] = '1'
+                again = self.client.get(f'/mapfiles/?looked={token}').content.decode()
+                for there in ('<span class="tag">n.json</span>', f'name="load_looked" value="{token}"', 'name="replace" value="1"', 'Replace Northgate</button>'):
+                    self.assertIn(there, again)
+                self.client.cookies[cookie('editing')] = '0'
+        for gone in ('0' * 32, '../../hosting'):                # (one no longer kept, and no name of a kept file at all)
+            self.assertIn('The preview has expired. Choose the file again.', self.client.get('/mapfiles/', {'looked': gone}).content.decode())
+        self.assertEqual(self.client.session['looked'], [token, 'n.json'])          # (what the file was called is kept for the one who chose it, until it is loaded)
         self.assertIn('Imported Southside', self.client.post('/mapfiles/', {'load_looked': token}).content.decode())
         self.assertEqual(sorted(Building.objects.values_list('name', flat=True)), ['Northgate', 'Southside'])
+        self.assertNotIn('looked', self.client.session)
+        self.assertIn('The preview has expired. Choose the file again.', self.client.get('/mapfiles/', {'looked': token}).content.decode())          # (loaded: no longer kept)
 
     def test_a_cable_between_buildings_survives_either_building_being_put_back_from_its_file(self):
         import json

@@ -1,5 +1,6 @@
-{% load assets %}{# Downloads: Add folder (see _listtools.html), in the folder open or at the top of the place open. Part of the page's one form: its button saves the page. #}
+{% load assets %}{# Downloads: Add folder (see _listtools.html), in the folder open or at the top of the place open, with the tags typed for it as a file's are (the tag chosen, if one is, in the first box: _addfiles.html). Part of the page's one form: its button saves the page. #}
 <h3>Add a folder {% if folder %}to {{ folder.name }}{% else %}to {{ place.name }}{% endif %}</h3>
 <label>Name <input type="text" name="new-folder" maxlength="255" placeholder="e.g. Forms" autocomplete="off"></label>
+<label>Tags <span class="fields" data-more>{% if tag %}<input type="text" name="new-folder-tag" maxlength="40" list="filetags" value="{{ tag.name }}" aria-label="Tag">{% endif %}<input type="text" name="new-folder-tag" maxlength="40" list="filetags" placeholder="e.g. Policies" aria-label="Tag"></span></label>
 <p class="hint">Folders go up to ten deep. Drag files onto a folder in the list to move them there, with Edit on.</p>
 <button type="submit" class="primary" name="adding" value="folder">{% icon 'plus' %} Add folder</button>

@@ -25,17 +25,19 @@ Inventory lists every device on the map together with the contents of carts, sto
   count. Filters apply immediately. A type opened for every building lists the buildings it is in, each with how much
   of it is there; one of them, opened, is a level down from the type.
 - **Sort** orders the results. Cards sort by quantity, name or manufacturer; the list sorts by type, name, quantity,
-  location, assigned person (by last name, as People is) or IP address. In the list, column headings also sort, and
-  say what the menu says (the first sorts by type, then by name). Select the same option again to reverse the order.
+  location, assigned person (by last name, as People is) or IP address. It comes sorted by type, or by name where one
+  type is chosen. In the list, column headings also sort. Select the same option again to reverse the order.
 - **Cards** shows a section for each type with a card for each model, its count and where the items are. Devices with
-  no model assigned share one card per type. **List** shows one row per item, with links to its room, building and
-  assigned person.
+  no model assigned share one card per type. **List** shows one row per item, with links to its building, room and
+  assigned person. It has the columns its rows fill: a list of access points has no Quantity or Specs column, and
+  the building chosen in the panel is not repeated in every row. Sorting by a column always shows it.
 - A long list shows its first 100 rows, with **Show more** and **Show all** under them, and Cards its first 100 cards
-  the same way. Counts and exports always cover everything that matches.
+  the same way. One page shows 2,000 rows at the most: a longer list offers **Show 2,000**, and is searched, filtered
+  or sorted to reach the rest. Counts and exports always cover everything that matches.
 
 ### Export
 
-**Export** (the download icon at the end of the toolbar) downloads the current results as Excel, CSV or PDF, a row for
+**Export** (the download icon at the end of the buttons over the list) downloads the current results as Excel, CSV or PDF, a row for
 each item, in the order of the current sort (cards sorted by manufacturer are exported by type). Until a long list
 begins to download, its choice in the menu says **Making the file…**. Exports are noted in the activity log with who
 made them.
@@ -48,7 +50,7 @@ made them.
 
 ### Editing the list
 
-- **Add model** in the toolbar adds a device model or a supply to the catalog, Edit on or not (adding needs no Edit,
+- **Add model** over the list adds a device model or a supply to the catalog, Edit on or not (adding needs no Edit,
   which is for changing and deleting what is there). With Edit on, a model's card takes its manufacturer and name, and
   the list's rows are editable:
   - a device: name, model, assigned person, memory and storage, IP address and notes;
@@ -60,14 +62,16 @@ made them.
 
 ## Model pages
 
-A model's page shows where every item of that model is, by building, room and name (the first 100, with **Show more**;
-its **Sort** menu and headings sort all of them), links to **guides and manuals**, and lists its **supplies** (toner,
-ink, lamps, chargers) with the number in stock. A supply is its own catalog entry with its own page. With Edit on, the
-model's name, picture, links and supplies are edited in place on its page. A link is a line of its own: a name
-(optional) and the address. Clear the address to remove it.
+A model's page shows where every item of that model is: each device on the map by its name, with its building
+and room, and each line held in storage, in a cart or by a person with its quantity (the first 100, with **Show
+more**; its **Sort** menu and headings sort all of them). It links to **guides and manuals**, and lists its
+**supplies** (toner, ink, lamps, chargers) with the number in stock. A supply is its own catalog entry with its own
+page. With Edit on, the model's name, picture, links and supplies are edited in place on its page. A link is a line of
+its own: a name (optional) and the address. Clear the address to remove it.
 
 A model's page lists the buildings its devices and items are in, with how many each holds; choosing one narrows
-Locations to that building.
+Locations to that building. The model's **Files** (a driver, firmware, a manual: for every device of it) stand in the
+panel with what is known of it, over that list.
 
 ## One entry per model
 
@@ -126,7 +130,8 @@ name. Nothing is guessed from part of a name.
 | A tracing image | 4000 pixels |
 
 PNG, JPEG, WebP and GIF uploads are accepted, up to 50 megapixels (a photo, a JPEG, of any size a phone takes); only
-the picture is kept, whatever else a file carries.
+the picture is kept, whatever else a file carries. A model's picture is shown without the empty border around the
+product, white or transparent, so that the product fills its space.
 
 ---
 

@@ -4,15 +4,20 @@
 {% block bodyclass %}mapbody{% endblock %}
 {% block panelname %}Details{% endblock %}
 {% block head %}
-{# The map library's own stylesheets, in the "vendor" layer: under the app's pieces, over its plain elements (vendor.css says how). #}
-<link rel="stylesheet" href="{% asset 'inventory/vendor.css' %}">
+{% comment %}The map library's own stylesheets, in the "vendor" layer of the design core (ui/tokens.css says where that
+stands): over the app's plain elements, under its pieces, so that nothing of the app has to out-shout them. A link cannot
+name a layer and an import can; written here, in the page, each is found as the page is read, and none waits for a file
+that names it to come first. The drawing library's goes, as its script does, only to a login that may change the map.{% endcomment %}
+<style>@import url("{% asset 'inventory/vendor/leaflet.css' %}") layer(vendor);{% if edits_map %} @import url("{% asset 'inventory/vendor/leaflet-geoman.css' %}") layer(vendor);{% endif %}</style>
 <link rel="stylesheet" href="{% asset 'inventory/map.css' %}">
+{% cables_by_night %}
 {% endblock %}
 {# The frame is every page's: the panel says what is open and where it is, the stage is the thing itself. Here the stage is the map. #}
 {% block side %}
 {# A phone's sheet is drawn up and down by its grip (and its head), and folded or opened by a tap on it (map.js). #}
 <button type="button" class="grip" id="grip" aria-label="Panel" aria-expanded="true" title="Drag to resize the panel. Tap to fold or unfold it."></button>
 <div id="panel" class="panel" tabindex="-1"></div>
+<div id="foot" class="foot"></div>
 {% endblock %}
 {% block stageclass %}mapstage{% endblock %}
 {# (What the last save said, come here from another page: the map has no place for a notice, and the bar says it instead: ui.js.) #}
@@ -48,6 +53,8 @@
 </div>
 </div>
 <div id="map" role="group" aria-label="Floor plan"></div>
+{# (On paper: what the rooms too small for their names are called: map.js, where it prints.) #}
+<div id="printkey" class="printkey"></div>
 <div id="coords" class="coords"></div>
 {{ config|json_script:"config" }}
 {% endblock %}
@@ -56,7 +63,7 @@ then the map, which draws the floor the page came with (config.opens), fills its
 the page is first painted whole: never an empty panel, nor a view that moves once seen.{% endcomment %}
 {% block scripts %}
 <script src="{% asset 'inventory/vendor/leaflet.js' %}"></script>
-<script src="{% asset 'inventory/vendor/leaflet-geoman.js' %}"></script>
+{% if edits_map %}<script src="{% asset 'inventory/vendor/leaflet-geoman.js' %}"></script>{% endif %}
 {% if editable %}<script src="{% asset 'inventory/picker.js' %}"></script>{% endif %}
 <script src="{% asset 'inventory/geometry.js' %}"></script>
 <script src="{% asset 'inventory/gestures.js' %}"></script>

@@ -322,8 +322,8 @@ def home(user):
 # what it holds). The panel of every Settings page is drawn from this, as a stack (stack.py): its heading is the
 # section, full size where it stands among the others. Never folded: all of them are wanted in sight.
 SETTINGS = [('settings', 'building', 'Buildings', 'Floors, tracing images, hidden ones'),
-            ('settings_room_types', 'door', 'Room types', 'Colors, and how rooms behave'),
-            ('settings_types', 'shapes', 'Device types', 'Icons, colors, and how devices behave'),
+            ('settings_room_types', 'door', 'Room types', 'Colors and behavior'),
+            ('settings_types', 'shapes', 'Device types', 'Icons, colors, behavior'),
             ('settings_users', 'key', 'Users', 'Accounts, permissions, logging in'),
             ('settings_appearance', 'palette', 'Appearance', 'Name, logo, colors'),
             ('map_files', 'file', 'Files', 'Map files and the catalog'),
@@ -373,6 +373,23 @@ def cookie_name(name):
 def cookie(request, name):
     """One of this copy's cookies as the browser sent it: '' where it sent none."""
     return request.COOKIES.get(cookie_name(name), '')
+
+
+# The themes a browser may ask for, and for each: when a page then asks for the dark values (dark.css), in the words
+# a stylesheet's "media" is told in (on a screen whose system is dark; on any screen; on none: never on paper), and
+# what the browser itself is told to draw in until the stylesheets have come (its own page, boxes and scrollbars).
+THEMES = {'': ('screen and (prefers-color-scheme: dark)', 'light dark'), 'light': ('not all', 'light'), 'dark': ('screen', 'dark')}
+# ...and what each is called where it is chosen, with what its choice says under the pointer.
+THEME_NAMES = (('', 'Auto', 'Follows this device: light or dark'), ('light', 'Light', 'Always light'), ('dark', 'Dark', 'Always dark'))
+
+
+def theme(request):
+    """The theme this browser asked for: 'light', 'dark', or '' for as its system has it (Auto: what it is until
+    someone chooses, in the menu under their name). Kept by the browser, as Edit and Help are, so a phone can be
+    dark where the desk is light, and the login page has it before anyone has logged in. (A page drawn with no
+    request, the one that says something went wrong, is as the system has it.)"""
+    chosen = cookie(request, 'theme') if request is not None else ''
+    return chosen if chosen in THEMES else ''
 
 
 def editing(request):
@@ -480,7 +497,7 @@ def hide_unseen(data, user):
             row['jack'], row['jack_id'] = '', None
     for up in [wiring.get('uplink'), data.get('uplink')] + [row['uplink'] for row in panel_ports]:
         if up and up['switch_id'] in hidden:
-            up.update(switch='a switch', switch_id=None, switch_floor=None, port='', unknown=True, vlan='', enabled=None)
+            up.update(switch='a switch', switch_id=None, switch_floor=None, port='', unknown=True, hidden=True, vlan='', enabled=None)
     hide_jack_ends(data, hidden)
     if wiring.get('panel_id') in hidden:
         wiring.update(panel='a patch panel', panel_id=None, panel_port='')

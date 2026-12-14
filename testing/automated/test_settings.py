@@ -358,6 +358,41 @@ class SettingsListTests(Base):
         """The names in a list's boxes, in the order the page has them."""
         return re.findall(rf'name="{field}\d+-name" value="([^"]*)"', self.client.get(path).content.decode())
 
+    def test_buildings_have_the_columns_their_rows_fill(self):
+        """Hidden and Notes are columns where a building is hidden or has notes, and while editing, when each is a box.
+        What a building opens onto spans the columns there are."""
+        self.client.cookies[cookie('editing')] = '0'
+        page = self.client.get('/settings/')
+        self.assertEqual((page.context['cols'], page.context['columns']), ({'hidden': False, 'notes': False}, 5))
+        for gone in ('<td class="one"', '<th>Notes</th>'):          # (no cell for Hidden in any row, and no heading for notes)
+            self.assertNotContains(page, gone)
+        self.assertContains(page, 'hidden><td colspan="5">')
+        Building.objects.filter(pk=self.floor.building_id).update(hidden=True, notes='Built 1964.')
+        page = self.client.get('/settings/')
+        self.assertEqual((page.context['cols'], page.context['columns']), ({'hidden': True, 'notes': True}, 7))
+        for there in ('<span class="tag">Hidden</span>', '<th>Notes</th>', 'hidden><td colspan="7">'):
+            self.assertContains(page, there)
+        Building.objects.filter(pk=self.floor.building_id).update(hidden=False, notes='')
+        self.assertEqual(self.client.get('/settings/?sort=hidden').context['cols'], {'hidden': True, 'notes': False})          # (put in order by it: its heading says how the list stands)
+        self.client.cookies[cookie('editing')] = '1'
+        self.assertEqual(self.client.get('/settings/').context['columns'], 7)
+
+    def test_a_buildings_counts_say_what_they_count_and_hidden_is_said_once(self):
+        """Found in the 1.2 look: on a phone a building was a card of 233 px, its three counts a line each. A count says
+        what it counts (data-unit, in the number it is of), which a card of one column sets after it, the three on one
+        line (core.css): here and in Settings' Files. And Hidden is said once: by its tag when read, by its column or
+        its label while editing, where the box said the word again in every row."""
+        self.client.cookies[cookie('editing')] = '0'
+        for url in ('/settings/', '/mapfiles/'):
+            cells = re.findall(r'<td class="n" data-label="(Floors|Rooms|Devices)" data-unit="([a-z]+)"[^>]*>([\d,]+)</td>', self.client.get(url).content.decode())
+            self.assertEqual({label for label, _, _ in cells}, {'Floors', 'Rooms', 'Devices'}, url)
+            for label, unit, n in cells:
+                self.assertEqual(unit, label.lower()[:-1] + ('' if n == '1' else 's'), url)
+        Building.objects.filter(pk=self.floor.building_id).update(hidden=True)
+        self.assertContains(self.client.get('/settings/'), '<td class="one" ><span class="tag">Hidden</span></td>')
+        self.client.cookies[cookie('editing')] = '1'
+        self.assertRegex(self.client.get('/settings/').content.decode(), r'<td class="one" data-label="Hidden"><label class="check" title="[^"]+"><input type="checkbox" name="b\d+-hidden" checked aria-label="Hide [^"]+"></label></td>')
+
     def test_device_types_are_listed_by_name_and_in_the_order_asked_for(self):
         DeviceType.objects.create(name='iPad Cart', role='cart', default_connection='none')
         Device.objects.create(floor=self.floor, type=self.sw, name='Core', x=1, y=1)
@@ -508,17 +543,20 @@ class AllOrNothingTests(Base):
 
 
 class HelpTests(Base):
-    """Every page has one help, called Help, at the foot of its panel. Left open, it is open on every page until it
+    """Every page has one help, called Help, in the foot of its panel: written after the panel and before the stage,
+    it stands under the panel, and on a phone under the stage (frame.css). Left open, it is open on every page until it
     is closed (the cookie ui.js keeps), so a page drawn again, as when Edit is switched, shows it as it was left; any
     other word in the cookie leaves it closed."""
 
     def helps(self, url):
-        """The page's helps in its panel (before the stage), each drawn open or not, and how many the page has in all."""
+        """The page's helps in its panel's foot (after the panel, before the stage), each drawn open or not, and how many
+        the page has in all: none of them in the panel itself."""
         page = self.client.get(url).content.decode()
-        panel = page.split('<main', 1)[0]
-        return re.findall(r'<details class="fold" id="help" data-fixture="help"( open data-kept)?><summary>.*?<span>Help</span>', panel, re.S), page.count('id="help"')
+        panel, foot = page.split('<main', 1)[0].split('<div class="foot">', 1)
+        self.assertNotIn('id="help"', panel, url)
+        return re.findall(r'<details class="fold" id="help"( open data-kept)?><summary>.*?<span>Help</span>', foot, re.S), page.count('id="help"')
 
-    def test_every_page_has_one_at_the_foot_of_its_panel(self):
+    def test_every_page_has_one_in_the_foot_of_its_panel(self):
         from django.urls import reverse
         from inventory import access
         from inventory.models import Account, Folder, Person, Product
@@ -532,6 +570,15 @@ class HelpTests(Base):
         for url in pages:
             found, count = self.helps(url)
             self.assertEqual((len(found), count), (1, 1), url)
+
+    def test_a_phones_way_to_it_is_in_the_accounts_menu(self):
+        """Where the frame is one column the help stands after the stage, at the foot of a page that may be long: the
+        account's menu leads there (drawn only there: frame.css). Not on the map, whose help is in its sheet."""
+        way = '<a class="if-narrow" href="#help" data-help>'
+        self.client.force_login(self.it)
+        for url in ('/inventory/', '/people/', '/downloads/', '/settings/', '/settings/server/'):
+            self.assertContains(self.client.get(url), way, 1)
+        self.assertNotContains(self.client.get('/'), way)
 
     def test_left_open_it_is_open_everywhere(self):
         self.client.force_login(self.it)
@@ -672,19 +719,99 @@ class SettingsAsTheyReadTests(Base):
             Building.objects.create(name=name)
         page = self.client.get('/mapfiles/')
         self.assertEqual([b.name for b in page.context['buildings']], ['Annex 9', 'Annex 10', 'Northgate', 'Zeta Hall'])
-        self.assertContains(page, '<th aria-sort="ascending"><a href="#" role="button" class="sort" title="Sort by building">Building</a></th>')
+        self.assertContains(page, '<th aria-sort="ascending"><a href="#" role="button" class="sort" title="Sort by name">Name</a></th>')
+
+    def test_a_list_that_is_all_on_its_page_has_the_sort_menu_of_its_own_headings(self):
+        """Files' buildings and the backups are sorted on the page, by their headings: each has the Sort menu in its bar
+        too, as the lists the server sorts have (a phone draws a list as cards, which have no headings). Each choice is
+        a heading of the list the menu names, and the menu says the order the server drew the rows in."""
+        for address, table, by, arrow in (('/mapfiles/', 'exports', 'Name', '↑'), ('/settings/backups/', 'backuplist', 'Taken', '↓')):
+            drawn = self.client.get(address).content.decode()
+            menu = re.search(rf'<details class="menu sorts" data-sorts="{table}">.*?</details>', drawn, re.S).group(0)
+            self.assertIn(f'<span>Sort<span data-said>: {by}</span></span>', menu)
+            self.assertIn(f'data-by="{by}" aria-current="true" title="Sort by {by.lower()}">{by}<span class="dir" aria-hidden="true">{arrow}</span></a>', menu)
+            self.assertLess(drawn.index('<header class="listbar">'), drawn.index(menu))
+            if address == '/mapfiles/':          # (the list is there: each choice is one of its headings)
+                headings = re.findall(r'class="sort" title="Sort by [^"]*">([^<]+)</a></th>', re.search(rf'<table class="list stack" id="{table}">.*?</thead>', drawn, re.S).group(0))
+                self.assertEqual(re.findall(r'data-by="([^"]+)"', menu), headings)
+
+    def test_only_what_waits_for_a_restart_says_when_it_applies(self):
+        """Found in the 1.2 look: "Applies immediately" stood in three places (a card's head, a setting's note, a page's
+        bar) for what everything in the app does: a save applies. Only what waits for a restart is marked, each at the
+        end of its own note: Session length, and on Server the six that do (no card is marked whole, for the ones in it
+        that do not wait to say so each)."""
+        stage = lambda address: ' '.join(self.client.get(address).content.decode().split('<main')[1].split())
+        for mode in ('0', '1'):
+            self.client.cookies[cookie('editing')] = mode
+            for address in ('/settings/', '/settings/types/', '/settings/appearance/', '/settings/backups/', '/mapfiles/'):
+                self.assertNotIn('Applies', stage(address), address)
+            users = stage('/settings/users/')
+            self.assertEqual(users.count('Applies'), 1)
+            self.assertIn('How long a browser stays logged in. <span class="tag warn">Applies after restart</span></small>', users)
+            server = stage('/settings/server/')
+            self.assertEqual(server.count('Applies'), 6)
+            waits = [line.split('</span>')[0] for line in re.split(r'class="line"><span>', server)[1:] if '<span class="tag warn">Applies after restart</span></small>' in line]
+            self.assertEqual(waits, ['Port', 'Listen on', 'Time zone', 'Certificate file', 'Private key file', 'Proxy address'])
+
+    def test_the_panels_note_says_what_edit_is_for_on_each_section(self):
+        """While Edit is off nothing that only Edit can use is drawn, so the panel's note says what Edit is for there:
+        on a list, to change or delete; on Backups, to restore or delete one, or change the settings; on Files, to
+        replace a building; and a button that is waited for has the words in its place."""
+        self.client.cookies[cookie('editing')] = '0'
+        turn = '<button type="button" class="link" data-edit-on>Turn on Edit</button>'
+        note = lambda address: ' '.join(self.client.get(address).content.decode().split('data-fixture="notice">')[1].split('</p>')[0].split())
+        for address, said in (('/settings/', f'You can still add. {turn} to change or delete.'), ('/settings/users/', f'You can still add. {turn} to change or delete.'),
+                              ('/settings/appearance/', f'Settings are read-only. {turn} to make changes.'), ('/settings/server/', f'Settings are read-only. {turn} to change them.'),
+                              ('/settings/backups/', f'You can still back up and download. {turn} to restore, delete or change settings.'),
+                              ('/mapfiles/', f"You can still export and import. {turn} to replace a building with a file's.")):
+            self.assertIn(f'<b>Editing is off.</b> {said}</span>', note(address), address)
+        # Logging everyone else out is Edit's too, and is for when someone else is logged in: drawn then, never grayed.
+        self.assertNotContains(self.client.get('/settings/users/'), 'form="signout"')
+        self.client.cookies[cookie('editing')] = '1'
+        self.assertNotContains(self.client.get('/settings/users/'), 'form="signout"')         # (nobody else is logged in)
+        from django.test import Client
+        other = Client()
+        other.force_login(self.it)
+        other.get('/people/')
+        users = self.client.get('/settings/users/')
+        self.assertEqual(users.context['sessions'], 2)
+        self.assertContains(users, '<button type="submit" form="signout" title="Everyone except you must log in again. Use this after changing a password."')
+
+    def test_the_sections_are_the_panels_stack_folded_behind_its_heading_on_a_phone(self):
+        """Settings' sections are the panel's stack, as every page's choices are: all in sight on a computer, and on a
+        phone folded away behind the heading of the one open (data-compact: core.css, ui.js), which is the card every
+        page's heading is, with what the section is for under its name. Not a thin button and a sheet of their own."""
+        import re
+
+        from inventory import access
+        for address, (_, _, name, about) in zip(('/settings/', '/settings/roomtypes/', '/settings/types/', '/settings/users/', '/settings/appearance/', '/mapfiles/',
+                                                 '/settings/backups/', '/settings/server/', '/settings/activity/'), access.SETTINGS):
+            page = self.client.get(address).content.decode()
+            panel = page[page.index('<div class="panel"'):page.index('<div class="foot"')]
+            self.assertEqual(len(re.findall(r'<nav aria-label="Settings sections">\s*<div class="levels" data-compact>', panel)), 1, address)
+            for gone in ('sheetbtn', 'popover', 'sheethead'):
+                self.assertNotIn(gone, panel, address)
+            sections = panel[panel.index('<nav aria-label="Settings sections">'):panel.index('</nav>')]
+            head = sections[sections.index('<div class="head'):].split('<a class="layer pick')[0]
+            for there in (f'<h2>{name}</h2>', f'<p class="sub">{about}</p>', '<span class="chev">'):          # (the chevron: what says a phone's heading is pressed)
+                self.assertIn(there, head, address)
+            self.assertEqual(sections.count('<a class="layer pick'), len(access.SETTINGS) - 1, address)          # (the others, each a choice about it)
 
     def test_a_device_types_role_is_called_as_its_column_is(self):
         self.assertIn(('role', 'Behaves as'), self.client.get('/settings/types/').context['sorts'])
-        self.assertContains(self.client.get('/settings/types/'), 'Icons, colors, and how devices behave')
+        self.assertContains(self.client.get('/settings/types/'), 'Icons, colors, behavior')
 
-    def test_file_access_read_only_says_how_each_stands(self):
+    def test_file_access_is_a_line_to_a_collection_read_and_edited(self):
+        """Found in the 1.2 look: the card was drawn as a permissions window is, and its choices looked ready to be pressed
+        with Edit off. It is read as the page's other settings are: the one mark of who a link lets in, as Downloads has
+        it; with Edit on, the choice, and the network beside it."""
         from config import hosting
+        card = lambda: ' '.join(re.search(r'<section class="card" id="fileaccess".*?</section>', self.client.get('/settings/users/').content.decode(), re.S)[0].split())
         self.client.cookies[cookie('editing')] = '0'
-        page = self.client.get('/settings/users/')
-        self.assertEqual(page.content.decode().count('<span>Any network</span>'), len(page.context['file_access']))
-        self.assertNotContains(page, '<span>In the network only</span></span>')            # (not the box's words beside a dash, read as a statement)
-        hosting.save({page.context['file_access'][0]['inside_key']: True})
-        page = self.client.get('/settings/users/')
-        self.assertContains(page, '<span>In the network only</span></span>', count=1)
-        self.assertEqual(page.content.decode().count('<span>Any network</span>'), len(page.context['file_access']) - 1)
+        hosting.save({'inside_gear': True})
+        marks = re.findall(r'<div class="line"><span id="[a-z_]+-said">([^<]+)</span><div> <p>.*?<span class="tag reach".*?<span>([^<]+)</span></span> ?</p>', card())
+        self.assertEqual(marks, [('General', 'Public'), ('Buildings', 'Public'), ('Devices &amp; models', 'Signed in · in the network'), ('Users&#x27; own files', 'Signed in')])
+        self.assertNotIn('<input', card())
+        self.client.cookies[cookie('editing')] = '1'
+        self.assertEqual((card().count('role="radiogroup"'), card().count('type="checkbox"'), card().count('class="tag reach"')), (4, 4, 0))
+        self.assertRegex(card(), r'<input type="checkbox" name="inside_gear" checked> In the network only')

@@ -22,9 +22,9 @@ from config import hosting
 
 from . import access, contacts, downloads, downloads_page, exports, links, logins, paths, people, security, stack
 from .api import api
-from .models import SIZES, Account, Building, Device, Download, Folder, Item, Person, Place, Room, natural, picks, usual_email
+from .models import SIZES, Account, Building, Device, Download, Folder, Item, Person, Place, Room, kept_lines, natural, picks, usual_email
 from .models_page import logged
-from .pages import admins_only, after, as_seen, batches, box, by_text, changed_note, count, discard, for_part, forbidden, how_many, number, ordered, posted, save_from, seen, some, sorting, still_there, text, words
+from .pages import Refused, admins_only, after, as_a_room, as_seen, batches, box, by_text, changed_note, columns, count, discard, for_part, forbidden, how_many, number, ordered, posted, save_from, seen, some, sorting, still_there, text, words
 
 # What the people can be sorted by (see pages.ordered), and what the Sort menu calls them.
 SORTS = {
@@ -234,8 +234,11 @@ def save_people(request, did):
         was = [getattr(person, field) for field in FIELDS.values()]
         had = dict(zip(FIELDS.values(), was))
         for key, field in (theirs if person.pk == own else fields).items():           # a row of the list sends fewer of these than a person's page does
-            if p + key in request.POST and text(request, p + key) != ' '.join(getattr(person, field).split()):       # (a box of one line shows notes that have several as one)
-                setattr(person, field, text(request, p + key))
+            if p + key not in request.POST:
+                continue
+            plain = kept_lines if key == 'notes' else lambda said: ' '.join(said.split())          # (the same words on the same lines are no change)
+            if plain(request.POST[p + key]) != plain(getattr(person, field)):
+                setattr(person, field, plain(request.POST[p + key]))
         if person.email != had['email'] and person.email:
             with box(p + 'email'):          # (of the rows a list sends, the one with the address that is refused: the page marks it)
                 Person._meta.get_field('email').run_validators(person.email)          # (its form first: whether an account has some name is nobody's business)
@@ -323,13 +326,14 @@ def save_people(request, did):
                         email=text(request, 'new-email') if shown['email'] else '', phone=text(request, 'new-phone') if shown['phone'] else '',
                         building=chosen_building(request.POST.get('new-building'), see))
         if not person.last_name:
-            raise ValidationError('A last name is required.')
+            raise Refused('A last name is required.', 'new-last')
         person.full_clean()                 # (its form first, the address's too: then whether it is in use)
         if people.address_in_use(person.email):
             raise ValidationError(f'{people.IN_USE[:-1]}: enter another for {person.name}.')
         person.save()
         people.set_rooms(person, request.POST.getlist('new-room'), labels, see)
         did.append(f'Added {person.name}.')
+        request.leads_to = reverse('person', args=[person.pk]), 'Open their page'
         named.append(person)
     if named and shown['email']:            # (an address taken by someone else's login stays theirs: whose, is not said)
         common, held = people.shared(people.domain()), people.logins_held([person.pk for person in named])
@@ -386,7 +390,7 @@ def save_person_page(request, did):
     person = Person.objects.filter(pk=pk).first()          # (as the save above left them: someone deleted has no files or login left to change)
     files = posted(request, 'f') or request.FILES.getlist('new-file')
     if files and not access.is_admin(request.user):
-        raise ValidationError('Your account cannot add or change files for a staff member.')
+        raise ValidationError('Your account cannot add or change files for this person.')
     if person and access.is_admin(request.user):          # (someone deleted by this save has no files or login left to change)
         if files:
             downloads_page.save_files(request, did)
@@ -453,6 +457,12 @@ def person_page(request, pk):
         room_boxes(request, [row])
     if edits_person or edits_self:              # (renamed, their files' links change: said before Save)
         person.warns = links.rename_warns(person.name, links.renames('person', user).get(person.pk))
+    # (What is assigned to them is listed as Inventory lists it: a column where a row says something. How many is said
+    # of what they carry; a size or a note, to a login shown them, where one of theirs has any, and with Edit on,
+    # where what they carry has the boxes for them.)
+    details = access.sees_details(user)
+    cols = columns([*items, *devices], qty=lambda x: isinstance(x, Item), specs=lambda x: details and bool(x.specs or edits_person and isinstance(x, Item)),
+                   notes=lambda x: details and bool(x.notes or edits_person and isinstance(x, Item)))
     # Where they stand in People's tree: under All buildings and their building (or No building), the heading among the
     # other people of it, who fold away behind it where there are more than a few (a box finds one, and in a building of
     # more than a hundred, the server does: stack.capped). A login that opens only its own page has its heading alone:
@@ -474,7 +484,7 @@ def person_page(request, pk):
         'renamed': logins.renamed(person) if admin or own else '',          # (their login's address before it was renamed: their Login card, their own page)
         'usual': person.usual_email(domain, shared), 'taken': bool(person.usual_email(domain)) and not person.usual_email(domain, shared),
         'r': row,
-        'devices': devices, 'items': items, 'owned': len(devices) + len(items), 'sizes': SIZES,
+        'devices': devices, 'items': items, 'owned': len(devices) + len(items), 'cols': cols, 'sizes': SIZES,
         # Their files and their login, for an admin; and which of the page's parts this login changes while editing.
         'files': links.described(downloads.listed(person.downloads.filter(links.sight(user).files_q)), user) if admin else None,
         'folders': person.folders.count() if admin else 0, 'login': logins.state(person, opens_people) if admin else None,
@@ -503,7 +513,7 @@ def people_page(request):
         everyone = everyone.filter(people.nowhere(see))
     elif number(g, 'building'):
         everyone = everyone.filter(building_id=number(g, 'building'), building__hidden__in=see)
-    for word in words(g.get('q', '')):          # each word typed must be found somewhere: "big bob" is a first and a last name
+    for word in words(as_a_room(g.get('q', ''))):          # each word typed must be found somewhere: "big bob" is a first and a last name
         in_room = Exists(rooms.filter(Q(number__icontains=word) | Q(name__icontains=word)))
         found = Q(first_name__icontains=word) | Q(last_name__icontains=word) | Q(role__icontains=word) | in_room      # (found by what this login is shown of them)
         if email_on:
@@ -571,6 +581,14 @@ def people_page(request):
         scopes.append(stack.choice('building:none', stack.address(g, building='none', rows=''), 'No building', n=counts['none'], set='building=none', clears='rows', icon='building'))
     how_many = f'{counted:,} {"person" if counted == 1 else "people"}'
     room_boxes(request, rows)
+    # The list's columns that say something in the rows drawn (pages.columns). While editing each is boxes; with Edit
+    # off, a login that edits People has a box in every row to add what one carries. A building that is chosen is
+    # named once, in the panel, and not again in every row: its people's rooms are where they are, there.
+    editing, adds = access.editing(request), access.editable(request)
+    cols = columns(rows, sort, role=lambda r: editing or r['person'].role, email=lambda r: editing or r['email'], phone=lambda r: editing or phone_on and r['person'].phone,
+                   building=lambda r: editing or r['building'] and not isinstance(at, int), room=lambda r: editing or r['rooms'],
+                   equipment=lambda r: has_what and (adds or r['devices'] or r['items']))
+    cols = {'role': cols['role'], 'contact': (email_on or phone_on) and (cols['email'] or cols['phone']), 'location': cols['building'] or cols['room'], 'equipment': cols['equipment']}
     if access.editing(request):                 # (renamed, their files' links change: said before Save)
         renamed = links.renames('person', user)
         for r in rows:
@@ -579,7 +597,7 @@ def people_page(request):
         for r in rows:
             r['says'] = deleting_says(r['person'], went.get(r['person'].pk))
     return render(request, 'inventory/people.html', {
-        'rows': rows, 'found': found, 'more': more, 'domain': domain, 'everyone': counts['all'],
+        'rows': rows, 'cols': cols, 'one_building': isinstance(at, int), 'found': found, 'more': more, 'domain': domain, 'everyone': counts['all'],
         # A tree: every building at the top, the buildings listed open under it; one picked is the heading under it,
         # the others standing about it as small rows, as Settings' parts and Downloads' buildings do, so that another
         # building is one press away (folded away behind it only where there are more than a few: stack.folds_buildings).
@@ -617,8 +635,11 @@ def people_import(request):
         return redirect(f'{reverse("people_import")}?file={token}')
     token = (request.POST if request.method == 'POST' else request.GET).get('file', '')
     kept = contacts.held(token, user)
-    if kept is None:
-        messages.error(request, contacts.gone(token, user))
+    if kept is None:              # (opened again once it was imported, or by its bare address: nothing was to be saved, and nothing failed)
+        if request.method == 'POST':
+            messages.error(request, contacts.gone(token, user))
+        elif token:
+            messages.info(request, contacts.gone(token, user))
         return redirect('people')
     editing = access.editing(request)
     if request.method == 'POST':
@@ -626,7 +647,7 @@ def people_import(request):
     worked = kept.plan_for(user)
     weighed = contacts.offered(worked.rows, editing)
     # (Those it would add first, then those it would update, then the rest: each in the file's order.)
-    drawn, found, more = some(sorted(weighed, key=lambda w: ORDER[w.kind]), request.GET)
+    drawn, found, more = some(sorted(weighed, key=lambda w: ORDER[w.kind]), request.GET, whole=True)
     whose = Person.objects.in_bulk([w.person for w in drawn if w.person])
     for w in drawn:
         w.who, w.ticked = whose.get(w.person), w.offered and w.contact.n not in kept.left

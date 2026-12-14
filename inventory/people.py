@@ -5,6 +5,7 @@ in it. Whatever bases someone in another building lets go of their rooms in the 
 is done: People's rows, a person's page, Add person, a room's occupants on the map (set_room), a merge, an import and
 a map file; and a room of another building is never given them (models.rooms_in_their_building).
 """
+import re
 from collections import Counter, defaultdict
 
 from config import hosting
@@ -449,31 +450,47 @@ def room_names(see):
 
 def set_rooms(person, lines, labels, see=None):
     """Make the rooms a person is based in match what their room boxes say: each line a room of the building they are
-    based in, by its name there (labels: room_labels()). A line that is no room of theirs is refused, and one that
-    names a room of another building says so. A room no name stands for stays as it is. see: the buildings the login
-    is shown, to which someone based in one it is not shown is based in none (building_of)."""
+    based in, by its name there (labels: room_labels()), or as it is typed by hand: "104 - Reception", with the dash a
+    keyboard has, or its number or its name alone, where one room there is called that. A line that is no room of theirs
+    is refused, and one that names a room of another building says so. A room no name stands for stays as it is. see:
+    the buildings the login is shown, to which someone based in one it is not shown is based in none (building_of)."""
     home = person.building if see is None else building_of(person, see)
-    by_name = {label.lower(): pk for pk, (building, label) in labels.items() if home is not None and building == home.pk}
+    theirs = {label.lower(): pk for pk, (building, label) in labels.items() if home is not None and building == home.pk}
+    short = {}                  # {its number, or its name: the rooms called that}
+    for label, pk in theirs.items():
+        for part in {part for part in label.split(' – ', 1) if part != label}:
+            short.setdefault(part, set()).add(pk)
     wanted = set()
     for line in lines:
         line = ' '.join(line.split())
-        if line and line.lower() not in by_name:
-            raise ValidationError(not_theirs(line, person, home, labels))
-        if line:
-            wanted.add(by_name[line.lower()])
+        if not line:
+            continue
+        said = as_labeled(line)
+        called = {theirs[said]} if said in theirs else short.get(said, set())
+        if len(called) != 1:
+            raise ValidationError(not_theirs(line, person, home, labels, len(called)))
+        wanted |= called
     now = {room.pk for room in person.rooms.all()}
     wanted |= {pk for pk in now if pk not in labels}
     if wanted != now:
         person.rooms.set(wanted)
 
 
-def not_theirs(line, person, home, labels):
+def as_labeled(line):
+    """A room as it was typed, to be compared with how rooms are written (Room.label_of): in small letters, and with the
+    dash a keyboard has ("104 - Reception") as the one between a number and a name."""
+    return re.sub(' [-—] ', ' – ', line.lower(), count=1)
+
+
+def not_theirs(line, person, home, labels, several=0):
     """Why a room box's line is no room of someone's: no building chosen for them (home: theirs, as the login is told
-    it), a room of another building (which is said), or no room at all."""
+    it), what several rooms there are called (how many), a room of another building (which is said), or no room at all."""
     if home is None:
         return f'"{line}": choose a building for {person.name} first. Their rooms are rooms of that building.'
+    if several:
+        return f'{several} rooms of {home.name} are called "{line}". Choose one of the rooms offered.'
     from .models import Building
-    elsewhere = {building for building, label in labels.values() if label.lower() == line.lower() and building != home.pk}
+    elsewhere = {building for building, label in labels.values() if label.lower() == as_labeled(line) and building != home.pk}
     if len(elsewhere) == 1:
         return f'"{line}" is a room of {Building.objects.get(pk=elsewhere.pop()).name}, not of {home.name}. Choose one of its rooms, or change the building first.'
     return f'"{line}" is not a room of {home.name}. Choose one of the rooms offered, or assign the room on the map.'

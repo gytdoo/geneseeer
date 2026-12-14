@@ -205,10 +205,10 @@ def upkeep_forever():
     day the sweeping away of logins that ran out long ago, a look at how long the certificate has left, a touch of
     the binary's unpacked files (the system clears out temporary files nobody has used in a while), and the sweeping
     away of what is over a day old and nobody's: uploads and catalog imports cut short, and pictures and files that
-    nothing names any more (backups.sweep)."""
+    nothing names any more (backups.sweep), with the copies made of them (pictures.sweep, previews.sweep)."""
     from django.core.management import call_command
     from config import web
-    from inventory import backups, catalog
+    from inventory import backups, catalog, pictures, previews
     log, daily, complained = logging.getLogger('geneseeer'), 0, 0
     while True:
         try:
@@ -233,6 +233,8 @@ def upkeep_forever():
                         left.unlink(missing_ok=True)
                 catalog.left_behind()                                   # (and what a catalog import cut short left)
                 gone, size = backups.sweep()            # pictures and files nothing names any more (a restore leaves them, say)
+                pictures.sweep()                        # (and the copies that were shown of pictures now gone)
+                previews.sweep()
                 if gone:
                     from django.template.defaultfilters import filesizeformat
                     log.info('Deleted %s %s that nothing here named any more (%s), each over a day old. Backups taken while they were in use still have them, where they hold pictures and files.',

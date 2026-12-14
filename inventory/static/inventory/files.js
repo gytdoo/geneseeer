@@ -1,16 +1,16 @@
 /* Downloads, with Edit on: a file or a folder moved by carrying it onto a folder.
 
-   What can be carried is marked data-carry: a file's icon, in its row of the list or at its own level, and a folder's
-   icon, in its row of the list or at its heading. Each names the box that says where it is (its Folder box, a
-   folder's In box). Where it can be put down is marked data-drop: the folders of the place open, the rows of the list
-   and the lines above what is open in the panel, each saying itself as that box writes it ("HR / Forms"; nothing, for
+   What can be carried is marked data-carry: a file's icon, or its picture, in its row of the list, on its card or at its
+   own level, and a folder's icon, in its row, on its card or at its heading. Each names the box that says where it is
+   (its Folder box, a folder's In box). Where it can be put down is marked data-drop: the folders of the place open, the
+   rows or the cards of the list and the lines above what is open in the panel, each saying itself as that box writes it ("HR / Forms"; nothing, for
    the place's top). Put down, the box is set to it, as though it had been typed: the move waits for Save, as every
    change here does, and Undo takes it back. Nothing is carried onto a folder of another place, nor a folder into
    itself or a folder in it (data-path: its own place), nor so deep that it, or a folder in it, would be more than
    ten deep (data-room: how deep a folder it may go into).
 
-   A mouse carries what it pressed once it moves (a folder's icon pressed and let go of without moving opens the
-   folder, as a link); a finger, once it has rested on it a moment (--t-hold), so that a finger that moves at once
+   A mouse carries what it pressed once it moves (an icon pressed and let go of without moving opens the folder or the
+   file, as a link); a finger, once it has rested on it a moment (--t-hold), so that a finger that moves at once
    scrolls the page, and a tap opens, as ever. Esc, or leaving the window, puts it back. The Help says so. Held near
    the top or the foot of what scrolls (the panel, the page), what is carried scrolls it, to reach a folder out of
    sight.
@@ -105,7 +105,7 @@
       lifted = { layer, copy, to: null, targets: targets(), size: copy.getBoundingClientRect() };
       layer.addEventListener('wheel', (e) => { e.preventDefault(); scroller().el.scrollBy(0, e.deltaY); lifted.targets = targets(); follow(); }, { passive: false });
       getSelection()?.removeAllRanges();
-      handle.closest('tr, .head')?.setAttribute('data-lifted', '');
+      handle.closest('tr, .model, .head')?.setAttribute('data-lifted', '');
       follow();
       lifted.edging = requestAnimationFrame(edge);
     };
@@ -148,7 +148,7 @@
       lifted = null;
       cancelAnimationFrame(was.edging);
       was.to?.el.removeAttribute('data-over');
-      handle.closest('tr, .head')?.removeAttribute('data-lifted');
+      handle.closest('tr, .model, .head')?.removeAttribute('data-lifted');
       was.layer.remove();
       // (The click a mouse makes as it is let go is no click on what lies there: nothing is opened by a carry.)
       const click = (e) => { e.preventDefault(); e.stopPropagation(); };
@@ -175,6 +175,12 @@
   });
   form.addEventListener('change', (e) => { if (e.target.matches('input[data-tint]')) tinted(); });
   form.addEventListener('reset', () => setTimeout(tinted));
+
+  // Where something is to be moved, in a box too short to say it all ("Athletics / Football / Film"): its end is shown, the
+  // folder itself, once the box is left. (With Undo, it is read from its start again, as the page drew it.)
+  const ended = (box) => { if (box !== document.activeElement) { box.scrollLeft = box.hasAttribute('data-changed') ? box.scrollWidth : 0; box.title = box.scrollWidth > box.clientWidth ? box.value : ''; } };
+  ['change', 'focusout'].forEach((type) => form.addEventListener(type, (e) => { if (e.target.matches('.iconbox > input[name$="-in"]')) setTimeout(() => ended(e.target)); }));
+  form.addEventListener('reset', () => setTimeout(() => form.querySelectorAll('.iconbox > input[name$="-in"][title]').forEach(ended)));
 
   // What goes with a folder marked for deletion, as the question before Save says it (its label's data-says): what will
   // be under it once the Save's moves are made, as the server makes them. Each row of the list, and the folder open at

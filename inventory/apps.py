@@ -21,3 +21,7 @@ class InventoryConfig(AppConfig):
         from . import permissions        # noqa: F401  (a login's own permissions go with it: see permissions.let_go)
         for ending, kind in SERVED.items():
             mimetypes.add_type(kind, ending)
+        from django.http import FileResponse
+
+        from config import web
+        FileResponse.block_size = web.PIECE         # how much of a file goes out at a time, whatever sends it (web.PIECE says why)

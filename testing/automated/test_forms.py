@@ -86,7 +86,7 @@ class FormsTests(PeopleBase):
             in_rows = [box for box in form.boxes if box.type != 'hidden' and not box.adds and not box.disabled]
             self.assertTrue(in_rows, url)
             self.assertEqual([box.name for box in in_rows if not box.in_row], [], f'{url}: boxes outside any row would be sent with every Save')
-            typed = next(box for box in in_rows if box.type == 'text' and (OF_A_ROW.match(box.name) or 'settings' in url))
+            typed = next(box for box in in_rows if box.type in ('text', 'textarea') and (OF_A_ROW.match(box.name) or 'settings' in url))
             typed.value += ' changed'
             sent = set(form.to_send()) - {box.name for box in form.boxes if box.type == 'hidden' or box.adds}
             self.assertEqual(sent, {typed.name}, url)
@@ -169,6 +169,29 @@ class FormsTests(PeopleBase):
         self.assertEqual(unheard, [])
         self.assertEqual(unsaid, [])
         self.assertGreater(tried, 120)
+
+    def test_notes_keep_the_lines_they_are_typed_on(self):
+        """Every box for notes grows with its words ({% grows %}), and what is typed on several lines in it is kept on
+        them, whatever page it is typed on: a page that had a box of one line ran them together, for good, at the next
+        Save of anything else in it. Drawn again, the box holds what is kept, and a Save of it changes nothing."""
+        typed, stands, seen = 'First line  \r\n\r\nthen "quoted" <b> & more\r\n', 'First line\n\nthen "quoted" <b> & more', set()
+        for url in self.pages:
+            for n, box in enumerate(self.form(url).boxes):
+                if not box.name.endswith(('-notes', '-inote')) or box.adds:
+                    continue
+                self.assertEqual(box.type, 'textarea', f'{url} {box.name}')
+                before, form, mark = kept(), self.form(url), transaction.savepoint()
+                form.boxes[n].value = typed
+                self.assertEqual(self.saved(url, form), {'ok': True}, f'{url} {box.name}')
+                now = kept()
+                came = {key: value for row in now for key, value in (now[row].items() if row in before else ()) if before[row].get(key) != value and key != 'stamp'}
+                self.assertEqual(came.get('notes'), stands, f'{url} {box.name}')
+                again = self.form(url)
+                self.assertEqual(again.boxes[n].value, stands, f'{url} {box.name}')
+                self.assertEqual((self.saved(url, again), kept()), ({'ok': True}, now), f'{url} {box.name}')
+                seen.add(OF_A_ROW.match(box.name)[1] if OF_A_ROW.match(box.name) else box.name)
+                transaction.savepoint_rollback(mark)
+        self.assertEqual(seen, {'b', 'd', 'f', 'i', 'm', 'p'})          # (a building's, a device's, a file's, an item's, a model's, a person's)
 
     # ---------- a page left open while someone else changed what it shows ----------
 

@@ -5,12 +5,14 @@ its SHA-256, which is shown beside it so that a download can be checked against 
 listed by its own name, the one it was uploaded with, numbered if another in the same folder has it ("Bell schedule
 (2).pdf"), and renamed in place (keeping its ending). Who may have the files of each place, and change them, is
 said here (sees, manages); it is handed out only to whoever its link lets in (links.py: a login that may have it, or
-anyone, where its access is public or has a password), at its own address (paths.py), and always as a download: never opened in the browser, whatever it is. When its row goes (deleted, or with its device), the file goes too, once the change has
+anyone, where its access is public or has a password), at its own address (paths.py): opened by the browser, where it is
+something a browser opens by itself (previews.OPENS), and downloaded where it is not. When its row goes (deleted, or with its device), the file goes too, once the change has
 gone through, unless something still records it (a building replaced from a map file brings its devices' files
 back: see mapfile).
 """
 import hashlib
 import os
+import re
 import shutil
 import weakref
 from pathlib import PurePosixPath
@@ -28,7 +30,7 @@ from django.utils.http import content_disposition_header
 
 from config import web
 
-from . import access, paths, people, pictures, security
+from . import access, paths, people, pictures, previews, security
 from .models import NUMBERED, RESERVED, SLASHES, Building, Device, Download, Folder, Person, Place, Product, Tag, fitted, same, split_name, unsaid
 
 
@@ -55,6 +57,14 @@ def model_seen(see, product):
     """Whether a login's files of a model are for it to have (product: the model's id): always, unless it is shown
     only some device types, and then where a device of the model is one of them."""
     return getattr(see, 'types', None) is None or Device.objects.filter(access.gear(see), product_id=product).exists()
+
+
+def may_go(user, files):
+    """Whether a login may have these files go, a device's or a model's, with what they are of (a device deleted; a model
+    deleted, or merged into another): where there are any, it manages the files of devices and models, and is shown
+    every one of these. (An admins-only one is not there for it, and would go unseen.)"""
+    n = files.count()
+    return not n or access.can(user, 'device_files', 'edit') and files.filter(links().sight(user).files_q).count() == n
 
 
 # ---------- who may have the files of each place, and who may change them ----------
@@ -286,13 +296,13 @@ def first_page(user):
             'device': lambda: f'{paths.ROOT}models/', 'people': lambda: f'{paths.ROOT}people/'}[first]()
 
 
-def listed(files, known=None):
+def listed(files, known=None, g=None):
     """Files as a page lists them: each knowing its own address (url, where it is downloaded) and its own level in
-    Downloads (page, where its name leads)."""
+    Downloads (page, where its name leads; g, from there: as paths.file_page has it)."""
     known = known or paths.Known()
     found = list(files)
     for f in found:
-        f.url, f.page = paths.file_path(f, known), paths.file_page(f, known)
+        f.url, f.page = paths.file_path(f, known), paths.file_page(f, known, g)
     return found
 
 
@@ -305,16 +315,18 @@ def for_panel(d, user):
 
 
 def as_json(f, known, seeing):
-    """A file as the map's panel lists it: page, its own level in Downloads (where the rest of what is known of it
-    is); url, the file itself; mark, who its link lets in, where that is not as its place's default (links.mark);
-    away, the mark of one that cannot be taken from where the reader is (kept in the network: links.AWAY_MARK)."""
+    """A file as the map's panel lists it: page, its own level in Downloads (what is in it, and the rest of what is known
+    of it); mark, who its link lets in, where that is not as its place's default (links.mark); away, the mark of one
+    that cannot be taken from where the reader is (kept in the network: links.AWAY_MARK); take, where its arrow leads
+    (links.taken); thumb, its small picture."""
     rules = seeing.rules
     at, kept, _ = rules.of(f)
     collection = links().collection_of(f)
+    f.url, f.page, f.available, f.asks = paths.file_path(f, known), paths.file_page(f, known), seeing.available(f), seeing.asks(f)
     return {'id': f.id, 'filename': f.filename, 'ending': f.ending, 'size_said': filesizeformat(f.size), 'notes': f.notes,
-            'url': paths.file_path(f, known), 'page': paths.file_page(f, known),
+            'page': f.page, 'take': links().taken(f), 'thumb': links().thumb(f, seeing),
             'mark': links().mark(at, kept) if (at, kept) != rules.there(None, collection) else None,
-            'away': None if seeing.available(f) else links().AWAY_MARK}
+            'away': None if f.available else links().AWAY_MARK}
 
 
 def held_apart(building):
@@ -572,38 +584,120 @@ def busy(request):
     return response
 
 
-def handed_out(request, f, noted=None):
-    """The file itself, to be saved: never shown in the browser, whatever it is, and not kept by it either.
-    Noted in the downloads log, with who took it (security.took; noted, what to note instead: a file taken by its link,
-    links.given). Asked only what it is (HEAD, as a download manager asks before it begins), it is answered with the
-    headers a download has and nothing of the file, which the web server would send as it is given: and nothing is noted.
-    Only so many files are on their way at once (web.sending): past that, the answer is that the server is busy (busy),
-    and nothing is noted."""
-    gate, going = web.sending, None
-    if request.method != 'HEAD':
-        if not gate.acquire(blocking=False):
-            return busy(request)
-        going = Going(gate)
+def note(request, f, did='downloaded', how=None):
+    """A line of the downloads log (security.took): who downloaded a file, or viewed it (previews). how: said of one taken by
+    its link, in place of what the file is for (links.given)."""
+    user, place = request.user, f.place
+    who = 'Someone not logged in' if not user.is_authenticated else 'A guest' if access.is_guest(user) else user.username
+    if how is None:
+        how = (f' (a file of the device "{place.name}")' if place.kind == 'device' else f' (a file of {place.name})' if place.kind in ('person', 'account', 'building') else '')
+    security.took(request, f.pk if did == 'downloaded' else (did, f.pk), '%s %s "%s"%s', who, did, f.filename, how)
+
+
+class Part:
+    """So many bytes of an open file, from where it stands: read as a file is (Sent)."""
+
+    def __init__(self, file, left):
+        self.file, self.left, self.close = file, left, file.close
+
+    def read(self, most):
+        data = self.file.read(min(most, self.left))
+        self.left -= len(data)
+        return data
+
+
+PART = re.compile(r'bytes=(\d{0,18})-(\d{0,18})')
+PLAYED = 2 * 1024 * 1024        # bytes: what a player that asks for all the rest of a video is given of it at a time
+
+
+def part_asked(said, size, most=PLAYED):
+    """The part of a file a player asks for (said: PART's two numbers), as (its first byte, its last); None where it asks
+    for none that there is, False where it asks for nothing that is a part. All the rest of it ("bytes=4000-") is given
+    so much at a time (most): a player asks on as it goes, and one that is paused holds nothing here. A part it names both
+    ends of is given whole, as some take nothing less (Safari)."""
+    first, last = said
+    if not first:
+        return (max(size - int(last), 0), size - 1) if last and int(last) else None if last else False
+    first = int(first)
+    if last and int(last) < first:
+        return False
+    return (first, min(int(last) if last else first + most - 1, size - 1)) if first < size else None
+
+
+def shut_in(kind):
+    """What a file may do once the browser has opened it (a Content-Security-Policy, by its type): be shown, and nothing else.
+    A player is a page the browser makes round the file, and may fetch that; shut in a sandbox besides, it could not. A PDF's
+    viewer is walled off by the browser itself, and is the one that may stand in a page of the app's (its preview)."""
+    if kind == 'application/pdf':
+        return "frame-ancestors 'self'"
+    if kind.startswith(('video/', 'audio/')):
+        return "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+    return "sandbox; default-src 'none'" + ("; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'" if kind else '')
+
+
+def handed_out(request, f, how=None, viewed=False, save=False):
+    """The file itself. What a browser opens by itself (previews.OPENS: a PDF, a picture, a video, a recording, plain text) is
+    sent as what it is, to be opened; anything else is sent to be saved, and nobody is told what it might be. (A Download
+    button saves either: save.) The browser keeps none of it.
+
+    Noted in the downloads log, with who took it (note; how: what it says of a file taken by its link). viewed: it is shown
+    on its own level in Downloads, and the log says that.
+
+    Asked only what it is (HEAD, as a download manager asks before it begins), it is answered with the headers a download has
+    and nothing of the file, which the web server would send as it is given: and nothing is noted. Only so many files are on
+    their way at once (web.sending): past that, the answer is that the server is busy (busy), and nothing is noted.
+
+    A player is given the part it asks for (part_asked), which is how a video can be begun in the middle. A browser says
+    that it is a player that asks only over HTTPS and to the computer it is on, and an old one (Safari before 16.4) never
+    does: of one that says nothing, that it asks for a part tells. (What is no browser and does so, a download taken up
+    again by a tool, is given all the rest at once: not every tool asks on.)"""
+    kind = '' if save else previews.opened_as(f)
+    viewed = viewed and bool(kind)
+    wants = request.headers.get('Sec-Fetch-Dest') or ('video' if 'Range' in request.headers else '')
+    plays = kind.startswith(('video/', 'audio/')) and (viewed or wants in ('video', 'audio'))
+    mark = f'"{f.sha256[:32]}"'
+    asked = PART.fullmatch(request.headers.get('Range', '')) if plays and request.method == 'GET' else None
+    if asked and request.headers.get('If-Range', mark) != mark:         # (it has a part of another file that was here: the whole of this one, then)
+        asked = None
+    part, going, opened = False, None, None
     try:
-        size = f.file.size if request.method == 'HEAD' else None
-        opened = f.file.open('rb') if request.method != 'HEAD' else None
+        size = f.file.size
+        browser = viewed or 'Sec-Fetch-Dest' in request.headers or 'Mozilla/' in request.headers.get('User-Agent', '')
+        part = part_asked(asked.groups(), size, PLAYED if browser else size) if asked else False
+        if request.method != 'HEAD' and part is not None:
+            gate = web.playing if part else web.sending
+            if not gate.acquire(blocking=False):
+                return busy(request)
+            going = Going(gate)
+            opened = f.file.open('rb')
     except OSError:                 # (its row is here and the file is not: a restore without the files, say)
         if going:
             going.let_go()
         raise Http404
-    if request.method == 'HEAD':
-        response = HttpResponse(content_type='application/octet-stream')
-        response['Content-Length'], response['Content-Disposition'] = str(size), content_disposition_header(True, f.filename)
+    if part is None:
+        response = HttpResponse(status=416)
+        response['Content-Range'] = f'bytes */{size}'
+    elif part:
+        first, last = part
+        opened.seek(first)
+        response = Sent(going, Part(opened, last - first + 1), status=206, content_type=kind)
+        response['Content-Range'], response['Content-Length'] = f'bytes {first}-{last}/{size}', str(last - first + 1)
+        if viewed and not first:            # (its beginning: the rest of it is asked for as it plays)
+            note(request, f, 'viewed', how)
+    elif request.method == 'HEAD':
+        response = HttpResponse()
+        response['Content-Length'] = str(size)
     else:
-        who, place = 'A guest' if access.is_guest(request.user) else request.user.username, f.place
-        if noted:
-            noted()
-        else:
-            security.took(request, f.pk, '%s downloaded "%s"%s', who, f.filename, f' (a file of the device "{place.name}")' if place.kind == 'device'
-                          else f' (a file of {place.name})' if place.kind in ('person', 'account', 'building') else '')
-        response = Sent(going, opened, as_attachment=True, filename=f.filename, content_type='application/octet-stream')
+        note(request, f, 'viewed' if viewed else 'downloaded', how)
+        response = Sent(going, opened)
+    response['Content-Type'] = f'{kind}; charset={previews.charset(f)}' if kind == 'text/plain' else kind or 'application/octet-stream'
+    response['Content-Disposition'] = content_disposition_header(not kind, f.filename) or 'inline'
     response['X-Content-Type-Options'] = 'nosniff'
-    response['Content-Security-Policy'] = "sandbox; default-src 'none'"
+    response['Content-Security-Policy'] = shut_in(kind)
+    if kind == 'application/pdf':
+        response['X-Frame-Options'] = 'SAMEORIGIN'
+    if plays:
+        response['Accept-Ranges'], response['ETag'] = 'bytes', mark
     response['Cache-Control'] = 'private, no-store'
     return response
 
@@ -619,6 +713,7 @@ def _let_go(sender, instance, **kwargs):
         if not Download.objects.filter(file=name).exists():
             try:
                 storage.delete(name)
+                previews.forget(name)           # (and what was shown of it)
             except OSError:
                 pass
     transaction.on_commit(remove, robust=True)

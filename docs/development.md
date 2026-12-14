@@ -40,10 +40,10 @@ The build is repeatable and checks its own work. Every library that goes into th
 fresh environment and refuses anything else. It then runs the automated tests with that same Python and those same
 libraries. Finally it starts the finished binary on an empty data folder and walks through it (`testing/walk.py`),
 starting where a new installation's first user does, at its setup link: its pages, each kind of change on the map, the
-lists' exports, pictures and files uploaded and downloaded, map and catalog files, a backup taken, downloaded,
-uploaded and restored, and a release signed by a key that is not the publisher's, refused. If any step fails, or the
-walk leaves anything in the error log, nothing is called built; so a piece that was left out and turns out to be
-needed stops the build rather than reaching a server.
+lists' exports, pictures and files uploaded, looked at and downloaded, map and catalog files, a backup taken,
+downloaded, uploaded and restored, and a release signed by a key that is not the publisher's, refused. If any step
+fails, or the walk leaves anything in the error log, nothing is called built; so a piece that was left out and turns
+out to be needed stops the build rather than reaching a server.
 
 `deploy/build.sh --relock` pins the newest releases that `requirements.txt` allows and builds with them, in the one
 run; review the change to the lock file before the build is released. The build also writes `dist/SHA256SUMS`, so a
@@ -62,7 +62,7 @@ A release of a build is made with `deploy/release.py`: see [Publishing a release
 | Data model (rooms, devices, jacks, ports); geometry (areas, overlaps) | `inventory/models.py`, `inventory/geometry.py` |
 | Map page and its JSON API | `inventory/map_page.py`, shared API helpers in `inventory/api.py` |
 | Map page in the browser; its geometry; wheel, swipe and pinch | `inventory/static/inventory/map.js`, `geometry.js`, `gestures.js` |
-| The design core: every value, every piece, the frame every page stands in, and how the pieces behave | `inventory/static/ui/tokens.css`, `core.css`, `frame.css`, `stack.js`, `ui.js` |
+| The design core: every value, every piece, the frame every page stands in, and how the pieces behave | `inventory/static/ui/tokens.css` (and `dark.css`: the same names by night), `core.css`, `frame.css`, `stack.js`, `ui.js` |
 | The design reference (every piece in every state, at `/design/`) | `inventory/design_page.py`, `inventory/templates/inventory/design.html` |
 | Search (the box in the bar at the top) | `inventory/search.py`, and in the browser `ui.js` |
 | Wiring rules: switch and panel ports, jacks | `inventory/wiring.py` |
@@ -75,6 +75,7 @@ A release of a build is made with `deploy/release.py`: see [Publishing a release
 | People as contacts: vCard, Google and Outlook CSV out; contact lists read, previewed and imported | `inventory/contacts.py` |
 | Map files; the Files page | `inventory/mapfile.py`, `inventory/mapfile_page.py` |
 | Downloads: the page, a device's files from the map, taking files in and handing them out, who may have and change each place's files; each file's checksum, and the disk, as it arrives; files and folders carried onto a folder | `inventory/downloads_page.py`, `inventory/downloads.py`, `inventory/uploads.py`, and in the browser `files.js` |
+| A file's preview, and the small pictures in lists: what each kind of file is shown as, how much of it is read, the copies of pictures | `inventory/previews.py`, `_preview.html`, `_filemark.html`, and in the browser `ui.js` |
 | Downloads' addresses: each file's and folder's path, and what a path is read back as | `inventory/paths.py` |
 | Public links: who a file's link lets in (its access, each collection's defaults), the mark that says it, a link opened by someone not logged in, a file's password, Share | `inventory/links.py` |
 | The panel's stack on the pages beside the map (the choices at each level, the heading, the rows a level down) | `inventory/stack.py`, `_levels.html`, `_rows.html`, and in the browser `stack.js` |
@@ -87,9 +88,9 @@ A release of a build is made with `deploy/release.py`: see [Publishing a release
 | Settings pages: Server, Backups, Activity | `inventory/server_page.py`, `inventory/backups.py`, `inventory/activity_page.py` |
 | The `geneseeer` command; server settings file; web server and the app as it is handed to it; tray icon; updates, and whose signed releases they take; third-party licenses | `config/cli.py`, `config/hosting.py`, `config/web.py`, `config/wsgi.py`, `config/tray.py`, `config/update.py`, `config/signing.py`, `config/notices.py` |
 | Icons and the built-in mark; template tags (icons, help blocks, sortable headings, linked chips, asset URLs, name and logo) | `inventory/icons.py`, `inventory/templatetags/assets.py` |
-| What single pages add to the core; what is drawn on the map and floats over it | `inventory/static/inventory/pages.css`, `map.css` (and `vendor.css`, which brings in the map library's styles) |
+| What single pages add to the core; what is drawn on the map and floats over it | `inventory/static/inventory/pages.css`, `map.css` (the map library's own styles are brought into their layer by the map's page, `map.html`) |
 | Permissions: what each part of the app takes, hidden buildings, what each login is sent and may write | `inventory/access.py` (a set of permissions: `Role` in `inventory/models.py`) |
-| Login page, login throttling, choosing one's own password, security headers, request limits, activity log, picture access | `inventory/security.py`, and in the browser `login.js` (the guest's button) |
+| Login page, login throttling, choosing one's own password, security headers, request limits, activity log, picture access | `inventory/security.py` |
 | Email logins: kept in step with People, who may log in, who may set up their account, their own address, a person's login, accounts waiting for approval | `inventory/logins.py` |
 | Django settings (nothing to edit per server) | `config/settings.py` |
 | Automated tests, one file per area | `testing/automated/` |
@@ -107,7 +108,7 @@ A release of a build is made with `deploy/release.py`: see [Publishing a release
   first (`prepush.py`).
 - `testing/` holds everything that tests it: the automated tests (`automated/`), the walk through a running copy that
   the build ends with (`walk.py`) and the scripted visitor it walks as (`visitor.py`), the checks made in a real
-  browser (`browser.py`, `crawl.py`, `behavior.py`, `maptools.py`, `accounts.py`, `smoothness.py`, `update.py`), the
+  browser (`browser.py`, `crawl.py`, `behavior.py`, `maptools.py`, `accounts.py`, `smoothness.py`, `speed.py`, `update.py`), the
   service tried without installing it (`service.py`), a release tried on other Linux distributions in throwaway
   virtual machines (`distros.py`, `distros.sh`), GitHub's releases stood in for on this machine (`github_like.py`),
   and the list of what is run and when ([`README.md`](../testing/README.md)).

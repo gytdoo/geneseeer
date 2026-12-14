@@ -4,7 +4,8 @@
    came is still the one picked, and one gone since is said to be gone. Something that is not in the catalog (chargers,
    say) can still be typed, and used as typed: its number is then none, and the server takes the text exactly as it is
    written. (The number is also said on the box itself, data-picked, for a box that is read as it changes: the map's.)
-   data-except: a model not to offer there (a model's own Merge into). Undo puts the number back with the name: a
+   data-except: a model not to offer there (a model's own Merge into). data-known: only a model the catalog has will do
+   there (what a model is merged into, what supplies it, what a file is for): nothing typed is offered as it is. Undo puts the number back with the name: a
    page's (form.reset), from what the page drew in the hidden box, which the browser does not put back by itself; the
    map's, as one step with the box (map.js).
 
@@ -107,14 +108,15 @@
         if (mine === asked) delete dlg.dataset.busy;
         drawn();
       }
-    }, now ? 0 : 150);
+    }, now ? 0 : window.UI.ms('--t-suggest'));
   });
   const search = (now) => (catalog.whole ? searchHere() : searchThere(now));
 
   const draw = () => {
     const { models: shown, count, elsewhere, exact } = found;
     const typed = q.value.trim();
-    grid.innerHTML = (typed && !exact ? `<button type="button" class="astyped" data-typed="${esc(typed)}"><b>Use "${esc(typed)}" as typed</b>
+    const known = target && 'known' in target.dataset;
+    grid.innerHTML = (typed && !exact && !known ? `<button type="button" class="astyped" data-typed="${esc(typed)}"><b>Use "${esc(typed)}" as typed</b>
         <small>${target?.dataset.new ? 'Adds it to the catalog as a new model' : 'For an item that is not in the catalog'}</small></button>` : '')
       + shown.slice(0, SHOWN).map((m) => `<button type="button" class="model" ${current(m) ? 'aria-current="true"' : ''} data-use="${m.id}" title="${esc(m.notes)}">
         <span class="shot">${m.picture ? `<img src="${esc(m.picture)}" alt="" loading="lazy">` : `<span class="noshot"><span class="ico">${noshot}</span></span>`}${m.count ? `<span class="tag" title="Number recorded">${Number(m.count).toLocaleString('en-US')}</span>` : ''}</span>
@@ -122,7 +124,7 @@
       + (shown.length ? '' : (typed ? '' : `<div class="empty"><span class="ico">${noshot}</span><b>No models in this category</b></div>`));
     hint.textContent = count > SHOWN ? `Showing ${SHOWN} of ${count.toLocaleString('en-US')}. Search to narrow the list.`
       : elsewhere && count ? `None in this category: ${count} from other categories.`
-        : !count ? 'No models found.' : `${count.toLocaleString('en-US')} model${count === 1 ? '.' : 's. Models already in use are listed first.'}`;
+        : !count ? (known ? 'No models found. Add it to the catalog first, on Inventory.' : 'No models found.') : `${count.toLocaleString('en-US')} model${count === 1 ? '.' : 's. Models already in use are listed first.'}`;
     kinds.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind ? kind.split(',').includes(b.dataset.kind) : !kind)));
   };
   const load = async () => {
@@ -150,6 +152,7 @@
       }
     }
     q.value = '';
+    q.placeholder = 'known' in input.dataset ? 'Search' : 'Search, or type a new name';
     // Open on the kinds that make sense for this box (a printer's model: printers), if we know them and any exist;
     // "All" is one click away.
     kind = (input.dataset.kinds || '').split(',').filter((k) => catalog.kinds.includes(k)).join(',');

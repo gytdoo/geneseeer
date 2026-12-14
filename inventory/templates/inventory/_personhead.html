@@ -7,6 +7,6 @@ as the list's does. p: the person.{% endcomment %}
     {% if p.photo %}<label class="drop" title="Remove the photo on Save"><input type="checkbox" name="p{{ p.pk }}-nophoto" aria-label="Remove the photo">×</label>{% endif %}</span>{% else %}{% include 'inventory/_avatar.html' %}{% endif %}
   <div class="grow">{% if edits_person or edits_self %}<div class="fields"><input type="text" class="title" name="p{{ p.pk }}-first" value="{{ p.first_name }}" maxlength="60" placeholder="First name" aria-label="First name"{% if p.warns %} data-warns="{{ p.warns }}"{% endif %}>
       <input type="text" class="title" name="p{{ p.pk }}-last" value="{{ p.last_name }}" maxlength="60" required placeholder="Last name" aria-label="Last name"{% if p.warns %} data-warns="{{ p.warns }}"{% endif %}></div>
-    {% if edits_person %}<p class="sub"><input type="text" class="inline" name="p{{ p.pk }}-role" value="{{ p.role }}" maxlength="100" placeholder="Title, e.g. Office manager" aria-label="Title"></p>
+    {% if edits_person %}<p class="sub">{% grows 'p' p.pk '-role' said=p.role one=True most=100 hint='Title, e.g. Office manager' label='Title' cls='small' %}</p>
     {% elif p.role %}<p class="sub">{{ p.role }}</p>{% endif %}
     {% else %}<h2>{{ p.name }}</h2>{% if p.role %}<p class="sub">{{ p.role }}</p>{% endif %}{% endif %}</div>

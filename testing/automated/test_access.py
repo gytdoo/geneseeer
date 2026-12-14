@@ -37,6 +37,135 @@ class SecurityTests(Base):
         self.assertIsNone(self.client.get('/inventory/?export=xlsx', **asked).get('Content-Encoding'))
         self.assertIsNone(self.client.get(f'/api/floors/{self.floor.id}/').get('Content-Encoding'))        # only when the browser can take it
 
+    def test_the_drawing_library_is_sent_only_to_a_login_that_may_change_the_map(self):
+        # (Nobody else draws or reshapes a room: 73 KB less in the map's first visit, of 287 KB of script to read.)
+        library, its_styles, the_maps = b'vendor/leaflet-geoman.js', b'vendor/leaflet-geoman.css', b'vendor/leaflet.css'
+        self.client.force_login(self.viewer)
+        page = self.client.get('/').content
+        self.assertNotIn(library, page)
+        self.assertNotIn(its_styles, page)
+        self.assertIn(the_maps, page)                       # (the map library's own styles are everyone's)
+        self.staff_may(device_files='edit')                 # (Edit is offered on the map then, for a device's files: still no rooms to draw)
+        page = self.client.get('/').content
+        self.assertIn(b'id="editmode"', page)
+        self.assertNotIn(library, page)
+        self.staff_may(map='edit')
+        page = self.client.get('/').content
+        self.assertIn(library, page)
+        self.assertIn(its_styles, page)
+        self.client.force_login(self.it)
+        self.assertIn(library, self.client.get('/').content)
+        # Each stylesheet brought in is one the server has, at the address the page gives it.
+        for address in re.findall(rb'@import url\("([^"]+)"\)', page):
+            self.assertEqual(self.client.get(address.decode()).status_code, 200, address)
+
+    def test_a_script_is_compressed_once_and_one_the_browser_has_is_not_sent_again(self):
+        import gzip
+        from unittest import mock
+
+        from django.contrib.staticfiles import finders
+
+        from inventory import security
+        asked, path, as_it_is = {'HTTP_ACCEPT_ENCODING': 'gzip'}, '/static/ui/ui.js', Path(finders.find('ui/ui.js')).read_bytes()
+        security.Compress.KEPT.clear()
+        first = self.client.get(path, **asked)
+        small = b''.join(first.streaming_content)
+        self.assertEqual(gzip.decompress(small), as_it_is)
+        self.assertEqual((first['Content-Encoding'], first['Content-Length']), ('gzip', str(len(small))))
+        self.assertIn('Accept-Encoding', first['Vary'])
+        self.assertEqual(len(security.Compress.KEPT), 1)
+        with mock.patch.object(security.gzip, 'compress', side_effect=AssertionError('compressed a second time')):
+            self.assertEqual(b''.join(self.client.get(path, **asked).streaming_content), small)
+        # A browser that has it, and asks whether it is still the one, is told that it is and sent nothing: it asks
+        # by the mark the compressed answer carried.
+        self.assertTrue(first['ETag'].startswith('W/"'), first['ETag'])
+        unchanged = self.client.get(path, HTTP_IF_NONE_MATCH=first['ETag'], **asked)
+        self.assertEqual((unchanged.status_code, b''.join(unchanged.streaming_content)), (304, b''))
+        # One that cannot take it compressed is sent it as it is, and nothing more is kept for that.
+        plain = self.client.get(path)
+        self.assertEqual((plain.get('Content-Encoding'), b''.join(plain.streaming_content)), (None, as_it_is))
+        self.assertEqual(len(security.Compress.KEPT), 1)
+
+    def test_only_a_script_sent_whole_is_kept_compressed(self):
+        """What is kept goes to everyone who asks after, so nothing is kept but the whole file. An answer with no
+        body (HEAD: what a monitoring tool asks with), asked before anyone had asked for the script, was kept as the
+        script: 20 bytes that unpack to nothing, sent to every browser from then on, until the server was restarted.
+        (Found before it was released.)"""
+        import gzip
+
+        from django.contrib.staticfiles import finders
+
+        from inventory import security
+        asked, path, as_it_is = {'HTTP_ACCEPT_ENCODING': 'gzip'}, '/static/ui/ui.js', Path(finders.find('ui/ui.js')).read_bytes()
+        whole = lambda: gzip.decompress(b''.join(self.client.get(path, **asked).streaming_content))
+        security.Compress.KEPT.clear()
+        b''.join(self.client.head(path, **asked).streaming_content)
+        self.assertEqual(security.Compress.KEPT, {})
+        self.assertEqual(whole(), as_it_is)
+        # Nor a part of it (a browser never asks for a part of a script; anything else may).
+        security.Compress.KEPT.clear()
+        part = self.client.get(path, HTTP_RANGE='bytes=0-9', **asked)
+        b''.join(part.streaming_content)
+        self.assertEqual(security.Compress.KEPT, {})
+        self.assertEqual(whole(), as_it_is)
+        # Nor an answer that is not as long as it says the file is, whatever made it so: it goes out as it came.
+        from unittest import mock
+        from whitenoise.responders import StaticFile
+        really = StaticFile.get_response
+
+        def cut_short(self, method, headers):
+            response = really(self, method, headers)
+            response.file = type('Cut', (), {'read': lambda self, n=-1: b'', 'close': lambda self: None})() if response.file else None
+            return response
+        security.Compress.KEPT.clear()
+        with mock.patch.object(StaticFile, 'get_response', cut_short):
+            short = self.client.get(path, **asked)
+            self.assertEqual(gzip.decompress(b''.join(short.streaming_content)), b'')
+        self.assertEqual(security.Compress.KEPT, {})
+        # Nor anything where the files are being worked on (`geneseeer dev`): there each is compressed as it is asked for.
+        with self.settings(WHITENOISE_AUTOREFRESH=True):
+            self.assertEqual(whole(), as_it_is)
+        self.assertEqual(security.Compress.KEPT, {})
+        self.assertEqual(whole(), as_it_is)
+        self.assertEqual(len(security.Compress.KEPT), 1)
+
+    def test_a_part_of_a_script_goes_out_as_it_is_and_not_changed_carries_the_mark_it_was_asked_by(self):
+        """A part of a file says which bytes of the file it is: compressed, it would be those bytes of nothing a
+        browser could put together (1.1.0 sent it so). And the answer "not changed" says so of the copy the browser
+        named: by the same mark, and for the same way of sending it."""
+        from django.contrib.staticfiles import finders
+        asked, path, as_it_is = {'HTTP_ACCEPT_ENCODING': 'gzip'}, '/static/ui/ui.js', Path(finders.find('ui/ui.js')).read_bytes()
+        part = self.client.get(path, HTTP_RANGE='bytes=10-29', **asked)
+        self.assertEqual((part.status_code, part.get('Content-Encoding'), part['Content-Range']), (206, None, f'bytes 10-29/{len(as_it_is)}'))
+        self.assertEqual((b''.join(part.streaming_content), part['Content-Length']), (as_it_is[10:30], '20'))
+        whole = self.client.get(path, **asked)
+        unchanged = self.client.get(path, HTTP_IF_NONE_MATCH=whole['ETag'], **asked)
+        self.assertEqual((unchanged.status_code, unchanged['ETag']), (304, whole['ETag']))
+        self.assertIn('Accept-Encoding', unchanged['Vary'])
+        # (Asked by the mark of the file as it is, it is answered by that one.)
+        strong = whole['ETag'].removeprefix('W/')
+        self.assertEqual(self.client.get(path, HTTP_IF_NONE_MATCH=strong, **asked)['ETag'], strong)
+
+    def test_an_address_under_static_that_is_no_file_is_answered_at_once(self):
+        """The app's scripts and styles wait for no turn (config/web.py: Turns), so nothing under their address may
+        be work: an address there that is no file was a whole page (the frame, the login looked up, ten questions of
+        the database), which anyone could have asked for a hundred at a time, past the turns. (Found in review, before
+        it was released.)"""
+        from config import web
+        self.assertTrue(web.Turns(None).long({'PATH_INFO': '/static/nothing/here.js'}, 0))
+        for who in (None, self.viewer, self.it):
+            if who:
+                self.client.force_login(who)
+            for ask in (self.client.get, self.client.head, self.client.post):
+                with self.assertNumQueries(0):
+                    answer = ask('/static/nothing/here.js')
+                self.assertEqual((answer.status_code, answer['Content-Type'], len(answer.content) < 100), (404, 'text/plain', True), answer.content[:200])
+                self.assertIn("script-src 'self'", answer['Content-Security-Policy'])
+                self.assertEqual(answer.cookies, {})
+        self.assertEqual(self.client.get('/static/ui/ui.js').status_code, 200)             # (and a file there is still a file)
+        self.assertEqual(self.client.get('/staticky/').status_code, 404)                   # (an address that only begins alike is the app's own to refuse, as ever)
+        self.assertIn(b'<html', self.client.get('/staticky/').content)
+
     def test_nothing_in_the_head_is_text_so_all_of_it_stays_in_the_head(self):
         """Text in the head (a template comment carried over two lines is printed, not left out) ends the head where
         it stands: the browser draws it at the top of the page, and what follows falls into the page. The paint hold
@@ -210,13 +339,13 @@ class SecurityTests(Base):
         access.set_guest(True)
         guest = self.client_class()
         for _ in range(5):                              # pressing the button again, already in: the same session
-            self.assertEqual(guest.post('/accounts/login/', {'username': '', 'password': ''}).status_code, 302)
+            self.assertEqual(guest.post('/accounts/login/', {'guest': '1'}).status_code, 302)
         self.assertEqual(Session.objects.count(), 1)
         for _ in range(79):
-            self.assertEqual(self.client_class().post('/accounts/login/', {'username': '', 'password': ''}).status_code, 302)
-        self.assertContains(self.client_class().post('/accounts/login/', {'username': '', 'password': ''}), 'Too many failed attempts')
+            self.assertEqual(self.client_class().post('/accounts/login/', {'guest': '1'}).status_code, 302)
+        self.assertContains(self.client_class().post('/accounts/login/', {'guest': '1'}), 'Too many failed attempts')
         self.assertEqual(Session.objects.count(), 80)
-        self.assertEqual(self.client_class().post('/accounts/login/', {'username': '', 'password': ''}, REMOTE_ADDR='10.20.0.9').status_code, 302)
+        self.assertEqual(self.client_class().post('/accounts/login/', {'guest': '1'}, REMOTE_ADDR='10.20.0.9').status_code, 302)
 
     def test_what_is_typed_as_a_name_is_logged_only_if_it_is_one_and_a_wrong_password_is_a_login_line(self):
         from inventory import security
@@ -319,7 +448,7 @@ class GuestTests(Base):
         self.access.set_guest(True)
         Building.objects.update(hidden=False)
         self.client.logout()
-        self.assertRedirects(self.client.post('/accounts/login/', {'username': '', 'password': ''}), '/')
+        self.assertRedirects(self.client.post('/accounts/login/', {'guest': '1'}), '/')
 
     # ---------- wall jacks ----------
     def test_an_admin_sees_wall_jacks_and_who_else_does_is_a_permission(self):
@@ -420,8 +549,8 @@ class GuestTests(Base):
     # ---------- guests ----------
     def test_no_guest_button_until_an_admin_allows_it(self):
         self.assertNotContains(self.client.get('/accounts/login/'), 'Continue as guest')
-        r = self.client.post('/accounts/login/', {'username': '', 'password': ''})
-        self.assertEqual(r.status_code, 200)                         # just the login form again
+        r = self.client.post('/accounts/login/', {'guest': '1'})
+        self.assertContains(r, 'Guest access is off.')               # (the login form again, saying so: turned off since the page was opened)
         self.assertEqual(self.client.get('/').status_code, 302)
         self.client.force_login(self.viewer)
         self.assertEqual(self.client.post('/settings/', {'guest': 'on', 'confirm-password': 'x'}).status_code, 403)
@@ -431,8 +560,14 @@ class GuestTests(Base):
         self.client.force_login(self.it)
         self.client.post('/settings/', {'guest': 'on', 'confirm-password': 'x'})
         self.client.logout()
-        self.assertContains(self.client.get('/accounts/login/'), 'Continue as guest')
-        self.assertRedirects(self.client.post('/accounts/login/', {'username': '', 'password': ''}), '/')
+        page = self.client.get('/accounts/login/')
+        self.assertContains(page, 'Continue as guest')
+        self.assertContains(page, '<span>Log in</span></button>')            # (a button of its own, beside the one that logs in)
+        # Nobody comes in as the guest but by that button: with nothing typed, Log in asks for a name and a password...
+        self.assertContains(self.client.post('/accounts/login/', {'username': '', 'password': ''}), 'This field is required')
+        self.assertEqual(self.client.get('/').status_code, 302)
+        # ...and whoever presses it does, whatever the browser had filled in for them.
+        self.assertRedirects(self.client.post('/accounts/login/', {'guest': '1', 'username': 'IT', 'password': 'not it', 'next': '/'}), '/')
         self.assertEqual(self.client.get(f'/api/floors/{self.floor.id}/').status_code, 200)      # a building that is not hidden is shown to the guest at once,
         Building.objects.filter(pk=self.floor.building_id).update(hidden=True)                     # and a hidden one never
         self.assertEqual(self.client.get(f'/api/floors/{self.floor.id}/').status_code, 404)
@@ -492,16 +627,16 @@ class GuestTests(Base):
     def test_one_guest_coming_in_does_not_put_another_out(self):
         self.access.set_guest(True)
         first, second = self.client_class(), self.client_class()
-        first.post('/accounts/login/', {'username': '', 'password': ''})
+        first.post('/accounts/login/', {'guest': '1'})
         self.assertEqual(first.get('/').status_code, 200)
-        second.post('/accounts/login/', {'username': '', 'password': ''})
+        second.post('/accounts/login/', {'guest': '1'})
         self.assertEqual(second.get('/').status_code, 200)
         self.assertEqual(first.get('/').status_code, 200)
 
     def test_switching_guests_off_logs_them_out_at_once(self):
         self.access.set_guest(True)
         guest = self.client_class()
-        guest.post('/accounts/login/', {'username': '', 'password': ''})
+        guest.post('/accounts/login/', {'guest': '1'})
         self.assertEqual(guest.get('/').status_code, 200)
         self.client.force_login(self.it)
         self.client.post('/settings/', {'guest': '', 'confirm-password': 'x'})                   # (the box, unticked)
@@ -616,7 +751,7 @@ class WhatIsKeptFromStaffOnTheListsTests(PeopleBase):
             for word in self.hidden:
                 self.assertNotIn(word, page, url)
         # What is counted is what they may see: the one Bob carries, not the 37 in the cart or the one in the vault.
-        self.assertIn('<b>1</b> item recorded', self.client.get(f'/inventory/models/{self.tablet.pk}/').content.decode())
+        self.assertIn('<b>1</b> item</p>', self.client.get(f'/inventory/models/{self.tablet.pk}/').content.decode())
         cards = self.client.get('/inventory/?kind=Tablet').content.decode()
         self.assertIn('title="Number recorded">1</span>', cards)
         for count in ('37', '38', '39'):
@@ -625,7 +760,7 @@ class WhatIsKeptFromStaffOnTheListsTests(PeopleBase):
         everything = self.client.get('/inventory/?view=list&rows=500').content.decode() + self.client.get(f'/people/{self.bob.pk}/').content.decode()
         for word in ('Vault cart', 'Payroll', 'District office'):
             self.assertIn(word, everything)
-        self.assertIn('<b>39</b> items recorded', self.client.get(f'/inventory/models/{self.tablet.pk}/').content.decode())
+        self.assertIn('<b>39</b> items</p>', self.client.get(f'/inventory/models/{self.tablet.pk}/').content.decode())
 
     def test_staff_can_neither_search_nor_sort_the_list_by_an_address(self):
         names = lambda page: re.findall(r'title="Show on the map">([^<]+)</a>', page.content.decode())
@@ -722,9 +857,6 @@ class ErrorPageTests(Base):
         out = self.client.post('/accounts/logout/', {'next': '/people/'})
         self.assertEqual(out.url, '/people/')                           # (and once logged in, back here)
         self.assertIn('/accounts/login/', self.client.get('/people/').url)
-        page = self.client.get('/accounts/login/').content.decode()
-        self.assertIn('Leave both boxes empty to continue as a guest.', page)          # (whatever the guest is given)
-        self.assertNotIn('view the map as a guest', page)
 
     def test_an_error_inside_the_app_and_a_request_that_cannot_be_used_get_pages_that_stand_alone(self):
         from django.template.loader import render_to_string

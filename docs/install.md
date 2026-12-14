@@ -226,7 +226,7 @@ Either way, the database is brought up to date when the new version starts, afte
 | `backups/` | Backups (see [Backups](backups.md)), each laid out like this folder with a `backup.json` of its own: when and why it was taken, by which version and installation, what it holds, and its seal. `backups/.lock` lets backups and restores take turns, one at a time |
 | `hosting.json` | Settings: port, host names, HTTPS, updates, backups, logging in, files' access, and the name and colors |
 | `geneseeer.log`, `.log.1`, `.log.2` | The activity log: the current file (up to about 2 MB) and the two before it |
-| `downloads.log`, `.log.1` | Files downloaded, by logins and by their links, kept apart from the activity log so that however many there are they push nothing out of it, and read with it on Settings → Activity |
+| `downloads.log`, `.log.1` | Files downloaded or looked at, by logins and by their links, kept apart from the activity log so that however many there are they push nothing out of it, and read with it on Settings → Activity |
 | `errors.log` | Technical details of errors, for whoever looks into one. The activity log has one line for each |
 | `secret_key` | The key that signs login sessions |
 | `installation` | This installation's own identifier, so that two installations never mix their backups in one location, nor their cookies in one browser |
@@ -234,6 +234,7 @@ Either way, the database is brought up to date when the new version starts, afte
 | `running.json`, `running.lock` | There while the server runs (where it is listening, and its hold on the folder), and gone when it stops |
 | `restoring` | There while a backup is being restored. Left behind only by a restore that was cut short (the server stopped under it): the log and Settings → Backups then say which backup to restore again |
 | `uploads/` | Files on their way in or out: an upload in progress, a map file being previewed. Cleared daily |
+| `cache/` | Copies of pictures, made for showing: a model's picture cut to the product in it, and the pictures in Downloads, smaller. Made again when they are needed, so it is in no backup and safe to delete |
 | `start/` | Optional: catalog and map files to import on the first run |
 | `README.txt` | What is in the folder, in short, for whoever opens it. Written at every start |
 

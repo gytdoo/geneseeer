@@ -1,12 +1,15 @@
 """The Server, Backups and Activity pages, restoring, and the geneseeer command."""
 import atexit
 import functools
+import platform
 import re
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TransactionTestCase
@@ -43,6 +46,15 @@ class HostingTests(TransactionTestCase):
         page = self.client.get('/settings/server/')
         self.assertContains(page, '1 saved setting takes effect after a restart')
         self.assertContains(page, 'Currently: 8000')
+        # Where it can be restarted from here (started by the geneseeer command), the notice has Restart now with Edit
+        # on; off, the words in its place, which turn Edit on.
+        from unittest import mock
+        with mock.patch.object(h, 'MODE', 'server'):
+            self.assertContains(self.client.get('/settings/server/'), 'value="restart" class="primary">')
+            self.client.cookies[cookie('editing')] = '0'
+            page = self.client.get('/settings/server/')
+            self.assertNotContains(page, 'value="restart"')
+            self.assertContains(page, '<span class="hint"><button type="button" class="link" data-edit-on>Turn on Edit</button> to restart.</span>')
 
     def test_what_waits_for_a_restart_is_said_as_the_page_names_it(self):
         """Found in a second rehearsal of the move: the line of what waits for a restart said what is kept, "Listen on: now
@@ -103,7 +115,6 @@ class HostingTests(TransactionTestCase):
         import contextlib
         import io
         import subprocess
-        import sys
         import threading
         import time
         from unittest import mock
@@ -299,14 +310,50 @@ class HostingTests(TransactionTestCase):
         (one,) = backups.listing()
         away = 'A backup can be downloaded only from inside the network: it holds every file, the ones in the network only among them.'
         page = self.client.get('/settings/backups/', **outside).content.decode()
-        self.assertIn(f'value="backup_download:{one["name"]}" class="small" disabled title="{away}"', page)
+        self.assertIn(f'value="backup_download:{one["name"]}" class="small" disabled title="{away}" aria-label="Download this backup"', page)
         self.assertIn('<dt>Downloading</dt><dd>Only from inside the network', page)
         got = self.client.post('/settings/server/', {'action': f'backup_download:{one["name"]}', 'confirm-password': 'x'}, follow=True, **outside)
         self.assertEqual((got.streaming, self.said(got)), (False, away))
         page = self.client.get('/settings/backups/').content.decode()          # (from this machine: inside)
-        self.assertIn(f'value="backup_download:{one["name"]}" class="small" title="Download this backup as a single .zip file"', page)
+        self.assertIn(f'value="backup_download:{one["name"]}" class="small" title="Download this backup as a single .zip file" aria-label="Download this backup"', page)
         got = self.client.post('/settings/server/', {'action': f'backup_download:{one["name"]}', 'confirm-password': 'x'})
         self.assertEqual(b''.join(got.streaming_content)[:2], b'PK')
+
+    def test_what_only_edit_can_use_on_backups_is_drawn_with_edit_on(self):
+        """Found in the 1.2 look: Restore, Delete and Upload and restore stood grayed while Edit was off, with only a
+        title to say why, which a phone never shows. Read, a backup is downloaded, and the page says in words what Edit
+        is for; with Edit on a row has its three buttons on one line, Download the same one, its word given up only where
+        the list is short of room (core.css, .short). The list is whole, like every list: it is in no box that scrolls by
+        itself."""
+        from inventory import backups
+        self.assertIn('Backup created', self.said(self.post('backup_take')))
+        (one,) = backups.listing()
+        name = one['name']
+        read = lambda: ' '.join(self.client.get('/settings/backups/').content.decode().split())
+        self.client.cookies[cookie('editing')] = '0'
+        page = read()
+        self.assertIn(f'value="backup_download:{name}" class="small" title="Download this backup as a single .zip file"', page)
+        self.assertRegex(page, r'</svg>(</span>)? <span>Download</span></button>')
+        for only_edit in (f'backup_restore:{name}', f'backup_delete:{name}', 'name="with_settings"', 'Upload and restore', 'type="file"', 'title="Turn on Edit'):
+            self.assertNotIn(only_edit, page)
+        self.assertIn('<b>Editing is off.</b> You can still back up and download. <button type="button" class="link" data-edit-on>Turn on Edit</button> to restore, delete or change settings.', page)
+        self.assertIn('<p class="hint"><button type="button" class="link" data-edit-on>Turn on Edit</button> to restore from a file.</p>', page)
+        self.client.cookies[cookie('editing')] = '1'
+        page = read()
+        row = page.split('<div class="actions short">')[1].split('</td>')[0]
+        self.assertEqual([part.split('"')[0].split(':')[0] for part in row.split('name="action" value="')[1:]], ['backup_download', 'backup_restore', 'backup_delete'])
+        self.assertRegex(row, r'aria-label="Download this backup".*?<span>Download</span></button>')
+        for there in ('Upload and restore</button>', 'type="file" name="file"'):
+            self.assertIn(there, page)
+        # (Whether a restore brings the backup's server settings is asked in the question before it, and only of one this server sealed.)
+        self.assertIn('data-ask-also="with_settings" data-ask-also-said="Also restore its server settings (port, names, HTTPS, update address)" data-ask-title="Restore this backup?"', row)
+        self.assertNotIn('name="with_settings"', page)
+        with mock.patch.object(backups, 'listing', lambda: [{**one, 'own': False}]):
+            self.assertNotIn('data-ask-also', read())
+        for mode in ('0', '1'):
+            self.client.cookies[cookie('editing')] = mode
+            self.assertNotIn('scrolls', read().split('id="backuplist"')[0].rsplit('<div', 1)[1])
+            self.assertNotIn('Applies immediately', read())         # (what is saved applies, as everywhere: only what waits for a restart says so)
 
 
 class BackupTests(TransactionTestCase):
@@ -338,6 +385,8 @@ class BackupTests(TransactionTestCase):
 
     def test_a_backup_is_the_setup_as_it_stands_laid_out_as_the_data_folder_is(self):
         (self.hosting.DATA / 'geneseeer.log').write_text('2026-11-13 09:00:00  [server] Started.\n')
+        self.assertEqual(self.client.get(self.model.picture_url).status_code, 200)              # (the copy it is shown by, in cache/, is in no backup)
+        self.assertTrue(any((self.hosting.DATA / 'cache').rglob('*.webp')))
         taken = self.backups.take('manual')
         self.assertEqual(sorted(f.relative_to(taken).as_posix() for f in taken.rglob('*') if f.is_file()),
                          ['backup.json', 'db.sqlite3', 'geneseeer.log', 'hosting.json', f'media/{self.kept}'])
@@ -1269,6 +1318,32 @@ class HttpsTests(Base):
             self.ends(start(signal_at=workers), 0, f'asked to stop as the workers of its server with {workers} started')
             self.assertEqual(asked(), [None, None])
 
+    def test_the_workers_share_two_pools_of_memory(self):
+        """Left to itself the C library makes one for each worker that asks for memory, and each stays as large as it was
+        ever asked to be: half a gigabyte, of which a quarter was needed."""
+        from config import hosting
+        if platform.libc_ver()[0] != 'glibc':
+            self.skipTest('Only glibc keeps such pools.')
+        count = """
+import ctypes, os, sys, threading
+from config import web
+if 'held' in sys.argv:
+    web.few_pools()
+there = threading.Barrier(24)
+def worker():
+    asked = [bytearray(3000) for _ in range(50)]
+    there.wait()
+workers = [threading.Thread(target=worker) for _ in range(24)]
+for w in workers: w.start()
+for w in workers: w.join()
+c = ctypes.CDLL(None); c.fdopen.restype = ctypes.c_void_p
+out = ctypes.c_void_p(c.fdopen(os.dup(1), b'w')); c.malloc_info(0, out); c.fclose(out)
+"""
+        pools = lambda *said, **env: subprocess.run([sys.executable, '-c', count, *said], cwd=hosting.BASE_DIR, env={**os.environ, **env}, capture_output=True, text=True, check=True).stdout.count('<heap nr=')
+        self.assertEqual(pools('held'), 2)
+        self.assertGreater(pools(), 8)                                          # (what it would be)
+        self.assertEqual(pools('held', MALLOC_ARENA_MAX='5'), 5)                # (its own setting says otherwise: that counts)
+
     def test_addresses_are_given_as_they_would_be_typed(self):
         from config import hosting, web
         self.assertIn('https://localhost/', hosting.reach(443, 'local', https=True))
@@ -1888,6 +1963,9 @@ class ActivityTests(PeopleBase):
         only = self.client.get('/settings/activity/?kind=problem&q=10.20.2.99').content.decode()
         self.assertIn('Wrong password', only)
         self.assertNotIn('Logged in: it', only)
+        self.assertNotIn('class="more"', page)
+        (hosting.DATA / 'geneseeer.log').write_text(''.join(f'2026-11-12 08:05:{n % 60:02d} [change] it changed thing {n}\n' for n in range(401)))          # (more than are drawn: said at the foot of the list, as every list says it)
+        self.assertIn('Showing the newest 400 of 401. Search the log to see older ones.', self.client.get('/settings/activity/').content.decode())
         self.assertEqual(self.client.get('/settings/activity/?download').status_code, 200)
 
     def test_a_line_is_found_by_its_time_as_the_log_writes_it_and_as_the_page_says_it(self):
@@ -2384,6 +2462,11 @@ class LogTests(Base):
         keep = Sparing()
         again = lambda: self.line('django.request', logging.ERROR, 'Internal Server Error: /accounts/login/', status_code=500)
         self.assertEqual([keep(again()) for _ in range(4)], [True, False, False, False])
+        # The server busy for a moment is one line, whatever was asked for, and an error after it is still said. (Found in
+        # the last pass over 1.2: a folder of photos opened by many at once filled the allowance errors have.)
+        busy = [keep(self.line('django.request', logging.ERROR, f'Service Unavailable: /downloads/Trip/{n}.jpg', status_code=503)) for n in range(40)]
+        self.assertEqual(busy, [True] + [False] * 39)
+        self.assertTrue(keep(self.line('django.request', logging.ERROR, 'Internal Server Error: /people/', status_code=500)))
         # A flood of one sort of line does not use up another sort's allowance.
         for n in range(40):
             keep(self.line('django.security.DisallowedHost', logging.ERROR, f'Refused a request for junk{n}'))

@@ -21,6 +21,7 @@ moment, Pause pressed) has up to FILE_WAIT to take more before it is cut, where 
 server's usual ten seconds (Patience).
 """
 import contextlib
+import ctypes
 import errno
 import io
 import ipaddress
@@ -45,6 +46,22 @@ from . import hosting
 log = logging.getLogger('geneseeer')
 SAID_BY_A_PROXY = ('HTTP_X_FORWARDED_FOR', 'HTTP_X_FORWARDED_PROTO', 'HTTP_X_FORWARDED_HOST', 'HTTP_X_FORWARDED_PORT',
                    'HTTP_X_FORWARDED_BY', 'HTTP_FORWARDED', 'HTTP_X_REAL_IP')
+
+
+class HeadersAlone:
+    """Around everything: a request that asks only what a page is (HEAD) is answered with its headers and nothing of the page.
+    The app answers one as it does a GET, and the web server sends on whatever it is handed: what came after the headers was
+    then taken for the beginning of the next answer on the same connection, and that one was lost."""
+
+    def __init__(self, app):
+        self.app = app
+
+    def __call__(self, environ, start_response):
+        answer = self.app(environ, start_response)
+        if environ.get('REQUEST_METHOD') != 'HEAD':
+            return answer
+        getattr(answer, 'close', lambda: None)()
+        return []
 
 
 class ProxyInFront:
@@ -165,7 +182,15 @@ class Patient(socket.SocketIO):
     """A connection's socket as it is written. A write that cannot go out in the web server's usual time fails, and the
     web server hangs up; but while a file is on its way (wait: Patience), a write waits up to that long for the browser
     to take more, unless the server is stopping (stopping: Server), which no browser keeps waiting longer than usual.
-    Reads keep their own limits (Deadline): the socket's own timeout is never changed here."""
+    Reads keep their own limits (Deadline): the socket's own timeout is never changed here.
+
+    The limit is on a browser that takes nothing, not on one that takes it slowly. Plain http sees to that of itself:
+    whatever went out is a write, and the next has its own time. Over https a write is done only when all of it has
+    gone, so a whole script written at once had to be taken within one limit (the map's, 160 KB, in ten seconds: on a
+    weak connection it never came, and the map never opened). So over https no more than a RECORD is written at a
+    time: what https itself sends at once. (A file on its way has its pieces whole: the time it is given is ample, and
+    each write is a turn at running Python: PIECE.)"""
+    RECORD = 16 * 1024
     wait = None                                 # (seconds, while a file is on its way)
     place = None                                # (the place for a file it holds meanwhile, if it took one: patient)
 
@@ -174,6 +199,8 @@ class Patient(socket.SocketIO):
         self.stopping = stopping
 
     def write(self, b):
+        if not self.wait and isinstance(self._sock, ssl.SSLSocket):
+            b = b[:self.RECORD]                 # (the rest is written next: BufferedWriter asks again for what was not taken)
         until = self.wait and time.monotonic() + self.wait
         while True:
             try:
@@ -276,6 +303,7 @@ class Turns:
     tenth of a second of the processor's work, done outside Python, and a class opening one link together would hold
     every turn with it while everyone else waited."""
     LONG = ('/settings/', '/mapfiles/')
+    SMALL = ('/static/',)                       # the app's own scripts and styles: handed over as they are kept (security.Compress), no work to wait a turn for
     PATIENCE = 15                               # seconds
     KEY = 'geneseeer.turn'                      # where a request's turn is kept (aside)
 
@@ -283,10 +311,13 @@ class Turns:
         self.app, self.gate = app, threading.BoundedSemaphore(most)
 
     def long(self, environ, size):
-        """Whether a request takes no turn: an upload, or an admins' page. (A list asked for as a file takes one, and
-        steps out of it once it is known to be an export, by a login that may take one: were "export=" in an address
-        enough to take none, anyone, the guest too, could go round the turns by adding it.)"""
-        return size > Unread.MOST or environ.get('PATH_INFO', '').startswith(self.LONG)
+        """Whether a request takes no turn: an upload, an admins' page, or one of the app's own scripts and styles,
+        which a page asks for ten at a time and which are no work to hand over: behind three slow turns they would
+        wait with nothing to wait for. (Nothing else is under their address: one there that is no file is refused
+        before any work is done for it, security.Headers.) (A list asked for as a file takes one, and steps out of
+        it once it is known to be an export, by a login that may take one: were "export=" in an address enough to
+        take none, anyone, the guest too, could go round the turns by adding it.)"""
+        return size > Unread.MOST or environ.get('PATH_INFO', '').startswith(self.LONG + self.SMALL)
 
     def __call__(self, environ, start_response):
         try:
@@ -304,12 +335,15 @@ class Turns:
 
 class Turn:
     """One request's turn (Turns): waited for as long as patience allows, held while it works, given up at the end."""
+    working = set()                             # those at work at this moment (beside)
 
     def __init__(self, gate, patience):
         self.gate, self.patience = gate, patience
         self.held = gate.acquire(timeout=patience)
+        self.working.add(self)
 
     def over(self):
+        self.working.discard(self)
         if self.held:
             self.held = False
             self.gate.release()
@@ -323,6 +357,7 @@ class Turn:
         finally:
             if had:
                 self.held = self.gate.acquire(timeout=self.patience)
+                self.working.add(self)
 
 
 def aside(environ):
@@ -330,6 +365,26 @@ def aside(environ):
     wait on others, or work done outside Python. A request that took no turn has none to step out of."""
     turn = environ.get(Turns.KEY)
     return turn.aside() if turn else contextlib.nullcontext()
+
+
+def beside():
+    """For a long stretch of computing done out of a turn (a whole district's list written as a PDF): what this returns
+    is called again and again from within it, and stands aside for half as long as it has just worked (its own thread's
+    time at the processor: waiting is not work) whenever a page is being made. With nobody else there it costs nothing.
+
+    Python's lock is one thread's at a time, who keeps it for 5 ms if nothing makes them let go. A page lets go of it at
+    every row it reads from the database, and has to wait for it again: beside work without a pause that is 5 ms a row,
+    and a floor of 2,400 rows, drawn in a seventh of a second, took twelve."""
+    since = time.thread_time()
+
+    def give_way():
+        nonlocal since
+        worked = time.thread_time() - since
+        if worked > 0.025:
+            if Turn.working:
+                time.sleep(min(worked / 2, 0.05))
+            since = time.thread_time()
+    return give_way
 
 
 # ---------- a certificate of our own ----------
@@ -459,6 +514,15 @@ FILES = 48
 # seconds. As many stalled browsers as there are places hold every place that long: other downloads are told the
 # server is busy, and pages are answered as ever.
 FILE_WAIT = 300                                 # seconds
+# A file goes out a piece at a time, and each piece is a turn at running Python. Django's own pieces are 4 KB, a size
+# from when memory was dear: with them one download ran at a fifth of what the disk allows, and 48 downloads at 10 MB
+# a second each got half their speed while a page took 27 ms in place of 5. At 64 KB that is gone. Larger sends no
+# faster and holds Python longer at a time (at 1 MB, with 48 files going as fast as they can, a page took over a
+# second). It is every file's size, whatever sends it: a download, a backup, a picture, a script (inventory/apps.py).
+PIECE = 64 * 1024
+# A video is played from the file itself, a part at a time as the player asks for more (downloads.handed_out). Each part is
+# soon gone, so these have places of their own, waited for by nobody: a class watching one takes none from a download.
+playing = threading.BoundedSemaphore(FILES)
 _asking = threading.local()                     # (the connection whose request this thread is answering: Patience)
 
 
@@ -637,10 +701,26 @@ class Server(wsgi.Server):
 HTTPS_PORT, HTTP_PORT = 443, 80
 
 
+# The C library keeps pools of memory for the threads that ask for some, up to eight for each processor core, and a pool
+# holds on to most of what it was ever large enough for. With one for nearly each of the WORKERS that came to half a
+# gigabyte after a few hundred pages, of which a quarter was needed. Python runs one thread at a time: with two pools the
+# pages come as fast.
+POOLS = 2
+
+
+def few_pools():
+    """Hold the C library to POOLS of memory: asked before the workers start, as a pool once made stays. Only glibc has
+    them, and its own setting for how many (MALLOC_ARENA_MAX) is left to say otherwise."""
+    if 'MALLOC_ARENA_MAX' not in os.environ:
+        with contextlib.suppress(OSError, AttributeError):
+            ctypes.CDLL(None).mallopt(-8, POOLS)                # (-8: M_ARENA_MAX)
+
+
 def build(application, port):
     """The server for this app, listening and ready to run: (server, whether it speaks https). OSError if the
     port cannot be had."""
     hush()
+    few_pools()
     using = hosting.RUNNING
     address = hosting.LISTEN[using['listen']]
     https = False
@@ -660,7 +740,7 @@ def build(application, port):
     except (ValueError, OSError):
         pass
     cheroot_server.HTTPRequest.header_reader = NoUnderscores()
-    server = Server((address, port), ProxyInFront(Patience(Unread(Turns(application))), using['proxy'] or '127.0.0.1'), numthreads=WORKERS, server_name='Geneseeer',
+    server = Server((address, port), HeadersAlone(ProxyInFront(Patience(Unread(Turns(application))), using['proxy'] or '127.0.0.1')), numthreads=WORKERS, server_name='Geneseeer',
                          request_queue_size=64, shutdown_timeout=2, accepted_queue_size=256, accepted_queue_timeout=2)
     server.ConnectionClass = InTime
     from inventory.security import Limits                     # (Django is set up by now: the application is in hand)
