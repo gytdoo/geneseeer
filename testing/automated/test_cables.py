@@ -228,7 +228,7 @@ class CableTests(Base):
         Cable.objects.filter(kind='hdmi').update(route=[[4, 10], [10, 10]])
         self.send('post', '/api/jacks/', {'floor': self.floor.id, 'x': 12, 'y': 1, 'kind': 'hdmi', 'label': 'H1', 'wiring': {'panel': self.projector.id, 'panel_port': 'HDMI 1'}})
         saved = self.client.get(f'/mapfiles/{self.floor.building_id}/export/')
-        self.assertContains(self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', saved.content), 'replace': 'on'}), 'Imported Northgate')
+        self.assertContains(self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', saved.content), 'replace': 'on'}, follow=True), 'Imported Northgate')
         hdmi, line = Cable.objects.get(kind='hdmi'), Cable.objects.get(kind='phone')
         self.assertEqual((hdmi.device.name, hdmi.to_device.name, hdmi.notes, hdmi.route), ('Lab Apple TV', 'Lab projector', 'in the ceiling', [[4, 10], [10, 10]]))
         self.assertEqual((line.device.name, line.to_jack.label, line.to_jack.kind), ('Lab phone', 'P1', 'phone'))
@@ -238,11 +238,11 @@ class CableTests(Base):
         data = json.loads(saved.content)
         apple = next(d for d in data['floors'][0]['devices'] if d['name'] == 'Lab Apple TV')
         apple['cables'][0].update(to_device=None, to_jack=Drop.objects.get(label='P1').pk and next(j['id'] for j in data['floors'][0]['jacks'] if j['label'] == 'P1'))
-        refused = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'})
+        refused = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'}, follow=True)
         self.assertContains(refused, 'is not an HDMI jack')
         apple['cables'], apple['jack'] = [], next(j['id'] for j in data['floors'][0]['jacks'] if j['label'] == 'P1')
-        self.assertContains(self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'}), 'is not a network jack')
+        self.assertContains(self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'}, follow=True), 'is not a network jack')
         apple['jack'] = None
         apple['cables'] = [{'kind': 'usb', 'to_device': apple['id']}] * 25
-        self.assertContains(self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'}), 'more than 24 cables')
+        self.assertContains(self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'}, follow=True), 'more than 24 cables')
         self.assertEqual((Cable.objects.count(), Room.objects.count()), (2, 1))

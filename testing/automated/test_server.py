@@ -18,6 +18,20 @@ from inventory.models import Building
 from .base import Base, PeopleBase, cookie, picture
 
 
+def uploaded_and_restored(client, name, data):
+    """A backup file uploaded on Settings → Backups and restored from there, as an admin does it since 1.3: Upload adds it
+    to the list (named by its file in its note), and its Restore puts it in place. Returns the restore's response, and
+    what it said."""
+    from inventory import backups
+    added = client.post('/settings/backups/', {'action': 'backup_upload', 'file': SimpleUploadedFile(name, data)}, follow=True)
+    said = ' '.join(str(m) for m in added.context['messages'])
+    assert f'Backup added from {name}' in said, said
+    up = next(b for b in backups.listing() if b['kind'] == 'uploaded' and b['note'] == name)
+    restored = client.post('/settings/backups/', {'action': f'backup_restore:{up["name"]}', 'confirm-password': 'x'}, follow=True)
+    assert restored.status_code == 200, restored.status_code
+    return restored, ' '.join(str(m) for m in restored.context['messages'])
+
+
 class HostingTests(TransactionTestCase):
     """Hosting settings and backups, kept in a throwaway data folder. (Backups cannot be taken mid-transaction.)"""
     def setUp(self):
@@ -27,15 +41,15 @@ class HostingTests(TransactionTestCase):
         self.client.force_login(self.it)
 
     def post(self, action, **data):          # (with the admin's own password, which anything to do with a backup asks for)
-        return self.client.post('/settings/server/', {'action': action, 'confirm-password': 'x', **data}, follow=True)
+        page = '/settings/backups/' if action.startswith(('backup', 'file_remove')) else '/settings/server/'
+        return self.client.post(page, {'action': action, 'confirm-password': 'x', **data}, follow=True)
 
     def said(self, response):
         return ' '.join(str(m) for m in response.context['messages'])
 
     @property
     def NETWORK(self):                  # (the time zone as it is: whichever machine the tests run on)
-        return {'port': '8080', 'listen': 'all', 'hosts': 'maps.school.example  10.20.0.9', 'timezone': self.hosting.RUNNING['timezone'],
-                'backup_hours': '24', 'backup_keep': '30'}
+        return {'port': '8080', 'listen': 'all', 'hosts': 'maps.school.example  10.20.0.9', 'timezone': self.hosting.RUNNING['timezone']}
 
     def test_a_setting_read_at_start_is_saved_and_waits_for_a_restart(self):
         h = self.hosting
@@ -78,13 +92,16 @@ class HostingTests(TransactionTestCase):
 
     def test_a_setting_read_each_time_applies_at_once(self):
         self.post('settings_save', **self.NETWORK)
-        self.assertIn('Saved and applied', self.said(self.post('settings_save', **{**self.NETWORK, 'backup_keep': '31'})))
-        self.assertEqual(self.hosting.load()['backup_keep'], 31)
+        self.assertIn('Saved and applied', self.said(self.client.post('/settings/backups/', {'action': 'settings_save', 'backup_every': 'week'}, follow=True)))
+        self.assertEqual(self.hosting.load()['backup_every'], 'week')
+        # (Each page saves its own: the schedule sent to the Server page is not taken there.)
+        self.assertIn('No changes to save', self.said(self.post('settings_save', **{**self.NETWORK, 'backup_every': 'month'})))
+        self.assertEqual(self.hosting.load()['backup_every'], 'week')
 
     def test_the_limit_on_wrong_passwords_is_set_on_the_access_tab_and_applies_at_once(self):
-        said = self.said(self.client.post('/settings/users/', {'throttle_tries': '3', 'throttle_minutes': '2', 'confirm-password': 'x'}, follow=True))
+        said = self.said(self.client.post('/settings/', {'throttle_tries': '3', 'throttle_minutes': '2', 'confirm-password': 'x'}, follow=True))
         self.assertIn('Failed logins allowed', said)
-        self.assertIn('3 to 100', self.said(self.client.post('/settings/users/', {'throttle_tries': '1'}, follow=True)))
+        self.assertIn('3 to 100', self.said(self.client.post('/settings/', {'throttle_tries': '1'}, follow=True)))
         self.client.logout()
         for _ in range(3):
             self.client.post('/accounts/login/', {'username': 'it', 'password': 'wrong'})
@@ -263,6 +280,9 @@ class HostingTests(TransactionTestCase):
         self.assertEqual(self.client.get('/settings/server/').status_code, 403)
         self.assertEqual(self.client.post('/settings/server/', {'action': 'backup_take'}).status_code, 403)
         self.assertEqual(self.client.post('/settings/server/', {'action': 'backup_download:geneseeer-20260101-000000', 'confirm-password': 'x'}).status_code, 403)
+        for page in ('/settings/backups/', '/settings/backups/geneseeer-20260101-000000/'):
+            self.assertEqual(self.client.get(page).status_code, 403)
+            self.assertEqual(self.client.post(page, {'action': 'backup_take'}).status_code, 403)
 
     def test_a_backup_taken_away_waits_for_its_browser_as_a_download_does(self):
         """web.patient: a backup sent as one file kept the web server's ten seconds for a browser that stops taking it,
@@ -274,7 +294,7 @@ class HostingTests(TransactionTestCase):
         (one,) = backups.listing()
         written = web._asking.written = types.SimpleNamespace(wait=None)
         try:
-            got = self.client.post('/settings/server/', {'action': f'backup_download:{one["name"]}', 'confirm-password': 'x'})
+            got = self.client.post('/settings/backups/', {'action': f'backup_download:{one["name"]}', 'confirm-password': 'x'})
             self.assertEqual(b''.join(got.streaming_content)[:2], b'PK')
         finally:
             web._asking.written = None
@@ -285,14 +305,15 @@ class HostingTests(TransactionTestCase):
         self.assertIn('Backup created', self.said(self.post('backup_take')))
         (one,) = backups.listing()
         self.assertEqual(one['why'], 'Manual')
-        got = self.client.post('/settings/server/', {'action': f'backup_download:{one["name"]}', 'confirm-password': 'x'})
+        got = self.client.post('/settings/backups/', {'action': f'backup_download:{one["name"]}', 'confirm-password': 'x'})
         self.assertEqual(b''.join(got.streaming_content)[:2], b'PK')            # one zip file, laid out as the backup is
         self.assertIn('no longer exists', self.said(self.post('backup_download:../db.sqlite3')))
         # A backup holds the accounts, and a restored one brings its own: taking one away, putting one back or
-        # deleting one takes the admin's own password, as changing an account does.
-        for action in (f'backup_download:{one["name"]}', f'backup_restore:{one["name"]}', f'backup_delete:{one["name"]}', 'backup_upload'):
-            self.assertIn('Enter your password', self.said(self.client.post('/settings/server/', {'action': action}, follow=True)), action)
-            self.assertIn('Incorrect password', self.said(self.client.post('/settings/server/', {'action': action, 'confirm-password': 'a guess'}, follow=True)), action)
+        # deleting one takes the admin's own password, as changing an account does; and so does removing a deleted
+        # file from them all. (Adding one from a file changes nothing until it is restored: it takes none.)
+        for action in (f'backup_download:{one["name"]}', f'backup_restore:{one["name"]}', f'backup_delete:{one["name"]}', 'file_remove:x'):
+            self.assertIn('Enter your password', self.said(self.client.post('/settings/backups/', {'action': action}, follow=True)), action)
+            self.assertIn('Incorrect password', self.said(self.client.post('/settings/backups/', {'action': action, 'confirm-password': 'a guess'}, follow=True)), action)
         self.assertEqual(len(backups.listing()), 1)
         backups.check(backups.find(one['name']) / 'db.sqlite3')
         stray = backups.folder() / 'geneseeer-20260101-000000'
@@ -306,17 +327,19 @@ class HostingTests(TransactionTestCase):
         # (It holds every file, those kept in the network among them. Taking one, and its locations, are as ever.)
         from inventory import backups
         outside = {'REMOTE_ADDR': '203.0.113.5'}
-        self.assertIn('Backup created', self.said(self.client.post('/settings/server/', {'action': 'backup_take'}, follow=True, **outside)))
+        self.assertIn('Backup created', self.said(self.client.post('/settings/backups/', {'action': 'backup_take'}, follow=True, **outside)))
         (one,) = backups.listing()
         away = 'A backup can be downloaded only from inside the network: it holds every file, the ones in the network only among them.'
-        page = self.client.get('/settings/backups/', **outside).content.decode()
-        self.assertIn(f'value="backup_download:{one["name"]}" class="small" disabled title="{away}" aria-label="Download this backup"', page)
-        self.assertIn('<dt>Downloading</dt><dd>Only from inside the network', page)
-        got = self.client.post('/settings/server/', {'action': f'backup_download:{one["name"]}', 'confirm-password': 'x'}, follow=True, **outside)
+        button = lambda page: re.search(r'<button type="button" class="[^"]*" data-download="%s"[^>]*>' % one['name'], page).group()
+        for page in (f'/settings/backups/{one["name"]}/', '/settings/backups/'):          # (a backup's own page, and the list)
+            self.assertIn(f'disabled title="{away}"', button(self.client.get(page, **outside).content.decode()), page)
+        self.assertIn('<dt>Download</dt><dd>A backup as one .zip, from inside the network', self.client.get('/settings/backups/', **outside).content.decode())
+        got = self.client.post('/settings/backups/', {'action': f'backup_download:{one["name"]}', 'confirm-password': 'x'}, follow=True, **outside)
         self.assertEqual((got.streaming, self.said(got)), (False, away))
-        page = self.client.get('/settings/backups/').content.decode()          # (from this machine: inside)
-        self.assertIn(f'value="backup_download:{one["name"]}" class="small" title="Download this backup as a single .zip file" aria-label="Download this backup"', page)
-        got = self.client.post('/settings/server/', {'action': f'backup_download:{one["name"]}', 'confirm-password': 'x'})
+        shown = button(self.client.get('/settings/backups/').content.decode())          # (from this machine: inside)
+        self.assertNotIn('disabled', shown)
+        self.assertIn('title="Download this backup as a .zip file: all of it, or without some of its parts"', shown)
+        got = self.client.post('/settings/backups/', {'action': f'backup_download:{one["name"]}', 'confirm-password': 'x'})
         self.assertEqual(b''.join(got.streaming_content)[:2], b'PK')
 
     def test_what_only_edit_can_use_on_backups_is_drawn_with_edit_on(self):
@@ -330,23 +353,22 @@ class HostingTests(TransactionTestCase):
         (one,) = backups.listing()
         name = one['name']
         read = lambda: ' '.join(self.client.get('/settings/backups/').content.decode().split())
+        row = lambda page: page.split('<div class="actions short">')[1].split('</td>')[0]
         self.client.cookies[cookie('editing')] = '0'
         page = read()
-        self.assertIn(f'value="backup_download:{name}" class="small" title="Download this backup as a single .zip file"', page)
-        self.assertRegex(page, r'</svg>(</span>)? <span>Download</span></button>')
-        for only_edit in (f'backup_restore:{name}', f'backup_delete:{name}', 'name="with_settings"', 'Upload and restore', 'type="file"', 'title="Turn on Edit'):
+        self.assertRegex(row(page), r'data-download="%s".*?</svg>(</span>)? <span>Download</span></button>' % name)
+        for only_edit in (f'backup_restore:{name}', f'backup_delete:{name}', 'name="with_settings"', 'title="Turn on Edit'):
             self.assertNotIn(only_edit, page)
-        self.assertIn('<b>Editing is off.</b> You can still back up and download. <button type="button" class="link" data-edit-on>Turn on Edit</button> to restore, delete or change settings.', page)
-        self.assertIn('<p class="hint"><button type="button" class="link" data-edit-on>Turn on Edit</button> to restore from a file.</p>', page)
+        # (Taking one, and adding one from a file, change nothing that is there: they need no Edit, as adding anywhere.)
+        for always in ('value="backup_take"', 'type="file" name="file" form="uploadin"'):
+            self.assertIn(always, page)
         self.client.cookies[cookie('editing')] = '1'
         page = read()
-        row = page.split('<div class="actions short">')[1].split('</td>')[0]
-        self.assertEqual([part.split('"')[0].split(':')[0] for part in row.split('name="action" value="')[1:]], ['backup_download', 'backup_restore', 'backup_delete'])
-        self.assertRegex(row, r'aria-label="Download this backup".*?<span>Download</span></button>')
-        for there in ('Upload and restore</button>', 'type="file" name="file"'):
-            self.assertIn(there, page)
+        buttons = re.findall(r'data-download="[^"]+"|name="action" value="\w+', row(page))
+        self.assertEqual(buttons, [f'data-download="{name}"', 'name="action" value="backup_restore', 'name="action" value="backup_delete'])
+        self.assertRegex(row(page), r'aria-label="Download this backup".*?<span>Download</span></button>')
         # (Whether a restore brings the backup's server settings is asked in the question before it, and only of one this server sealed.)
-        self.assertIn('data-ask-also="with_settings" data-ask-also-said="Also restore its server settings (port, names, HTTPS, update address)" data-ask-title="Restore this backup?"', row)
+        self.assertIn('data-ask-also="with_settings" data-ask-also-said="Also restore its server settings (port, names, HTTPS, update address)" data-ask-title="Restore this backup?"', row(page))
         self.assertNotIn('name="with_settings"', page)
         with mock.patch.object(backups, 'listing', lambda: [{**one, 'own': False}]):
             self.assertNotIn('data-ask-also', read())
@@ -373,13 +395,18 @@ class BackupTests(TransactionTestCase):
         self.elsewhere = Path(tempfile.mkdtemp()) / 'share' / 'geneseeer'
         self.addCleanup(shutil.rmtree, self.elsewhere.parent.parent, ignore_errors=True)
 
+    def said(self):
+        """The files a backup keeps of what it holds, beside its database (backup_contents): each building's map file, the
+        models list, its contents: in every backup since 1.3, whatever else it holds."""
+        return ['contents.json.gz', *(f'maps/{pk}.json.gz' for pk in Building.objects.values_list('pk', flat=True)), 'models.json.gz']
+
     def save(self, **fields):
         # (with the admin's password, which a new place to back up to takes: each backup holds every account)
-        r = self.client.post('/settings/backups/', {'action': 'settings_save', 'places-shown': '1', 'holds-shown': '1', 'holds': self.hosting.load()['backup_holds'], 'confirm-password': 'x', **fields}, follow=True)
+        r = self.client.post('/settings/backups/', {'action': 'settings_save', 'places-shown': '1', 'holds-shown': '1', 'holds': [key for key in self.hosting.PARTS if key not in self.hosting.load()['backup_left_out']], 'confirm-password': 'x', **fields}, follow=True)
         return ' '.join(str(m) for m in r.context['messages'])
 
     def test_a_new_place_to_back_up_to_takes_the_password(self):
-        r = self.client.post('/settings/backups/', {'action': 'settings_save', 'places-shown': '1', 'holds': self.hosting.load()['backup_holds'], 'place-new': str(self.elsewhere)}, follow=True)
+        r = self.client.post('/settings/backups/', {'action': 'settings_save', 'places-shown': '1', 'holds': [key for key in self.hosting.PARTS if key not in self.hosting.load()['backup_left_out']], 'place-new': str(self.elsewhere)}, follow=True)
         self.assertIn('Enter your password to add a backup location', ' '.join(str(m) for m in r.context['messages']))
         self.assertEqual(self.hosting.load()['backup_places'], [])
 
@@ -389,12 +416,12 @@ class BackupTests(TransactionTestCase):
         self.assertTrue(any((self.hosting.DATA / 'cache').rglob('*.webp')))
         taken = self.backups.take('manual')
         self.assertEqual(sorted(f.relative_to(taken).as_posix() for f in taken.rglob('*') if f.is_file()),
-                         ['backup.json', 'db.sqlite3', 'geneseeer.log', 'hosting.json', f'media/{self.kept}'])
+                         sorted(['backup.json', 'db.sqlite3', 'geneseeer.log', 'hosting.json', f'media/{self.kept}', *self.said()]))
         (one,) = self.backups.listing()
-        self.assertEqual((one['why'], one['holds']), ('Manual', ['pictures', 'settings', 'log']))       # (all of it, as a copy starts)
+        self.assertEqual((one['why'], one['holds']), ('Manual', ['pictures', 'gear', 'downloads', 'settings', 'log']))       # (all of it, as a copy starts)
         self.assertGreater(one['size'], (taken / 'db.sqlite3').stat().st_size)                  # the size is of all of it
         page = self.client.get('/settings/backups/').content.decode()
-        for seen in ('Backup settings', 'Database, Pictures and files, Settings, Activity log', 'This server'):
+        for seen in ('Backup settings', 'The database, buildings and models list are in every backup.', *self.backups.HOLDS.values(), 'This server'):
             self.assertIn(seen, page)
 
     def test_a_backup_is_shown_at_the_moment_it_was_taken_whatever_time_zone_the_copy_is_in_now(self):
@@ -424,10 +451,10 @@ class BackupTests(TransactionTestCase):
     def test_the_scheduled_backups_kept_are_the_newest_by_when_they_were_taken(self):
         """Found in review: thinning kept the scheduled backups with the latest names. After the copy's zone changes from
         UTC to Central (as a restore brings it), the two taken in UTC bear later names than the two taken since: keeping
-        two, it deleted the newest. They are kept by when they were taken, as they are listed."""
+        two, it deleted the newest. They are weighed by when they were taken, as they are listed: of the four, all on one
+        day long past, the one that shows how things stood as the next day began is the last taken, named in Central."""
         import json
         import time
-        self.hosting.save({'backup_keep': 2})
         now = time.time()
         for name, taken, ago in (('geneseeer-20261128-100000', '2026-11-28T10:00:00+00:00', 7200), ('geneseeer-20261128-110000', '2026-11-28T11:00:00+00:00', 3600),
                                  ('geneseeer-20261128-060000', '2026-11-28T06:00:00-06:00', 1800), ('geneseeer-20261128-070000', '2026-11-28T07:00:00-06:00', 0)):
@@ -436,8 +463,8 @@ class BackupTests(TransactionTestCase):
             (made / 'db.sqlite3').write_bytes(b'')
             (made / 'backup.json').write_text(json.dumps({'taken': taken, 'why': 'scheduled'}))
             os.utime(made, (now - ago, now - ago))
-        self.backups.thin(self.backups.folder())
-        self.assertEqual([f.name for f in self.backups.backups_in(self.backups.folder())], ['geneseeer-20261128-060000', 'geneseeer-20261128-070000'])
+        # (What thinning would take away: none is, while the newest is this old, as backups are then failing.)
+        self.assertEqual([b['path'].name for b in self.backups.weigh(self.backups.folder()) if not b['due']], ['geneseeer-20261128-070000'])
 
     def test_backups_are_listed_by_when_they_were_taken_whatever_their_names_say(self):
         """A backup's folder is named for the time in the zone the copy had then. Found in a move to a district's server:
@@ -463,7 +490,7 @@ class BackupTests(TransactionTestCase):
         with timezone.override('America/Chicago'):
             self.assertEqual([b['name'] for b in self.backups.listing()],
                              ['geneseeer-20261128-054505', 'geneseeer-20261128-110048-uploaded', 'geneseeer-20261127-230000-manual'])
-            self.assertIn('newest Nov 28, 2026, 5:45 AM', self.client.get('/settings/backups/').content.decode())
+            self.assertIn('Last backup</span> <b>Nov 28, 2026, 5:45 AM</b>', self.client.get('/settings/backups/').content.decode())
             self.assertRegex(self.client.get('/settings/server/').content.decode(), r'Newest backup</span> <b>Nov 28, 2026, 5:45 AM</b>')
             said = io.StringIO()
             with mock.patch.object(self.hosting, 'running', return_value={'pid': os.getpid(), 'port': 8000, 'started': time.time(), 'using': self.hosting.RUNNING}), \
@@ -475,7 +502,7 @@ class BackupTests(TransactionTestCase):
         self.assertIn('Saved and applied', self.save(holds=['log']))
         (self.hosting.DATA / 'geneseeer.log').write_text('2026-11-13 09:00:00  [server] Started.\n')
         taken = self.backups.take('manual')
-        self.assertEqual(sorted(f.name for f in taken.iterdir()), ['backup.json', 'db.sqlite3', 'geneseeer.log'])
+        self.assertEqual(sorted(f.name for f in taken.iterdir()), ['backup.json', 'contents.json.gz', 'db.sqlite3', 'geneseeer.log', 'maps', 'models.json.gz'])
         self.assertIn('Failed.', self.client.post('/settings/backups/', {'action': 'settings_save', 'places-shown': '1', 'holds-shown': '1', 'holds': ['everything']}, follow=True).content.decode())
 
     def test_as_a_copy_starts_one_backup_is_the_whole_setup_and_a_restore_leaves_the_log_here_going_on(self):
@@ -485,16 +512,16 @@ class BackupTests(TransactionTestCase):
         itself: the backup's stays in the backup (it is the whole setup copied into an empty data folder)."""
         import io
         import zipfile
-        self.assertEqual((self.hosting.FIELDS['backup_holds'][0], self.hosting.load()['backup_holds']), (['pictures', 'settings', 'log'],) * 2)
+        self.assertEqual((self.hosting.FIELDS['backup_left_out'][0], self.hosting.load()['backup_left_out']), ([],) * 2)
         log, downloads = self.hosting.DATA / 'geneseeer.log', self.hosting.DATA / 'downloads.log'
         log.write_text('2026-11-13 09:00:00  [server] Started.\n')
         downloads.write_text('2026-11-13 09:05:00  [it] driver.exe downloaded\n')
         taken = self.backups.take('manual')
-        self.assertEqual(self.backups.told(taken)['holds'], ['database', 'pictures', 'settings', 'log'])
+        self.assertEqual(self.backups.told(taken)['holds'], ['database', 'pictures', 'gear', 'downloads', 'settings', 'log'])
         self.assertEqual(((taken / 'geneseeer.log').read_text(), (taken / 'downloads.log').read_text()), (log.read_text(), downloads.read_text()))
-        got = self.client.post('/settings/server/', {'action': f'backup_download:{taken.name}', 'confirm-password': 'x'})
+        got = self.client.post('/settings/backups/', {'action': f'backup_download:{taken.name}', 'confirm-password': 'x'})
         held = zipfile.ZipFile(io.BytesIO(b''.join(got.streaming_content))).namelist()
-        self.assertEqual(sorted(held), ['backup.json', 'db.sqlite3', 'downloads.log', 'geneseeer.log', 'hosting.json', f'media/{self.kept}'])
+        self.assertEqual(sorted(held), sorted(['backup.json', 'db.sqlite3', 'downloads.log', 'geneseeer.log', 'hosting.json', f'media/{self.kept}', *self.said()]))
         log.write_text(log.read_text() + '2026-11-13 10:00:00  [it] Changed: something, since the backup.\n')
         self.backups.restore(taken)
         self.assertIn('since the backup', log.read_text())
@@ -502,14 +529,19 @@ class BackupTests(TransactionTestCase):
 
     def test_downloading_a_backup_that_holds_the_log_says_what_the_log_tells(self):
         """The log tells who logged in, from where, and the names typed at failed logins: a backup's Download dialog says
-        so where the backup holds the log, and the Help says a backup holds it by default."""
+        so while the log is checked to go into the file (backups.js: a backup that holds none has no box for it), and the
+        Help says a backup holds it by default."""
+        import html
+        import json
         with_log = self.backups.take('manual')
         self.save(holds=['pictures', 'settings'])
+        Building.objects.create(name='Westgate')                          # (a backup is taken only where something has changed)
         without = self.backups.take('manual')
         page = self.client.get('/settings/backups/').content.decode()
-        asked = dict(re.findall(r'value="backup_download:([^"]+)".*?data-ask="([^"]*)"', page, re.S))
-        self.assertIn('and the activity log: who logged in, from where, and the names typed at failed logins.', asked[with_log.name])
-        self.assertNotIn('activity log', asked[without.name])
+        held = {name: json.loads(html.unescape(sizes)) for name, sizes in re.findall(r'data-download="([^"]+)"[^>]*data-sizes="([^"]*)"', page)}
+        self.assertEqual((sorted(held[with_log.name]), sorted(held[without.name])),
+                         (['buildings', 'database', 'downloads', 'gear', 'log', 'models', 'pictures', 'settings'], ['buildings', 'database', 'models', 'pictures', 'settings']))
+        self.assertIn('<span data-if-log> and the activity log (who logged in, from where, and the names typed at failed logins)</span>', page)
         self.assertIn('and by default the activity log: who logged in, from where, and the names typed at failed logins', page)
 
     def test_a_backup_holds_the_log_without_the_setup_links_word(self):
@@ -528,7 +560,7 @@ class BackupTests(TransactionTestCase):
             self.assertNotIn(word, kept)
             self.assertEqual(kept, '2026-11-28 02:48:38 [server] Geneseeer 1.0.0 is running.\n' + line.replace(word, '…'))
             self.assertIn(word, (self.hosting.DATA / name).read_text())     # (where it may be read: the data folder)
-        got = self.client.post('/settings/server/', {'action': f'backup_download:{taken.name}', 'confirm-password': 'x'})
+        got = self.client.post('/settings/backups/', {'action': f'backup_download:{taken.name}', 'confirm-password': 'x'})
         held = zipfile.ZipFile(io.BytesIO(b''.join(got.streaming_content)))
         self.assertFalse([name for name in held.namelist() if word.encode() in held.read(name)])
 
@@ -544,11 +576,12 @@ class BackupTests(TransactionTestCase):
         self.assertEqual(answer(), {'ok': False, 'password': True, 'message': 'Enter your password to add a backup location: each backup holds every account.'})
         sent['confirm-password'] = ['x']
         self.assertEqual(answer(), {'ok': True})
-        self.assertEqual((self.hosting.load()['backup_places'], self.hosting.load()['backup_holds']), ([str(self.elsewhere)], ['log']))
+        self.assertEqual((self.hosting.load()['backup_places'], self.hosting.load()['backup_left_out']), ([str(self.elsewhere)], ['pictures', 'gear', 'downloads', 'settings']))
 
     def test_a_backup_goes_to_every_place_and_unchanged_pictures_are_shared_not_copied(self):
         first = self.backups.take('manual')
         self.assertIn('1 existing backup copied to it', self.save(**{'place-new': str(self.elsewhere)}))
+        Building.objects.create(name='Westgate')                          # (a backup is taken only where something has changed)
         second = self.backups.take('manual')
         for place in (self.backups.folder(), self.elsewhere):
             self.assertEqual(sorted(f.name for f in place.iterdir() if f.is_dir()), sorted([first.name, second.name]))
@@ -562,7 +595,9 @@ class BackupTests(TransactionTestCase):
         self.backups._cannot_share.clear()
         first = self.backups.take('manual')
         with mock.patch('os.link', side_effect=OSError('no links here')), self.assertLogs('geneseeer', 'WARNING') as said:
+            Building.objects.create(name='Westgate')                      # (a backup is taken only where something has changed)
             second = self.backups.take('manual')
+            Building.objects.create(name='Eastgate')
             third = self.backups.take('manual')
         a, b = (self.backups.folder() / taken.name / 'media' / self.kept for taken in (first, second))
         self.assertTrue(b.is_file() and not a.samefile(b) and (self.backups.folder() / third.name / 'media' / self.kept).is_file())
@@ -573,8 +608,9 @@ class BackupTests(TransactionTestCase):
         self.addCleanup(shutil.rmtree, blocked.parent, ignore_errors=True)
         blocked.write_text('in the way')
         for bad in (blocked / 'under', 'backups'):
-            page = self.client.post('/settings/backups/', {'action': 'settings_save', 'places-shown': '1', 'holds': ['pictures'], 'place-new': str(bad)}, follow=True).content.decode()
+            page = self.client.post('/settings/backups/', {'action': 'settings_save', 'places-shown': '1', 'place-new': str(bad), 'confirm-password': 'x'}, follow=True).content.decode()
             self.assertIn('Failed.', page, bad)
+            self.assertNotIn('Enter your password', page)                  # (refused for the place itself, not for want of a password)
         self.assertEqual(self.hosting.load()['backup_places'], [])
 
     def test_a_place_out_of_reach_is_passed_over_and_given_what_it_missed(self):
@@ -597,15 +633,15 @@ class BackupTests(TransactionTestCase):
         self.model.delete()
         (self.media / self.kept).unlink()
         tries = self.hosting.load()['throttle_tries']
-        self.hosting.save({'backup_keep': 7, 'throttle_tries': tries + 1, 'link_address': 'https://maps.school.example'})
+        self.hosting.save({'backup_history': '2y', 'throttle_tries': tries + 1, 'link_address': 'https://maps.school.example'})
         self.backups.restore(before)
         self.assertEqual(Product.objects.get().picture.name, self.kept)
         self.assertTrue((self.media / self.kept).is_file())
-        settings = lambda: (self.hosting.load()['backup_keep'], self.hosting.load()['throttle_tries'], self.hosting.load()['link_address'])
-        self.assertEqual(settings(), (7, tries, 'https://maps.school.example'))          # the place's come back with its data; this server's stay as they are
+        settings = lambda: (self.hosting.load()['backup_history'], self.hosting.load()['throttle_tries'], self.hosting.load()['link_address'])
+        self.assertEqual(settings(), ('2y', tries, 'https://maps.school.example'))          # the place's come back with its data; this server's stay as they are
         self.hosting.save({'throttle_tries': tries + 1})
         self.assertEqual(self.backups.restore(before, server=True)[2], True)
-        self.assertEqual(settings(), (7, tries, ''))        # and asked for, the server's too, but not how backups are kept: that would thin away those taken since
+        self.assertEqual(settings(), ('2y', tries, ''))     # and asked for, the server's too, but not how backups are kept: that would thin away those taken since
         # Lost here altogether, it still comes back from the other place.
         Product.objects.all().delete()
         (self.media / self.kept).unlink()
@@ -718,9 +754,11 @@ class BackupTests(TransactionTestCase):
         self.assertEqual(Download.objects.get().sha256, made.sha256)
 
     def test_a_backup_that_is_the_way_back_holds_pictures_files_and_settings_whatever_backups_hold(self):
-        self.hosting.save({'backup_holds': []})
-        self.assertEqual(sorted(f.name for f in self.backups.take('manual').iterdir()), ['backup.json', 'db.sqlite3'])
-        for why, holds in (('before-restore', ['pictures', 'settings']), ('before-replace', ['pictures']), ('before-import', ['pictures'])):
+        self.hosting.save({'backup_left_out': ['pictures', 'gear', 'downloads', 'settings', 'log']})
+        self.assertEqual(sorted(f.name for f in self.backups.take('manual').iterdir()), ['backup.json', 'contents.json.gz', 'db.sqlite3', 'maps', 'models.json.gz'])
+        for why, holds in (('before-restore', ['pictures', 'gear', 'downloads', 'settings']), ('before-replace', ['pictures', 'gear', 'downloads']),
+                           ('before-import', ['pictures', 'gear', 'downloads'])):
+            Building.objects.create(name=why)                             # (a backup is taken only where something has changed)
             taken = self.backups.take(why)
             self.assertEqual((taken / 'media' / self.kept).stat().st_ino, (self.media / self.kept).stat().st_ino, why)         # shared with the one in use, not copied
             self.assertEqual((taken / 'hosting.json').is_file(), 'settings' in holds, why)
@@ -729,20 +767,20 @@ class BackupTests(TransactionTestCase):
 
     def test_what_a_way_back_holds_beyond_what_backups_hold_stays_in_the_data_folder(self):
         self.save(**{'place-new': str(self.elsewhere)})
-        self.hosting.save({'backup_holds': []})
+        self.hosting.save({'backup_left_out': ['pictures', 'gear', 'downloads', 'settings', 'log']})
         taken = self.backups.take('before-restore')
         there = self.elsewhere / taken.name
         self.assertTrue((taken / 'media' / self.kept).is_file() and (taken / 'hosting.json').is_file())
-        self.assertEqual(sorted(f.relative_to(there).as_posix() for f in there.rglob('*') if f.is_file()), ['backup.json', 'db.sqlite3'])
+        self.assertEqual(sorted(f.relative_to(there).as_posix() for f in there.rglob('*') if f.is_file()), sorted(['backup.json', 'db.sqlite3', *self.said()]))
         self.assertEqual((self.backups.sealed(there), self.backups.told(there)['holds']), (True, ['database']))         # its own account of itself there, sealed as this server's
-        self.hosting.save({'backup_holds': ['pictures', 'settings']})
+        self.hosting.save({'backup_left_out': ['gear', 'downloads', 'log']})
         whole = self.backups.take('before-restore')                     # (where backups hold them anyway, the place has them as ever)
         self.assertTrue((self.elsewhere / whole.name / 'media' / self.kept).is_file())
 
     def test_a_restore_is_undone_with_its_pictures_where_backups_hold_none_and_the_sweep_has_been(self):
         import time
         from inventory.models import Product
-        self.hosting.save({'backup_holds': ['settings']})
+        self.hosting.save({'backup_left_out': ['pictures', 'gear', 'downloads', 'log']})
         then = self.backups.take('manual')
         since = Product(maker='Aruba', name='AP-635', picture=picture('ap 635.png'))
         since.save()
@@ -872,11 +910,11 @@ class BackupTests(TransactionTestCase):
             with self.assertRaises(OSError):
                 self.hosting.save({'site_name': 'Since'})
             self.assertFalse((self.hosting.DATA / 'hosting.tmp').exists())
-            self.assertIn('The settings could not be saved (No space left on device). Nothing was changed.', self.save(backup_hours='12', backup_keep='9'))
+            self.assertIn('The settings could not be saved (No space left on device). Nothing was changed.', self.save(backup_every='hour', backup_history='2y'))
             with self.assertLogs('geneseeer', 'ERROR'):
                 r = self.client.post('/settings/appearance/', {'site_name': 'Since'}, follow=True)
             self.assertIn('The settings file could not be written (No space left on device), so these stay as they were: Name.', ' '.join(str(m) for m in r.context['messages']))
-        self.assertEqual((self.hosting.load()['site_name'], self.hosting.load()['backup_hours']), ('Then', 24))
+        self.assertEqual((self.hosting.load()['site_name'], self.hosting.load()['backup_every']), ('Then', 'day'))
 
     def test_a_backup_downloaded_as_one_file_can_be_taken_in_elsewhere(self):
         import io
@@ -884,39 +922,43 @@ class BackupTests(TransactionTestCase):
         from inventory.models import Product
         taken = self.backups.take('manual')
         got = b''.join(self.client.post('/settings/backups/', {'action': f'backup_download:{taken.name}', 'confirm-password': 'x'}).streaming_content)
-        self.assertEqual(sorted(zipfile.ZipFile(io.BytesIO(got)).namelist()), ['backup.json', 'db.sqlite3', 'hosting.json', f'media/{self.kept}'])
+        self.assertEqual(sorted(zipfile.ZipFile(io.BytesIO(got)).namelist()), sorted(['backup.json', 'db.sqlite3', 'hosting.json', f'media/{self.kept}', *self.said()]))
         # As on a new machine: nothing recorded, no pictures, no backups.
         Product.objects.all().delete()
         (self.media / self.kept).unlink()
         self.backups.remove(taken.name)
-        r = self.client.post('/settings/backups/', {'action': 'backup_upload', 'confirm-password': 'x', 'file': SimpleUploadedFile('carried.zip', got)}, follow=True)
-        self.assertIn('Restored from the uploaded file', ' '.join(str(m) for m in r.context['messages']))
+        r = self.client.post('/settings/backups/', {'action': 'backup_upload', 'file': SimpleUploadedFile('carried.zip', got)}, follow=True)
+        self.assertIn('Backup added from carried.zip', ' '.join(str(m) for m in r.context['messages']))
+        self.assertFalse(Product.objects.exists())                      # (added to the list, and nothing changed: its page restores it)
+        (up,) = [b for b in self.backups.listing() if b['kind'] == 'uploaded']
+        self.assertEqual(up['note'], 'carried.zip')
+        r = self.client.post('/settings/backups/', {'action': f'backup_restore:{up["name"]}', 'confirm-password': 'x'}, follow=True)
+        self.assertIn('Restored the uploaded backup of', ' '.join(str(m) for m in r.context['messages']))
         self.assertEqual(Product.objects.get().picture.name, self.kept)
         self.assertTrue((self.media / self.kept).is_file())
-        junk = self.client.post('/settings/backups/', {'action': 'backup_upload', 'confirm-password': 'x', 'file': SimpleUploadedFile('x.zip', b'PK not really')}, follow=True)
+        junk = self.client.post('/settings/backups/', {'action': 'backup_upload', 'file': SimpleUploadedFile('x.zip', b'PK not really')}, follow=True)
         self.assertIn('Failed.', junk.content.decode())
         self.assertEqual([b['why'] for b in self.backups.listing() if b['why'] == 'Uploaded'], ['Uploaded'])        # the junk did not stay
 
-    def test_a_backup_from_an_earlier_beta_is_listed_as_one_and_offers_no_restore(self):
-        """One that this version would refuse, as its database took an older beta's steps: it can be downloaded and
-        deleted, and the page says what to restore it with; nothing offers to restore it here."""
+    def test_a_backup_this_version_cannot_read_is_listed_and_its_restore_refused(self):
+        """One whose database took steps this version does not know (a test version's from before 1.0, or a newer one's):
+        it can be downloaded and deleted like any other; a restore of it is refused, saying why, and nothing changes."""
         import sqlite3
-        from .test_migrations import OLDER
-        older, current = self.backups.take('manual'), self.backups.take('manual')
+        from .test_migrations import BETA, REFUSED_BACKUP
+        older = self.backups.take('manual')
+        Building.objects.create(name='Westgate')                          # (a backup is taken only where something has changed)
+        self.backups.take('manual')
         with sqlite3.connect(older / 'db.sqlite3') as db:
             db.execute("delete from django_migrations where app = 'inventory'")
-            db.executemany("insert into django_migrations (app, name, applied) values ('inventory', ?, '2026-11-20 03:00')", [(name,) for name in OLDER[0]])
+            db.executemany("insert into django_migrations (app, name, applied) values ('inventory', ?, '2026-11-20 03:00')", [(name,) for name in BETA])
         db.close()
         page = self.client.get('/settings/backups/').content.decode()
         row = lambda name: next(part for part in page.split('<tr>') if name in part)
-        self.assertIn('>From an earlier beta</span> (restore it with 1.0.0-beta.59)', row(older.name))
-        self.assertNotIn(f'backup_restore:{older.name}', page)
-        for action in ('backup_download', 'backup_delete'):
-            self.assertIn(f'value="{action}:{older.name}"', row(older.name))
-        self.assertIn(f'value="backup_restore:{current.name}"', row(current.name))
-        self.assertNotIn('earlier beta', row(current.name))
-        r = self.client.post('/settings/backups/', {'action': f'backup_restore:{older.name}', 'confirm-password': 'x'}, follow=True)          # (asked for all the same)
-        self.assertIn('This backup is from a version before 1.0.0-beta.59.', ' '.join(str(m) for m in r.context['messages']))
+        for offered in (f'data-download="{older.name}"', f'value="backup_delete:{older.name}"'):
+            self.assertIn(offered, row(older.name))
+        r = self.client.post('/settings/backups/', {'action': f'backup_restore:{older.name}', 'confirm-password': 'x'}, follow=True)
+        self.assertIn(REFUSED_BACKUP, ' '.join(str(m) for m in r.context['messages']))
+        self.assertEqual(sorted(Building.objects.values_list('name', flat=True)), ['Northgate', 'Westgate'])
 
     def test_a_backup_holds_no_sessions_and_a_restore_logs_out_everyone_but_whoever_asked(self):
         import sqlite3
@@ -1108,6 +1150,17 @@ class HttpsTests(Base):
         refused = self.client.post('/settings/server/', {'action': 'settings_save', 'port': '8000', 'listen': 'all', 'timezone': hosting.RUNNING['timezone'],
                                                          'certificate': '/nowhere/certificate.pem', 'certificate_key': '/nowhere/key.pem'}, follow=True).content.decode()
         self.assertIn('Nothing was changed. Help, under HTTPS setup, shows how to install the pair for it.', refused)
+
+    def test_a_server_page_left_open_does_not_put_back_what_was_changed_since(self):
+        import re
+        from config import hosting
+        self.client.force_login(self.it)
+        seen = re.search(r'name="seen" value="([^"]*)"', self.client.get('/settings/server/').content.decode()).group(1)
+        hosting.save({'hosts': ['maps.example.org']})                  # (changed from somewhere else meanwhile)
+        r = self.client.post('/settings/server/', {'action': 'settings_save', 'seen': seen, 'port': str(hosting.load()['port']), 'listen': hosting.load()['listen'],
+                                                   'timezone': hosting.RUNNING['timezone'], 'hosts': ''}, follow=True).content.decode()
+        self.assertIn('Someone else changed this while you had the page open.', r)
+        self.assertEqual(hosting.load()['hosts'], ['maps.example.org'])
 
     def test_the_help_sends_a_proxy_to_the_port_geneseeer_will_have_behind_it(self):
         """Found in review: Option 2 in the Help named the port the server ran on, which is 443 while it serves https of its
@@ -1452,7 +1505,7 @@ class ProxyTests(Base):
 
 
 class PlaceAndServerTests(TransactionTestCase):
-    """A restore brings the place's settings with its data (its name and look, the Users settings, its time zone), from
+    """A restore brings the place's settings with its data (its name and look, the Users & permissions settings, its time zone), from
     the page or the command, from this copy or another; this machine's (port, names, HTTPS, update address) only when
     asked, and never how backups are kept. Nothing of the machine's moves without it, and the place's always does."""
     OTHER = {'site_name': 'Other Place', 'color_main': '#7c3aed', 'color_highlight': '#0ea5e9', 'cable_colors': {'phone': '#aa0000'},
@@ -1460,7 +1513,7 @@ class PlaceAndServerTests(TransactionTestCase):
              'access_general': 'signed', 'inside_gear': True, 'admin_file_each': 50, 'timezone': 'Europe/Berlin'}
     THEIR_SERVER = {'port': 8100, 'listen': 'all', 'hosts': ['maps.other.example'], 'link_address': 'https://maps.other.example',
                     'proxy': '10.9.9.9', 'hsts': True, 'update_source': 'https://other.example/geneseeer'}
-    HOW_BACKUPS_ARE_KEPT = {'backup_hours': 6, 'backup_keep': 3, 'backup_holds': ['settings'], 'backup_places': ['/srv/theirs']}
+    HOW_BACKUPS_ARE_KEPT = {'backup_every': 'week', 'backup_history': '3m', 'backup_left_out': ['pictures', 'gear', 'downloads', 'log'], 'backup_places': ['/srv/theirs']}
 
     def setUp(self):
         Base.setUp(self)
@@ -1512,9 +1565,8 @@ class PlaceAndServerTests(TransactionTestCase):
 
     def kinds(self, settings):
         """Settings by whose they are: (the place's, the machine's, how backups are kept)."""
-        from inventory.backups import BACKUPS_AS_THEY_ARE
-        return ({k: settings[k] for k in self.hosting.PLACE if k not in BACKUPS_AS_THEY_ARE}, {k: settings[k] for k in self.hosting.MACHINE if k not in BACKUPS_AS_THEY_ARE},
-                {k: settings[k] for k in BACKUPS_AS_THEY_ARE})
+        return ({k: settings[k] for k in self.hosting.PLACE if k not in self.hosting.BACKUP_SETTINGS}, {k: settings[k] for k in self.hosting.MACHINE if k not in self.hosting.BACKUP_SETTINGS},
+                {k: settings[k] for k in self.hosting.BACKUP_SETTINGS})
 
     def test_every_setting_is_the_places_or_this_machines(self):
         self.assertEqual(sorted(self.hosting.PLACE + self.hosting.MACHINE), sorted(self.hosting.FIELDS))
@@ -1524,7 +1576,7 @@ class PlaceAndServerTests(TransactionTestCase):
         from inventory import appearance
         zipped, made = self.theirs()
         place, machine, kept = self.kinds(self.hosting.load())
-        r = self.client.post('/settings/backups/', {'action': 'backup_upload', 'confirm-password': 'x', 'file': SimpleUploadedFile('theirs.zip', zipped.read_bytes())}, follow=True)
+        r, _ = uploaded_and_restored(self.client, 'theirs.zip', zipped.read_bytes())
         now = self.hosting.load()
         self.assertEqual({k: now[k] for k in self.OTHER}, self.OTHER)                  # the place's, every one
         self.assertEqual(self.kinds(now)[1:], (machine, kept))                          # this machine's, and how it backs up: none
@@ -1536,8 +1588,8 @@ class PlaceAndServerTests(TransactionTestCase):
         # The admin who asked is not in the backup with this password: logged out too, and told so where it is shown.
         page = r.content.decode()
         self.assertEqual((r.redirect_chain[-1][0].split('?')[0], 'id="loginform"' in page, 'Other Place' in page), ('/accounts/login/', True, True))
-        self.assertIn('Restored from the uploaded file. Applies the next time the server starts: Time zone, Session length. The previous data is kept as a '
-                      '&quot;Before restore&quot; backup, so this can be undone. Everyone has been logged out, you too: log in with an account from the backup.', page)
+        self.assertRegex(page, r'Restored the uploaded backup of [^.]+\. Applies the next time the server starts: Time zone, Session length\. The previous data is kept as a '
+                               r'&quot;Before restore&quot; backup, so this can be undone\. Everyone has been logged out, you too: log in with an account from the backup\.')
         self.assertFalse(self.client.login(username='it', password='x'))
         self.assertTrue(self.client.login(username='it', password='theirs'))
 
@@ -1678,14 +1730,13 @@ class PlaceAndServerTests(TransactionTestCase):
             shutil.copyfileobj(out, kept)
         Building.objects.create(name='Since')
         self.hosting.save({'site_name': 'Ours'})
-        r = self.client.post('/settings/backups/', {'action': 'backup_upload', 'confirm-password': 'x', 'file': SimpleUploadedFile('nested.zip', zipped.read_bytes())}, follow=True)
-        self.assertEqual(r.status_code, 200)
-        self.assertIn("Restored from the uploaded file. Its settings could not be read, so this server's were kept.", ' '.join(str(m) for m in r.context['messages']))
+        _, said = uploaded_and_restored(self.client, 'nested.zip', zipped.read_bytes())
+        self.assertRegex(said, r"^Restored the uploaded backup of [^.]+\. Its settings could not be read, so this server's were kept\.")
         self.assertEqual((list(Building.objects.values_list('name', flat=True)), self.hosting.load()['site_name']), (['Northgate'], 'Ours'))
         self.assertIn("Its settings could not be read, so this server's were kept.", self.command(zipped, with_settings=True))
 
     def test_undoing_a_restore_brings_back_this_copys_settings_even_where_backups_hold_none(self):
-        self.hosting.save({'backup_holds': ['pictures'], 'site_name': 'Ours'})
+        self.hosting.save({'backup_left_out': ['gear', 'downloads', 'settings', 'log'], 'site_name': 'Ours'})
         zipped, _ = self.theirs()
         safety = self.backups.restore(self.backups.take_in([zipped.read_bytes()]))[0]
         self.assertEqual((self.hosting.load()['site_name'], (safety / 'hosting.json').is_file()), ('Other Place', True))
@@ -1694,8 +1745,8 @@ class PlaceAndServerTests(TransactionTestCase):
 
     def test_a_backup_with_no_settings_keeps_this_servers_and_says_so(self):
         taken = self.backups.take('manual')
-        r = self.client.post('/settings/backups/', {'action': 'backup_upload', 'confirm-password': 'x', 'file': SimpleUploadedFile('db.sqlite3', (taken / 'db.sqlite3').read_bytes())}, follow=True)
-        self.assertIn("Restored from the uploaded file. It holds no settings, so this server's were kept.", ' '.join(str(m) for m in r.context['messages']))
+        _, said = uploaded_and_restored(self.client, 'db.sqlite3', (taken / 'db.sqlite3').read_bytes())
+        self.assertRegex(said, r"^Restored the uploaded backup of [^.]+\. It holds no settings, so this server's were kept\.")
 
     def test_settings_this_version_cannot_take_stay_as_they_are_and_are_named(self):
         import json
@@ -2442,7 +2493,7 @@ class LogTests(Base):
         keep = Sparing()
         self.assertFalse(keep(self.line('django.request', logging.WARNING, 'Not Found: /wp-login.php', status_code=404)))
         self.assertFalse(keep(self.line('django.request', logging.WARNING, 'Unauthorized: /api/floors/1/', status_code=401)))
-        self.assertFalse(keep(self.line('django.request', logging.WARNING, 'Forbidden: /settings/', status_code=403)))
+        self.assertFalse(keep(self.line('django.request', logging.WARNING, 'Forbidden: /settings/buildings/', status_code=403)))
         self.assertTrue(keep(self.line('django.request', logging.ERROR, 'Internal Server Error: /', status_code=500)))
         self.assertTrue(keep(self.line('geneseeer.login', logging.WARNING, 'Wrong password for "it" from 10.20.0.9')))
         self.assertTrue(keep(self.line('geneseeer.change', logging.INFO, 'it changed the room "Lab" (notes)')))
@@ -2470,7 +2521,7 @@ class LogTests(Base):
         # A flood of one sort of line does not use up another sort's allowance.
         for n in range(40):
             keep(self.line('django.security.DisallowedHost', logging.ERROR, f'Refused a request for junk{n}'))
-        self.assertTrue(keep(self.line('django.security.csrf', logging.WARNING, 'Forbidden (CSRF token missing.): /settings/')))
+        self.assertTrue(keep(self.line('django.security.csrf', logging.WARNING, 'Forbidden (CSRF token missing.): /settings/buildings/')))
 
     def test_what_the_security_checks_refuse_is_said_once_in_a_while_not_every_time(self):
         import logging

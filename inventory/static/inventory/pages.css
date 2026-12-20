@@ -9,8 +9,11 @@
   .typesample { font-size: var(--size); line-height: var(--leading-tight); }
   .box.r1 { border-radius: var(--r-1); } .box.r2 { border-radius: var(--r-2); } .box.r3 { border-radius: var(--r-3); } .box.r4 { border-radius: var(--r-4); }
   .box.d1 { box-shadow: var(--shadow-1); } .box.d2 { box-shadow: var(--shadow-2); } .box.d3 { box-shadow: var(--shadow-3); }
+  .kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--field) + var(--s-6)), 1fr)); gap: var(--s-2) var(--s-4); margin: 0; padding: 0; list-style: none; }          /* (each kind of file there is an icon for: its mark, its name, some of its endings) */
+  .kinds > li { display: flex; align-items: center; gap: var(--s-2); }
+  .kinds > li small { display: block; color: var(--ink-3); font-size: var(--text-xs); }
 
-  /* ----- Settings → Files: the drawing of each floor a map file holds, whole, in the colors the map would draw it in ----- */
+  /* ----- Settings → Buildings, a map file looked inside before it is imported: the drawing of each floor it holds, whole, in the colors the map would draw it in ----- */
   .floorplan { display: block; inline-size: 100%; max-block-size: var(--pop-tall); padding: var(--s-2); border: var(--hair) solid var(--line); border-radius: var(--r-3); background: var(--map-ground); }
   .floorplan polygon { stroke: var(--of-outline); stroke-width: var(--hair); stroke-linejoin: round; vector-effect: non-scaling-stroke; }
   .floorplan text { fill: var(--ink); font-weight: var(--weight-bold); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
@@ -80,4 +83,67 @@
   }
   @position-try --finds-over { position-area: block-start span-inline-end; margin: 0 0 var(--s-1); max-block-size: calc(100% - var(--bar) - var(--editline) - var(--s-2)); }
   @position-try --finds-over-all { position-area: block-start span-all; inset-inline: var(--s-2); justify-self: stretch; margin: 0 0 var(--s-1); max-block-size: calc(100% - var(--bar) - var(--editline) - var(--s-2)); }
+  /* Backups → Contents: the parts there is a choice about, a row each: its name (a check to read, a box to change) and how large it is now. */
+  .line .parts { display: grid; gap: var(--s-1); max-inline-size: calc(var(--field) * 1.6); margin: 0; padding: 0; list-style: none; }
+  .line .parts > li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); min-block-size: var(--control-sm); }
+  .line .parts > li > small { color: var(--ink-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .line .parts span.check { display: inline-flex; align-items: center; gap: var(--s-2); }
+  .line .parts span.check > .ico { flex: none; color: var(--main); }
+  .line .parts label.check { align-items: center; }
+  .line .parts label.check > input { margin-block-start: 0; }
+  .line .parts > li.out span.check, .line .parts > li.out span.check > .ico { color: var(--ink-3); }
+  /* Backups → Schedule: what goes with how often (on a weekday, at a time) is a word and its box: where the sentence folds, the two stay together. */
+  #schedule [data-if-every] { white-space: nowrap; }
+  select.inline.fit { inline-size: auto; }          /* (as wide as its longest choice: a time of day, "for 6 months") */
+  /* Locations: a line each: the folder, what is to be said of it, and at the line's end how much it holds and has free. The
+     lines share their columns (subgrid): where one of them can be removed, the numbers of all still stand under each other.
+     Where a line folds (a phone), the numbers go under their folder, and the locations stand apart. */
+  .line > .places { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 0; }
+  .line > .places > details.add { grid-column: 1 / -1; justify-self: start; }
+  .line > .places > p { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; margin: 0; }
+  .line > .places > p > .ico { margin-inline-end: var(--s-2); color: var(--ink-3); }
+  .line > .places > p > .where { min-inline-size: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); }
+  .line > .places > p > .where > small { margin-inline-start: auto; color: var(--ink-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .line > .places > p > label.remove { margin-inline-start: var(--s-2); }
+  @container (max-width: 30rem) {
+    .line > .places { row-gap: var(--s-3); }
+    .line > .places > p { align-items: start; }
+    .line > .places > p:not(:has(> label.remove)) > .where { grid-column: 2 / -1; }          /* (nothing to line up with here: a line without a can has its whole width) */
+    .line > .places > p > .where > small { margin-inline-start: 0; white-space: normal; }
+  }
+  /* Backups → Download asks first: the parts, each with its size at the end of its line; one a backup does not hold,
+     listed, grayed. */
+  #downloadbox label.absent { color: var(--ink-3); }
+  #downloadbox .parts { display: grid; gap: var(--s-2); margin-block-start: var(--s-2); }
+  #downloadbox h3 { display: flex; align-items: center; gap: var(--s-2); }
+  #downloadbox h3 .pick { display: flex; gap: var(--s-3); margin-inline-start: auto; font-size: var(--text-sm); font-weight: var(--weight); letter-spacing: 0; text-transform: none; }
+  #downloadbox .parts em { font-style: normal; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  #downloadbox form > p, #downloadbox form > label, #downloadbox form > div { margin-block-start: var(--s-3); }
+  #downloadbox form > .actions { justify-content: flex-end; margin-block-start: var(--s-5); }
+  #downloadbox form > .hint { text-wrap: pretty; }         /* (no word left alone on its last line) */
+  /* A backup's own page, what changed since: the models list stands last, in a body of its own, so that sorting the
+     buildings leaves it there. A line over it, as over any row that follows another: over its cells in a table, over the
+     card where the list is drawn as cards (core.css, table.stack). */
+  #differlist > tbody:has(> tr) + tbody > tr:first-child > td { border-block-start: var(--hair) solid var(--line-2); }
+  @container list (max-width: 10em) {
+    #differlist > tbody:has(> tr) + tbody > tr:first-child { border-block-start: var(--hair) solid var(--line); }
+    #differlist > tbody:has(> tr) + tbody > tr:first-child > td { border-block-start: 0; }
+  }
+  /* A backup file chosen in the bar: a button among the bar's buttons (the box to choose a file with, as tall as they are). */
+  .listbar > .tools > label.filepick { min-block-size: var(--control); border-style: solid; border-color: var(--line); background: var(--surface); font-weight: var(--weight-mid); }
+  table.list th.kept.two::after { inline-size: calc(var(--field-sm) + var(--s-5)); }          /* (the room of Put back and a Delete) */
+  table.list th.half { inline-size: 46%; }          /* (a file's name over where it was: the widest thing in its row) */
+  table.list td.changes { min-inline-size: var(--field); }          /* (what changed, in a few words: room for them on one line, or the list is cards) */
+  /* A backup's own bar says what it is: its type, then its note, which Edit makes a box where it stands. */
+  .listbar .count:has(> .grows) { flex: 1 1 0; }
+  .listbar .count > .grows { flex: 1 1 var(--field-sm); max-inline-size: var(--field); min-inline-size: 0; }
+  /* A notice of the Backups page that has its action in it (.acts: Repair, the first run's choice, the way to the deleted
+     files): its words and the buttons stand centered on one another, whichever is the taller. Where there is no room
+     for the words beside them (a phone), the buttons go under the words, at the end, and the words keep the notice's
+     width. */
+  .notice.acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); }
+  .notice.acts > div { flex: 1 1 var(--field); }
+  .notice.acts > a.btn, .notice.acts > button { flex: none; }
+  @media (max-width: 47.99rem) { .notice.acts > div { flex-basis: 100%; } }          /* (a phone: the words whole, the buttons together under them) */
+  details.fold > .tablewrap { margin-block-start: var(--s-2); }          /* (a list behind a fold: under it, as its help would be) */
 }

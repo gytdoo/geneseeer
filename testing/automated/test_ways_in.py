@@ -200,7 +200,7 @@ class EveryCookieTests(LinksBase):
         visitor = Client()
         keep(visitor.get('/accounts/login/'))
         keep(visitor.post('/accounts/login/', {'username': 'it', 'password': 'x', 'next': '/'}))        # the session, its token, the browser's mark
-        for path in ('/', '/inventory/', '/people/', '/downloads/', '/mapfiles/', '/settings/', '/settings/roomtypes/', '/settings/types/', '/settings/users/',
+        for path in ('/', '/inventory/', '/people/', '/downloads/', '/settings/buildings/', '/settings/types/rooms/', '/settings/types/', '/settings/',
                      '/settings/appearance/', '/settings/backups/', '/settings/activity/', '/settings/server/', '/accounts/password/'):
             self.assertIn(keep(visitor.get(path)).status_code, (200, 302), path)
         keep(visitor.post('/settings/server/', {'action': 'db_check'}))                    # (a page's Save without its script: what it said waits in a cookie)

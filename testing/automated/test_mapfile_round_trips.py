@@ -48,7 +48,7 @@ class MapFileRoundTrips(Base):
 
     def load(self, raw, replace=True):
         raw = raw if isinstance(raw, bytes) else json.dumps(raw).encode()
-        r = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', raw), **({'replace': 'on'} if replace else {})})
+        r = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', raw), **({'replace': 'on'} if replace else {})}, follow=True)
         return r.content.decode()
 
     def test_a_building_whose_device_has_a_file_over_a_megabyte_loads_back_from_its_own_file(self):
@@ -185,11 +185,13 @@ class MapFileRoundTrips(Base):
     def test_every_detail_comes_back_the_same_through_a_replace(self):
         self.full_building()
         before = normalized(json.loads(self.export()))
+        number = Building.objects.get(name='Northgate').pk
         said = self.load(self.export())
         self.assertIn('Imported Northgate', said)
         after = normalized(json.loads(self.export()))
         self.maxDiff = None
         self.assertEqual(after, before)
+        self.assertEqual(Building.objects.get(name='Northgate').pk, number)            # (the same building: its address, and what backups compare it by)
 
     def test_every_detail_but_pictures_and_files_comes_to_an_empty_copy(self):
         self.full_building()

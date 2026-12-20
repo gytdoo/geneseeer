@@ -18,7 +18,7 @@
      page: so each thing listed is written as a selector of its own, in a :where() of its own to weigh nothing.) */
   *, ::before, ::after { box-sizing: border-box; scrollbar-width: thin; }          /* (what scrolls within a page, the panel, a menu, a wide list, has one quiet scrollbar; the page keeps the browser's own) */
   html { scrollbar-width: auto; block-size: 100%; text-size-adjust: 100%; -webkit-text-size-adjust: 100%; scroll-padding-block-start: calc(var(--bar) + var(--s-5));
-    scrollbar-gutter: stable; }           /* (room for the scrollbar whether or not a page has one: the bar does not move from page to page) */
+    overflow-y: scroll; }           /* (the scrollbar's track whether or not a page has anything to scroll: the bar does not move from page to page, and a short page does not look cut off at its right edge) */
   body { margin: 0; min-block-size: 100%; font: var(--weight) var(--text)/var(--leading) var(--font); color: var(--ink); background: var(--ground);
     -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; scrollbar-color: var(--line-strong) transparent; }
   [hidden] { display: none !important; }
@@ -172,7 +172,7 @@
      .avatar     a person: their photo, or their initials
      .sw         a swatch of a color
      .thumb      a small picture of a model
-     .filemark   a file: its ending (EXE, PDF, BIN) where a device has its badge; one with no ending, the file icon; a picture, itself, small
+     .filemark   a file: the icon of its kind (by its ending: icons.py), where a device has its badge; a picture, itself, small
      .tagdot     a tag a file carries: a dot of its color (given as --tint), before its name
      .mark       this copy's logo ({% logo %}): its own picture, or the mark that comes with the program
                  (.plated: a picture a dark page would lose, on the plate a model's picture has there, a little beyond it) */
@@ -182,6 +182,7 @@
   /* On a color someone chose, the icon is whichever of light and dark can be read on it, worked out from the color
      itself by a browser that can (one that cannot keeps a badge's light icon and a pale tile's dark one). */
   @supports (color: oklch(from red calc(0.5 - l) 0 0)) { .minidev[style*="--tint"], .tile-icon.tinted { color: oklch(from var(--tint, var(--of-nothing)) calc((0.66 - l) * 1000) 0 0); } }
+  .tile-icon.tinted.oftag { border-color: transparent; color: var(--on-main); }          /* (a tag's square, at its heading: one ink on all seven of the tags' colors, which are the program's own. Worked out from each, the icon came out dark on two of them and light on five.) */
   .minidev { display: inline-grid; place-items: center; flex: none; inline-size: var(--badge); block-size: var(--badge); border-radius: var(--r-full); background: var(--tint, var(--of-device));
     color: var(--on-main); font-size: var(--text-xs); }
   .minidev svg { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
@@ -202,9 +203,10 @@
   .thumb, .head .headshot, .shot { background-image: linear-gradient(var(--plate), var(--plate)); }          /* (a model's picture, small or whole: on its plate, tokens.css) */
   .filemark { position: relative; display: inline-grid; place-items: center; flex: none; min-inline-size: calc(var(--badge-lg) + var(--s-2)); block-size: var(--badge-lg); padding-inline: var(--s-0); overflow: clip;
     border: var(--hair) solid var(--main-line); border-radius: var(--r-1); background: var(--main-wash); color: var(--main-ink); font: var(--weight-bold) var(--text-xs) var(--font-mono); }          /* (as wide as four letters, whatever it says: the names after it stand in one line) */
-  .filemark svg { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
+  .filemark svg { inline-size: var(--icon); block-size: var(--icon); }
   a.filemark { text-decoration: none; }
-  .filemark > img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }          /* (a picture's, over its ending: _filemark.html) */
+  .filemark > img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }          /* (a picture's, over its icon: _filemark.html) */
+  .filemark > i { display: none; font-style: normal; letter-spacing: var(--tracking-caps); }          /* (its ending, under its icon: shown where the mark has room for it, on a card and where a preview would be) */
   .tagdot { display: inline-block; flex: none; inline-size: var(--icon-sm); block-size: var(--icon-sm); border-radius: var(--r-full); background: var(--tint, var(--tag-gray));
     box-shadow: inset 0 0 0 var(--hair) var(--tag-edge); }
   .mark { display: inline-flex; flex: none; inline-size: var(--control); block-size: var(--control); color: var(--main); }
@@ -287,6 +289,11 @@
   button.done .swap > span + span { visibility: visible; }
   button.copies.done { border-color: var(--good-line); color: var(--good); }
   .copybox { position: fixed; inset-block-start: 0; inset-inline-start: 0; opacity: 0; pointer-events: none; }          /* (what a link is copied from where the browser keeps the clipboard from the page: out of sight, ui.js) */
+  /* What a copied link does (whom it lets in), said for a moment by the button that copied it (ui.js, copiedNote): the
+     note under the bar's look, where it was pressed. It is in nobody's way: a press goes through it. */
+  .copiednote { position: fixed; z-index: var(--z-over); max-inline-size: min(var(--form), calc(100vw - 2 * var(--s-3))); padding: var(--s-2) var(--s-3); border: var(--hair) solid var(--line); border-radius: var(--r-2);
+    background: var(--raised); box-shadow: var(--shadow-2); font-size: var(--text-sm); pointer-events: none; transition: opacity var(--t-3) var(--ease); animation: arrive var(--t-2) var(--ease-enter); }
+  .copiednote.going { opacity: 0; }
 
   /* ----- .ref: a mention of a thing, that leads to it -----
      A room, a building, a device, a person or a model, wherever one is named: its mark and its name, in one
@@ -320,6 +327,7 @@
   summary.head { inline-size: 100%; justify-content: flex-start; text-align: start; white-space: normal; font-weight: var(--weight); }
   summary.head:hover, details[open] > summary.head { border-color: var(--main); background: color-mix(in oklab, var(--tint, var(--main)) 16%, var(--surface)); }
   summary.head > .chev { color: var(--main-ink); }
+  .head > .headlink { flex: none; display: inline-flex; }          /* (Downloads: the link of what is open, copied by its button at the heading's end) */
   .head input.title { font-size: var(--text-md); font-weight: var(--weight-bold); }      /* the name itself, while editing */
   .head > :not(.picked) + .grow:has(input, select, textarea) { margin-inline-start: var(--out); }          /* (its boxes are out from its words, see "a box in place"; but not beside a picture that is changed, whose sign stands at its corner) */
   .head .sub > input.inline { inline-size: 100%; font-size: var(--text-sm); }          /* (and what is said under it, a person's role: a box in the size of its words) */
@@ -605,8 +613,12 @@
   .what > .filemark svg { inline-size: var(--icon); block-size: var(--icon); }
   .cells .what > .filemark { inline-size: auto; block-size: var(--badge-lg); }
   .filemark.big { min-inline-size: var(--tile); block-size: var(--tile); border-radius: var(--r-2); font-size: var(--text-sm); }
+  .filemark.big svg { inline-size: var(--icon-lg); block-size: var(--icon-lg); }
   .filemark.huge { min-inline-size: calc(var(--tile) * 2); block-size: calc(var(--tile) * 2.5); border-radius: var(--r-2); font-size: var(--text-lg); }
-  .filemark.huge svg { inline-size: var(--icon-lg); block-size: var(--icon-lg); }
+  /* Where nothing of a file can be shown (its place in a preview, its card): its icon large and drawn thinner, its ending under it. */
+  .filemark.huge, .shot.full > .filemark { align-content: center; gap: var(--s-2); }
+  .filemark.huge > i, .shot.full > .filemark > i { display: block; color: var(--ink-3); font-size: var(--text-xs); }
+  .filemark.huge svg, .shot.full > .filemark svg { inline-size: calc(var(--thumb) * 1.2); block-size: calc(var(--thumb) * 1.2); stroke-width: 1.5; }
   /* ----- .preview: what a file shows of itself, on its own level in Downloads -----
      <div class="preview"> <img> | <video> | .sound (.filemark, <audio>) | <iframe> | <pre> | .cells <table> </div>
      On a computer it has what the window leaves under the bar over it (--preview), and what is longer scrolls inside it:
@@ -789,8 +801,13 @@
   .viewswitch > label:has(> input:checked) { background: var(--surface); color: var(--main-ink); font-weight: var(--weight-bold); box-shadow: inset 0 0 0 var(--rule) var(--main); }
   .viewswitch > label:has(> input:disabled) { cursor: default; }
   .viewswitch:has(input:disabled) > label:not(:has(> input:checked)) { color: var(--ink-3); }
+  /* .which: which of a section's lists is shown (Settings → Types: the device types, the room types), where a list's
+     count stands: each said with its count, the one shown marked as a view chosen is. */
+  .viewswitch.which > a { gap: var(--s-2); font-size: var(--text-sm); }
+  .viewswitch.which > a > b { font-size: var(--text-lg); color: var(--ink); }
+  .viewswitch.which > a:not([aria-current]) > b { color: inherit; }
 
-  /* ----- .perms: a set of permissions, the same window wherever one is set (Settings → Users, a person's login) -----
+  /* ----- .perms: a set of permissions, the same window wherever one is set (Settings → Users & permissions, a person's login) -----
      .permhead: the role it has (or, for a preset, Reset to default). .permgroups: what it opens, its files, what it
      is shown and what else, side by side where there is room; .perm, one permission: its name and its choice on one
      line, a word about it under them. .permtypes: the device types it is shown, a box each, every one first. Where
@@ -913,6 +930,7 @@
      (details.also), and the tools a little closer, so that they keep to one line beside Add. */
   @container stage (max-width: 30rem) {
     .listbar .viewswitch a > span:not(.ico), .listbar .tools > details.sorts > summary > .chev { display: none; }
+    .listbar .viewswitch.which a > span:not(.ico) { display: inline; }          /* (its words say which list: they stay, where a view's are left to its icon) */
     .listbar .tools > details.also > summary > .ico + .ico { display: inline-flex; }
     .listbar .tools > details:is(.sorts, .also) > summary > span:not(.ico, .chev) { position: absolute; inline-size: var(--hair); block-size: var(--hair); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .listbar .tools { gap: var(--s-1); } .listbar .tools > details > summary, .listbar .tools > .btn { padding-inline: var(--s-2); }

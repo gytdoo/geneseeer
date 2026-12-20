@@ -2,6 +2,81 @@
 
 What each release of Geneseeer changed, newest first. `./geneseeer version` says which one a copy runs.
 
+## 1.3.0: Backups, Settings in seven sections, file icons, tags, and guests in Downloads
+
+Released 2026-12-20.
+
+Nothing in the data changes. Backup settings start as a new copy's: every day at 2:00 AM, with everything in them,
+and a **History** of 1 year; set them again on Settings → Backups if yours were otherwise. Backups made by earlier
+versions are left as they are, outside the new list: Settings → Backups counts them and can delete them all, and one
+is restored by going back to the version that made it (read
+[Backups from an earlier version](docs/backups.md#backups-from-an-earlier-version) first: the older version thins
+scheduled backups its own way). Data from the test versions before 1.0 is no longer read: a
+copy still on one updates to 1.2 first.
+
+- **Backups** have a page of their own, Settings → Backups: when the last one was taken and what has changed since,
+  whether they were verified, the room they take, and the list, each saying what changed from the one before. Each
+  backup opens a page of its own: what is different now, building by building, and how long it is kept. Upload only
+  adds a backup to the list; it is restored from its page.
+- **A backup only when something has changed,** on a **Schedule**: every hour, or every day, week or month at a time
+  you choose (every day at 2:00 AM unless changed). **Back up now** says so when nothing has.
+- **Backups thin out by age** where a number of them was kept: every backup for 2 days, one a day for 2 weeks, one a
+  week for 2 months, then one a month for as long as **History** says (3 months to for good). One taken manually,
+  uploaded, or before a restore, an update, a building replaced or an import is kept a month at least, and **Keep**
+  holds any backup until it is deleted.
+- **Deleted files** stay in the backups for as long as you choose (7 days to the whole history; 30 days unless
+  changed), listed on Settings → Backups with where each was. **Put back** puts one back where it was; **Remove**
+  takes one out of every backup at once.
+- **Put back** on a backup's page brings back one building as it was then, or the models list (models deleted since
+  are added again, those changed are set back, none is deleted), leaving everything else as it is: someone based in
+  another building stays there, and the models a building's devices used come back as they were. How things stood is
+  backed up first. After a restore, Put back from a backup taken before it finds buildings, people and files by their
+  names.
+- **Verified:** each backup is read back as it is written, and every copy of every backup each night. A damaged one is
+  repaired from a sound copy where there is one, and the page says which and what to do.
+- **What a backup holds:** pictures, device and model files, and Downloads can each be left out (in 1.2 they were one
+  part), as settings and the activity log can. The database, every building as a map file and the models list are in
+  every backup, and a backup's page downloads one building as a map file, or the models list as a catalog file, as
+  they were then.
+- A building replaced from a map file is still the same building: links to it still open it.
+
+- **Settings** has seven sections where it had nine, and opens on **Users & permissions**. Device types and room types
+  are one section, **Types**, with a switch between the two lists. The Files section is gone: a building's map file is
+  exported from its row on **Buildings** and imported with **Add building**, which shows what is in the file before
+  anything is imported; the catalog file is exported and imported on **Inventory**. The old addresses of Settings'
+  pages (`/settings/users/`, `/settings/roomtypes/`, `/mapfiles/`) are no longer pages.
+- **Guests in Downloads:** with guest access on and guests given Downloads, a public folder's link opens it in
+  Downloads for anyone, without logging in: they come in as a guest. The link is the folder's own address, so it keeps
+  working as long as the folder stays where it is and public. A guest sees only what is public: never files for people
+  signed in, which a guest given Downloads could see in 1.2, and from outside the network nothing kept in it. With
+  guest access off, links work as before, and a folder's page by its link has a **Log in** button. Guests given
+  nothing at all are not let in, so guest access is turned off then, and stays off until they are given something.
+  Guests only download: they are never given Manage of the files, have no upload limits, and a login given the Guest
+  permissions manages no building's files.
+- **File icons:** a file with no picture to show has an icon for its kind (a document, a spreadsheet, an archive, an
+  installer, a video and so on) instead of its ending in letters.
+- **Tags** work as they do on a Mac: choosing one lists every file and folder that has it, in the folders under too,
+  each saying where it is. A tag's square shows a white icon on every color.
+- **Copy link** says what the link does in a small note by the button, which goes away by itself. The heading of
+  what is open in Downloads has a small link button at its end, so a collection, a building's directory, a model, a
+  device, a folder or a tag chosen there (with what it is chosen in) can be linked from where you are.
+- **Fixed:** a page shorter than the window had no scrollbar, so going to a longer page shifted everything sideways;
+  it keeps the scrollbar's track now. On a phone, the count of accounts waiting for approval was cut off at the top.
+  A backup being thinned out or deleted when the server stopped (a power cut) could be left half removed: listed as
+  damaged, or taking room where nothing would find it. It now leaves the list first, and any rest goes at the next
+  backup.
+- **Fixed, in permissions:** Settings could be given to the Email logins preset, which handed an admin's powers to
+  everyone in People with an address and stopped anyone new from setting up an account: neither preset is ever given
+  it now, whatever a copy holds. Changing an admin's upload limit in their window made them Custom: an admin's window
+  no longer shows the limits, which are the Admin upload limits. **Exports** is offered once there is a list to export
+  (Inventory or People), a login's upload limits are at least 1 GB, the Access column counts **My files**, and the
+  Email logins row says so when their permissions open nothing.
+- **Fixed, elsewhere:** an **Address for links** that this server does not answer to made every copied link fail; Save
+  now says so. From outside the network, **In the network only** (a file's, a folder's or a default's) could be unticked, and then the whole Save was
+  refused; it can't be now. Restore offered to restore server settings from a backup that holds none. Deleted files
+  showed a "Kept until" date later than the backups holding them, and a time even where backups hold no files.
+  Downloads' Help gave upload limits to logins that can't upload.
+
 ## 1.2.0: dark mode, file previews, and every page gone over
 
 Released 2026-12-14.
@@ -23,7 +98,7 @@ folder gains `cache/`, copies of pictures made for showing, which is in no backu
   that is clicked is brought in close, however large it is. Camera views are faint until the camera is pointed at or
   opened. The legend is a button until it is pressed, on a phone too, and Layers on a phone leaves the map in sight.
 - **Print** on the map asks first: the paper, which way up, and what goes on the page (the legend, the room list,
-  devices, cables and so on). The tracing image is left off unless it is ticked. Every room is named: smaller, up a
+  devices, cables and so on). The tracing image is left off unless it is checked. Every room is named: smaller, up a
   narrow room, or by a number or letter that the room list explains, under the plan or on a page after it.
 - **Search** lists what it finds in groups (rooms, devices, people, models, files and so on), each drawn as it is
   everywhere else, with what you typed marked. A device is found by what it is ("printer"), and a room as it is said

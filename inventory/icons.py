@@ -91,7 +91,63 @@ ICONS = {
     'box': '<path d="M3.500 8L12 3.500 20.500 8v8L12 20.500 3.500 16zM3.500 8L12 12.500 20.500 8M12 12.500v8"/>',
     'logout': '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
     'close': '<path d="M6 6l12 12M18 6L6 18"/>',
+    # What stands for a file with no picture to show, by its kind (of_file):
+    'doc': '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 11h6M9 14.500h6M9 18h3"/>',
+    'sheet': '<path d="M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14"/>',
+    'slides': '<path d="M3 4h18M5 4v11h14V4M12 15v2.500M8 21l4-3.500 4 3.500"/>',
+    'code': '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.500 5l-3 14"/>',
+    'archive': '<path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/>',
+    'disc': '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.500"/>',
+    'window': '<path d="M3 5h18v14H3zM3 9.500h18M6.500 7.250h.010M9.500 7.250h.010"/>',
+    'music': '<path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/>',
+    'film': '<path d="M3 5h18v14H3zM10 9l5 3-5 3z"/>',
+    'letter': '<path d="M5 20l7-16 7 16M8 14h8"/>',
+    'database': '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.660 3.580 3 8 3s8-1.340 8-3V6M4 12c0 1.660 3.580 3 8 3s8-1.340 8-3"/>',
+    'chip': '<path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+    'mail': '<path d="M3 6h18v12H3zM3 7l9 6.500L21 7"/>',
 }
+
+# A file's kind, by its ending: the icon that stands for it where it has no picture to show (its mark in a list, on a
+# card, at its heading). The ending itself is in its name, beside the mark. One of no kind known here has the file icon.
+FILES = {
+    'doc': 'pdf doc docx docm dot dotx odt rtf pages txt text md log epub',
+    'sheet': 'xls xlsx xlsm xlsb xlt xltx ods csv tsv numbers',
+    'slides': 'ppt pptx pptm pps ppsx pot potx odp key',
+    'code': 'sh bash zsh command ps1 psm1 bat cmd vbs py js ts json xml yml yaml toml html htm css sql php rb pl lua c h cpp java cs go rs swift',
+    'archive': 'zip 7z rar tar gz tgz bz2 tbz xz txz zst cab',
+    'box': 'pkg mpkg msi msix msixbundle appx appxbundle deb rpm apk ipa snap flatpak',
+    'disc': 'dmg iso img vhd vhdx vmdk vdi ova ovf wim esd sparseimage',
+    'window': 'exe app com jar appimage run scr',
+    'music': 'mp3 wav m4a aac flac ogg oga opus wma aif aiff mid midi',
+    'film': 'mp4 m4v mov mkv avi webm wmv mpg mpeg flv 3gp',
+    'image': 'png jpg jpeg gif webp bmp tif tiff heic heif svg ico psd ai eps',
+    'letter': 'ttf otf woff woff2 ttc',
+    'key': 'pem crt cer der pfx p12 p7b csr pub asc gpg sig',
+    'gear': 'mobileconfig plist ini conf cfg config reg inf env properties',
+    'database': 'db sqlite sqlite3 mdb accdb bak dump',
+    'chip': 'bin rom hex fw firmware swi upg stk',
+    'link': 'url webloc lnk desktop',
+    'mail': 'eml msg mbox',
+    'user': 'vcf vcard',
+    'shapes': 'vsd vsdx drawio dwg dxf skp stl',
+}
+# (What each kind is called: the design reference lists them, /design/.)
+KINDS = {'doc': 'Document', 'sheet': 'Spreadsheet', 'slides': 'Presentation', 'code': 'Script or code', 'archive': 'Archive', 'box': 'Installer', 'disc': 'Disk image',
+         'window': 'Program', 'music': 'Audio', 'film': 'Video', 'image': 'Picture', 'letter': 'Font', 'key': 'Certificate or key', 'gear': 'Configuration',
+         'database': 'Database', 'chip': 'Firmware', 'link': 'Shortcut', 'mail': 'Email', 'user': 'Contact', 'shapes': 'Drawing'}
+OF_FILE = {ending: icon for icon, endings in FILES.items() for ending in endings.split()}
+
+
+def of_file(name):
+    """The icon of a file's kind, by the ending of its name, however long that is (a .mobileconfig has no ending to
+    rename around, models.split_name, and is a configuration all the same). The plain file for one not known."""
+    stem, dot, ending = str(name or '').rpartition('.')
+    return OF_FILE.get(ending.lower(), 'file') if dot and stem.strip('.') else 'file'
+
+
+def kind_of(name):
+    """What a file of this name is called (Installer, Disk image), or nothing for one not known."""
+    return KINDS.get(of_file(name), '')
 
 SVG = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
        'stroke-linejoin="round" aria-hidden="true">{}</svg>')

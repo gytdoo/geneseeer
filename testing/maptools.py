@@ -740,7 +740,7 @@ def main():
               (width(), q("document.documentElement.scrollWidth"), q("document.querySelector('.side').style.inlineSize")), (700, 700, ''))
         page.size(1500, 900)
         page.wait(0.6)
-        page.go('/settings/')
+        page.go('/settings/buildings/')
         check('...and every page has the panel as wide, from when it is first drawn', (width(), q("document.documentElement.style.getPropertyValue('--side')")), (640, '640px'))
         page.go('/', settle=3.0)
         mid = json.loads(q(FREE))
@@ -1018,7 +1018,7 @@ def main():
             bid = int(key[1:])
             settings = lambda fields: json.loads(q("(async () => { const body = new FormData(); body.set('csrfmiddlewaretoken', window.UI.csrf());"
                                                    + ''.join(f' body.set({json.dumps(k)}, {json.dumps(v)});' for k, v in fields.items())
-                                                   + " const r = await fetch('/settings/', { method: 'POST', body, headers: { 'X-Requested-With': 'fetch' } }); return JSON.stringify(await r.json().catch(() => ({}))); })()"))
+                                                   + " const r = await fetch('/settings/buildings/', { method: 'POST', body, headers: { 'X-Requested-With': 'fetch' } }); return JSON.stringify(await r.json().catch(() => ({}))); })()"))
             settings({f'b{bid}-newfloor': 'Check floor'})
             page.go(f'/?building={bid}', settle=3.0)
             probe = q("JSON.parse(document.getElementById('config').textContent).floors.find((f) => f.name === 'Check floor')?.id || 0")
@@ -3460,12 +3460,12 @@ def main():
         # ---- a floor drawn by hand, from nothing: there is ground about it for the next room, and nothing moves by itself
         page.size(1500, 900)
         page.editing(True)
-        page.go('/settings/', settle=0.8)
-        OURS = """fetch('/settings/').then((r) => r.text()).then((text) => { const page = new DOMParser().parseFromString(text, 'text/html'); const number = (box) => box?.name.match(/[0-9]+/)[0];
+        page.go('/settings/buildings/', settle=0.8)
+        OURS = """fetch('/settings/buildings/').then((r) => r.text()).then((text) => { const page = new DOMParser().parseFromString(text, 'text/html'); const number = (box) => box?.name.match(/[0-9]+/)[0];
             return JSON.stringify([...page.querySelectorAll('textarea[name^=b][name$=-name]')].filter((box) => box.value === 'Map check').map(number).map((b) => [b, number(page.querySelector(`#floors${b} [name^=floor]`))])); })"""
         ours_now = lambda: json.loads(q(OURS))          # (each building of that name, and its floor)
         sent = lambda field, value: (q("(() => { const body = new FormData(); body.append('csrfmiddlewaretoken', UI.csrf()); " + f"body.append({json.dumps(field)}, {json.dumps(value)}); "
-                                       "return fetch('/settings/', { method: 'POST', body, headers: { 'X-Requested-With': 'fetch' } }).then((r) => r.status); })()"), page.wait(0.5))
+                                       "return fetch('/settings/buildings/', { method: 'POST', body, headers: { 'X-Requested-With': 'fetch' } }).then((r) => r.status); })()"), page.wait(0.5))
         boxes = lambda: json.loads(q("JSON.stringify([...document.querySelectorAll('#map path[role=button]')].map((p) => p.getBoundingClientRect()).map((r) => [r.left, r.top, r.width, r.height]))"))
         still = lambda a, b, by=1.5: len(a) == len(b) and all(abs(x - y) <= by for one, other in zip(a, b) for x, y in zip(one, other))
 
@@ -3510,7 +3510,7 @@ def main():
         finally:                                  # (a building with rooms is not deleted: they go first)
             for building, floor in ours:
                 q(f"fetch('/api/floors/{floor}/').then((r) => r.json()).then((f) => Promise.all(f.rooms.map((room) => fetch(`/api/rooms/${{room.id}}/`, {{ method: 'DELETE', headers: {{ 'X-CSRFToken': window.UI.csrf() }} }})))).then((all) => all.length)")
-            page.go('/settings/', settle=0.8)
+            page.go('/settings/buildings/', settle=0.8)
             for building, floor in ours:
                 sent(f'b{building}-remove', 'on')
         check('...and the building is deleted again with them', ours_now(), [])

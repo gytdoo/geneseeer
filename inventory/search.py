@@ -47,7 +47,7 @@ def tile(icon, color=''):
 
 def filemark(f, thumb):
     """A file's mark, its small picture in the place of it (thumb), as _filemark.html draws it."""
-    return f'<span class="filemark">{f"""<img src="{escape(thumb)}" alt="" loading="lazy">""" if thumb else ""}{escape(f.ending) or icons.svg("file")}</span>'
+    return f'<span class="filemark">{f"""<img src="{escape(thumb)}" alt="" loading="lazy">""" if thumb else ""}{icons.svg(icons.of_file(f.filename))}</span>'
 
 
 def place(thing, see=None):

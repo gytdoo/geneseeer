@@ -160,8 +160,8 @@ and imported back, a list changes nothing.
 ## Email addresses
 
 If Email is empty, the address defaults to first initial + last name at the default email domain, which is set in
-Settings → Users, in plain letters, as a mail system writes them: jnunez@ for José Núñez, lkowalski@ for Łukasz
-Kowalski. A name with no such letter (one written in another script) has no default: type the address in.
+Settings → Users & permissions, in plain letters, as a mail system writes them: jnunez@ for José Núñez, lkowalski@ for
+Łukasz Kowalski. A name with no such letter (one written in another script) has no default: type the address in.
 
 An address that two people would both be given this way (carkwright@ for Cedric and for Charlotte Arkwright) is shown as
 neither's: type the real ones in. While email logins are on, one that a person's login holds stays theirs: if

@@ -101,6 +101,8 @@ def system_zone():
 
 
 # key: (default, when it applies, label)
+EVERY = ('hour', 'day', 'week', 'month')                    # how often a backup is taken (backup_every)
+PARTS = ('pictures', 'gear', 'downloads', 'settings', 'log')  # what a backup can leave out; its database, buildings and models list it always holds (backup_left_out)
 FIELDS = {
     'port': (8000, 'restart', 'Port'),
     'listen': ('all', 'restart', 'Listen on'),
@@ -115,18 +117,22 @@ FIELDS = {
     'session_days': (14, 'restart', 'Session length'),
     'throttle_tries': (8, 'now', 'Failed logins allowed'),
     'throttle_minutes': (10, 'now', 'Lockout time'),
-    'backup_hours': (24, 'now', 'Backup interval'),
-    'backup_keep': (30, 'now', 'Scheduled backups kept'),
-    'backup_holds': (['pictures', 'settings', 'log'], 'now', 'Backup contents'),          # besides the database: any of pictures (and the files to download with them), settings, log (all of them to begin with: one backup is the whole setup)
+    'backup_every': ('day', 'now', 'Schedule'),               # how often a backup is taken, where something has changed (EVERY): see inventory/backups.py, due
+    'backup_weekday': ('0', 'now', 'Day of the week'),         # with every week: '0' Sunday ... '6' Saturday
+    'backup_monthday': ('1', 'now', 'Day of the month'),       # with every month: '1' ... '28', or 'last'
+    'backup_at': ('2', 'now', 'Time of day'),                  # with every day, week or month: the hour, '0' ... '23'
+    'backup_left_out': ([], 'now', 'Backup contents'),         # any of PARTS that backups go without (none to begin with: one backup is the whole setup, and so is a part added later)
     'backup_places': ([], 'now', 'Backup locations'),       # folders besides the data folder's own: see inventory/backups.py
-    'email_domain': ('', 'now', 'Email domain'),             # set on Settings → Users: bbob@<this> for Big Bob
+    'backup_history': ('1y', 'now', 'History'),              # how long one backup a month is kept (HISTORY): see inventory/backups.py, thin
+    'backup_deleted': ('30', 'now', 'Deleted files'),          # how many days a file deleted from Geneseeer stays in the backups (DELETED; '0': as long as they do): backups.prune
+    'email_domain': ('', 'now', 'Email domain'),             # set on Settings → Users & permissions: bbob@<this> for Big Bob
     'email_logins': (False, 'now', 'Email logins'),          # everyone in People with an address of their own may log in with it (inventory/logins.py)
     'email_approval': (True, 'now', 'Approval of new accounts'),        # while on (as a new copy starts), an email login set up waits for an admin's approval (inventory/logins.py)
     'admin_file_each': (100, 'now', 'Admin max file size'),          # in GB: an admin's room for uploads (everyone else's is their permissions: Role.file_each)
     'admin_files_all': (None, 'now', 'Admin storage quota'),               # in GB, or None: no limit (Role.files_all)
-    # Who a file's link lets in, for a file with no access of its own, by its collection (set on Settings → Users; see
-    # inventory/links.py): public, signed (the logins that may see it) or admins; and whether one anyone with the link
-    # may open is for the network alone
+    # Who a file's link lets in, for a file with no access of its own, by its collection (set on Settings → Users &
+    # permissions; see inventory/links.py): public, signed (the logins that may see it) or admins; and whether one
+    # anyone with the link may open is for the network alone
     'access_general': ('public', 'now', 'General files'),
     'access_buildings': ('public', 'now', "Buildings' files"),
     'access_gear': ('signed', 'now', 'Devices & models files'),
@@ -153,8 +159,13 @@ FIELDS = {
 PLACE = ('site_name', 'logo', 'color_main', 'color_highlight', 'cable_colors', 'email_domain', 'email_logins', 'email_approval',
          'admin_file_each', 'admin_files_all', 'access_general', 'access_buildings', 'access_gear', 'access_own', 'inside_general',
          'inside_buildings', 'inside_gear', 'inside_own', 'session_days', 'throttle_tries', 'throttle_minutes', 'timezone',
-         'backup_hours', 'backup_keep', 'backup_holds')
+         'backup_every', 'backup_weekday', 'backup_monthday', 'backup_at', 'backup_left_out', 'backup_history', 'backup_deleted')
 MACHINE = ('port', 'listen', 'hosts', 'link_address', 'certificate', 'certificate_key', 'proxy', 'hsts', 'update_source', 'backup_places')
+# How backups are kept: no part of what they hold (backup_contents.fingerprint), and never restored from one (backups.chosen:
+# a shorter History put back would delete the backups taken since, at once).
+BACKUP_SETTINGS = ('backup_every', 'backup_weekday', 'backup_monthday', 'backup_at', 'backup_left_out', 'backup_places', 'backup_history', 'backup_deleted')
+HISTORY = ('3m', '6m', '1y', '2y', '5y', 'forever')         # how long one backup a month is kept: 3 months ... 5 years, or for good
+DELETED = ('7', '30', '90', '365', '0')                     # days a deleted file stays in the backups ('0': as long as the backups holding it)
 LISTEN = {'all': '0.0.0.0', 'local': '127.0.0.1'}
 # What each collection's default access may be. Everyone's own files are never admins only by default: that would keep
 # each login from its own.
@@ -261,7 +272,7 @@ geneseeer) holds none of it, so replacing the program with a newer one changes n
 db.sqlite3      Everything that was entered: buildings, floors, rooms, devices, wiring, people,
                 models and accounts. It is one database; there is no file for each building.
                 To have a building as a file of its own, export it as a map file
-                (Settings > Files, or: geneseeer map export).
+                (Settings > Buildings, the download button in its row, or: geneseeer map export).
 db.sqlite3.damaged-DATE    A database that could not be read, set aside by a restore instead of
                 being written over. Delete it once nothing more is wanted from it.
 media/          Pictures: tracing images, photos, model pictures and the logo.
@@ -270,10 +281,17 @@ files/          Files kept to be downloaded (Downloads): drivers, installers, fi
                 given here; its own name is in the database.
 backups/        Backups: scheduled (daily unless changed), manual and uploaded ones, and one taken before
                 each restore, each building replaced from a map file, each import of contacts that updates
-                people already here, and each update that converts the data.
+                people already here, and each update that converts the data. One is taken only when
+                something has changed since the newest.
                 Each is laid out like this folder, plus backup.json: when and why it was taken, by which
-                version and installation, what it holds, and its seal, which shows it was made here.
+                version and installation, what it holds, and its seal, which shows it was made here;
+                maps/, models.json.gz and contents.json.gz: each building as a map file, the models list,
+                and the pictures and files it needs; and marks.json, where there is one: what has been
+                said of it since (the type it was marked with, when it was last found to hold the data as
+                it stands, Keep, a note, and the deleted files taken out of it once their time was up).
 backups/.lock   Lets backups and restores take turns, one at a time. It stays when none is under way.
+backups/checked.json  When each backup in each location was last verified (read back as it was
+                written, and every night), and what was found wrong with it.
 hosting.json    Settings: port, host names, HTTPS, updates, backups, logging in, files' access, and the
                 name and colors.
 geneseeer.log   The activity log (.log.1 and .log.2 are the files before it).
@@ -395,12 +413,23 @@ def clean(values):
     out['session_days'] = whole('session_days', 1, 365, 'Session length must be 1 to 365 days.')
     out['throttle_tries'] = whole('throttle_tries', 3, 100, 'Failed logins allowed must be 3 to 100.')
     out['throttle_minutes'] = whole('throttle_minutes', 1, 1440, 'Lockout time must be 1 to 1440 minutes.')
-    out['backup_hours'] = whole('backup_hours', 1, 720, 'Backup interval must be 1 to 720 hours.')
-    out['backup_keep'] = whole('backup_keep', 1, 1000, 'Scheduled backups kept must be 1 to 1000.')
-    holds = values.get('backup_holds')
-    if not isinstance(holds, list) or not set(holds) <= {'pictures', 'settings', 'log'}:
-        raise ValueError('Backup contents can include pictures, settings and log.')
-    out['backup_holds'] = [key for key in ('pictures', 'settings', 'log') if key in holds]
+    for key, allowed, wrong in (('backup_every', EVERY, 'Backups are taken every hour, day, week or month.'),
+                                ('backup_weekday', [str(n) for n in range(7)], 'The day of the week must be Sunday to Saturday.'),
+                                ('backup_monthday', [str(n) for n in range(1, 29)] + ['last'], 'The day of the month must be the 1st to the 28th, or the last.'),
+                                ('backup_at', [str(n) for n in range(24)], 'The time of day must be a whole hour.')):
+        out[key] = str(values.get(key))
+        if out[key] not in allowed:
+            raise ValueError(wrong)
+    out['backup_history'] = values.get('backup_history')
+    if out['backup_history'] not in HISTORY:
+        raise ValueError('History must be 3 months, 6 months, 1 year, 2 years, 5 years or Forever.')
+    out['backup_deleted'] = values.get('backup_deleted')
+    if out['backup_deleted'] not in DELETED:
+        raise ValueError('Deleted files are kept 7, 30, 90 or 365 days, or as long as the backups that hold them.')
+    left = values.get('backup_left_out')
+    if not isinstance(left, list) or not set(left) <= set(PARTS):
+        raise ValueError('Backups can leave out pictures, device and model files, downloads, settings and the activity log.')
+    out['backup_left_out'] = [key for key in PARTS if key in left]
     places = values.get('backup_places') or []
     if not isinstance(places, list) or not all(isinstance(p, str) for p in places) or len(places) > 20:
         raise ValueError('Backup locations must be a list of up to 20 folders.')

@@ -7,7 +7,7 @@ admin's login there (its password: GENESEEER_PASSWORD, or it is asked for). It c
 address, sees that nothing People has for them is shown on the way, enters a few things (a phone number, a photo),
 looks at the bar the new login has (My files, My profile, the Edit switch only where something can be changed, its
 place kept elsewhere), changes the phone number on the profile and saves it, and logs out. Where new accounts wait
-for approval, the account waits first, and the admin approves it on Settings → Users. Then, as the admin, it resets
+for approval, the account waits first, and the admin approves it on Settings → Users & permissions. Then, as the admin, it resets
 the password, so the copy is left as it was found but for the phone number and photo. Run it against a copy for
 trying things, with email logins on, once with New accounts wait for approval off and once with it on. A browser
 must be listening first: see browser.py.
@@ -63,11 +63,11 @@ def main():
         q("document.querySelector('form.flow button[type=submit]').click()")
         page.wait(2.5)
         if approval:
-            # ---- it waits: nobody is let in until the admin approves it, on Settings → Users
+            # ---- it waits: nobody is let in until the admin approves it, on Settings → Users & permissions
             check('Set up account says it waits for approval, and logs nobody in',
                   (q("document.querySelector('main').textContent.includes('waiting for approval')"), q("!!document.querySelector('.topbar details.who')")), (True, False))
             page.login(admin, admins)
-            page.go('/settings/users/', settle=1.5)
+            page.go('/settings/', settle=1.5)
             row = f"[...document.querySelectorAll('#waiting tbody tr')].find((tr) => tr.textContent.replace(/\\s+/g, '').includes({address.lower()!r}))"
             check('the admin sees it under Waiting for approval, with what they entered', q(f"({row})?.textContent.includes('555-0144') ?? null"))
             q(f"({row}).querySelector('button[name=approve]').click()")

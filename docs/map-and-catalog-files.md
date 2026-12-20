@@ -3,12 +3,13 @@
 # Map files and catalog files
 
 Buildings and models are stored only in the data folder, never in the app or the binary, so a copy of the app contains
-nothing about your organization. They move between installations as files (Settings → Files):
+nothing about your organization. They move between installations as files, which an admin exports and imports where
+the things themselves are listed:
 
-| File | What it holds |
-|:---|:---|
-| **Map file** (`.json`) | One building: floors, rooms, people, devices, wiring, storage, camera views and the links to devices' own pages |
-| **Catalog file** (`.zip`) | The models and their pictures, each model with the catalog ID it keeps wherever it goes |
+| File | What it holds | Where |
+|:---|:---|:---|
+| **Map file** (`.json`) | One building: floors, rooms, people, devices, wiring, storage, camera views and the links to devices' own pages | Settings → Buildings: the download button in the building's row exports it; **Add building**, then **Import a map file**, imports one |
+| **Catalog file** (`.zip`) | The models and their pictures, each model with the catalog ID it keeps wherever it goes | Inventory: **Catalog file** in the Export menu exports it; **Add model**, then **Import a catalog**, imports one |
 
 **On this page**
 
@@ -32,11 +33,14 @@ category the file has for it.
 
 ### Previewing and importing
 
-**Preview** draws a map file's contents without importing it. Importing adds the building (Edit on or not), or, with
-Edit on, replaces a building of the same name (however it is capitalized) if you choose Replace; with Edit off the
-preview says **Turn on Edit** where Replace would be, and turning it on leaves the preview as it is. A preview has an
-address of its own, which shows it again (to an admin) for as long as the file is kept: until it is imported, and at
-least a day.
+A map file chosen with **Import a map file** (in **Add building**, on Settings → Buildings) is looked inside first:
+its preview is drawn over the list of buildings, and nothing is imported yet. **Import** then adds the building (Edit
+on or not). Where a building of the same name is here already (however it is capitalized), the button is **Replace**,
+which is Edit's: with Edit off the preview says **Turn on Edit** where Replace would be, and turning it on leaves the
+preview as it is. **Cancel** closes the preview. A preview has an address of its own, which shows it again (to an
+admin) for as long as the file is kept: until it is imported, and at least a day.
+
+Exporting changes nothing, and needs no Edit: the download button in a building's row saves its map file.
 
 ### People in a map file
 
@@ -67,13 +71,17 @@ up-to-date one. A file saved by an editor that begins it with a UTF-8 mark is re
 
 Replacing a building from a map file backs up the data first (listed as **Before replacing a building**). The import
 then says what went with the building as it was because the file does not name it (files kept with its devices and
-pictures added since the file was made), and whom it added to People (someone deleted since).
+pictures added since the file was made), and whom it added to People (someone deleted since). The building replaced
+is still the same one: links to it still open it, and the backups know it as it was. **Put back** on a backup's page
+(see [Backups](backups.md)) replaces a building the same way, from the map file the backup holds.
 
 ## Catalog files
 
 A **catalog file** (`.zip`) contains the models and their pictures, each model with the catalog ID it keeps wherever
-it goes. Importing only adds: new models are added (with their IDs), and existing models, found by ID or else by name,
-gain any missing picture, notes or links; a model renamed on one installation is still found on another.
+it goes. It is exported and imported on Inventory, by an admin: **Catalog file** in the list's Export menu, and
+**Import a catalog** in **Add model**, which brings the file in as soon as it is chosen (Edit on or not). Importing
+only adds: new models are added (with their IDs), and existing models, found by ID or else by name, gain any missing
+picture, notes or links; a model renamed on one installation is still found on another.
 
 The pictures are converted first, each once however many models it is given to, and the models worked out, while
 everyone else goes on working; the models are then written in one short step (a catalog of 250,000 models in some 11
@@ -88,7 +96,7 @@ A file is refused, saying which, before anything is converted, if it holds any o
 
 Of a model's links and of its supplies, the first 100 are imported, and the import says which models had more. A file
 that cannot be imported whole changes nothing. Whatever an installation saves as a catalog file it imports: a catalog
-larger than a file holds is not saved, and Files says why.
+larger than a file holds is not saved, and Inventory says why.
 
 ## Files to import on the first run
 

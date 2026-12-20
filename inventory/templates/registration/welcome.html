@@ -17,7 +17,7 @@ says so to whoever opens it again.{% endcomment %}
     {# (What a backup restored here said, where it had no admin account: one is made here still.) #}
     {% include 'inventory/_messages.html' %}
     {# (Said alike of a new installation and of one restored from a backup with no admin account in it.) #}
-    <p><b>Welcome.</b> Nobody can log in here yet. Create the admin account to get started. More accounts can be added later in Settings → Users.</p>
+    <p><b>Welcome.</b> Nobody can log in here yet. Create the admin account to get started. More accounts can be added later in Settings → Users &amp; permissions.</p>
     {% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
     <form method="post" class="flow">
       {% csrf_token %}
@@ -31,7 +31,7 @@ says so to whoever opens it again.{% endcomment %}
   {% if not spent %}
   <section class="card">
     <header><h2>{% icon 'upload' %} Moving from another server?</h2></header>
-    <p>Restore a backup downloaded from Settings → Backups. Its buildings, people, files and accounts come back, with its name, look and Users settings, and you log in with an account from it.</p>
+    <p>Restore a backup downloaded from Settings → Backups. Its buildings, people, files and accounts come back, with its name, look and Users &amp; permissions settings, and you log in with an account from it.</p>
     {% if restore_error %}<p class="notice bad" role="alert"><strong>Not restored.</strong> {{ restore_error }}</p>{% endif %}
     {# (Dropped on its box or chosen, the backup goes up at once, and the box says how far it has got: welcome.js. Without the script, its button sends it.) #}
     <form method="post" enctype="multipart/form-data" class="flow" data-restore>

@@ -55,7 +55,7 @@ class Everything:
     hidden_buildings = all_types = True
     details = wiring = addresses = people_email = people_phone = equipment = exports = settings = True
     own_files = False               # (My files is an admin's own switch, Account.own_files: off for one just made an admin)
-    file_each = property(lambda self: hosting.load()['admin_file_each'])           # (an admin's room for uploads: Settings → Users)
+    file_each = property(lambda self: hosting.load()['admin_file_each'])           # (an admin's room for uploads: Settings → Users & permissions)
     files_all = property(lambda self: hosting.load()['admin_files_all'])
 
     def values(self):
@@ -131,8 +131,9 @@ def called(user):
 
 def has_my_files(user):
     """Whether a login has My files: files of its own, kept for it, which it manages. Its permissions say
-    (Role.own_files); an admin's own switch does for an admin (Account.own_files, set on Settings → Users). Never the
-    guest's, whom anyone can be. Turned off, a login's files are kept, out of its sight: only admins have them then."""
+    (Role.own_files); an admin's own switch does for an admin (Account.own_files, set on Settings → Users &
+    permissions). Never the guest's, whom anyone can be. Turned off, a login's files are kept, out of its sight: only
+    admins have them then."""
     found = role(user)
     if found is None or is_guest(user):
         return False
@@ -171,8 +172,9 @@ def everything(user):
 
 def is_admin(user):
     """Whether a login may use Settings, and do everything an admin does there: an admin's (Django's is_staff), or
-    any whose permissions have Settings, but for the Guest preset's (guestlike): anyone can be the guest."""
-    return has(user, 'settings') and not guestlike(user)
+    any whose permissions of its own have Settings. Never a preset's: anyone can be the guest, and the Email logins
+    preset is everyone in People with an address (permissions.NOT_OFFERED)."""
+    return has(user, 'settings') and getattr(role(user), 'key', None) not in (GUEST, EMAIL)
 
 
 def guestlike(user):
@@ -188,9 +190,12 @@ def is_guest(user):
 def can(user, part, need='view'):
     """Whether a login may look at (need 'view': for files, download) or change ('edit': for files, manage) a
     part of the app: 'map', 'inventory', 'people', 'downloads', 'device_files'. (A login's own files, and a building's
-    directory, are not parts of their own: downloads.sees and manages.)"""
+    directory, are not parts of their own: downloads.sees and manages.) Files are never managed with the Guest preset's
+    permissions, whatever a copy holds (permissions.GUEST_MOST): anyone can be the guest, who has no files of its own."""
     found = role(user)
     if not found:
+        return False
+    if need == 'edit' and part in ('downloads', 'device_files') and guestlike(user):
         return False
     return LEVEL[getattr(found, part)] >= LEVEL[need]
 
@@ -199,7 +204,7 @@ def changes_anything(user):
     """Whether a login may change anything in a part of the app: only one that may is let send more than a form's
     worth (but for a photo of its own: security.Limits). (Its own files, and a building's it manages, a login sends to Downloads alone: security.Limits.UPLOADS.)"""
     found = role(user)
-    return bool(found) and (is_admin(user) or any(getattr(found, part) == 'edit' for part in Role.PARTS))
+    return bool(found) and (is_admin(user) or any(can(user, part, 'edit') for part in Role.PARTS))
 
 
 def picks_models(user):
@@ -247,7 +252,7 @@ def visible_to(user):
     found = role(user)
     if found is None:
         return Sight()
-    see = Sight([False, True] if (found.hidden_buildings or found.settings) and not guestlike(user) else [False])
+    see = Sight([False, True] if (found.hidden_buildings and not guestlike(user)) or is_admin(user) else [False])
     if not found.all_types:
         try:
             see.types = found._types
@@ -321,15 +326,16 @@ def home(user):
 # The sections of Settings, in the order they are listed: (the name of its address, its icon, what it is called,
 # what it holds). The panel of every Settings page is drawn from this, as a stack (stack.py): its heading is the
 # section, full size where it stands among the others. Never folded: all of them are wanted in sight.
-SETTINGS = [('settings', 'building', 'Buildings', 'Floors, tracing images, hidden ones'),
-            ('settings_room_types', 'door', 'Room types', 'Colors and behavior'),
-            ('settings_types', 'shapes', 'Device types', 'Icons, colors, behavior'),
-            ('settings_users', 'key', 'Users', 'Accounts, permissions, logging in'),
+SETTINGS = [('settings', 'key', 'Users & permissions', 'Accounts, roles, logging in'),
+            ('settings_buildings', 'building', 'Buildings', 'Floors, hidden ones, map files'),
+            ('settings_types', 'shapes', 'Types', 'Devices and rooms'),
             ('settings_appearance', 'palette', 'Appearance', 'Name, logo, colors'),
-            ('map_files', 'file', 'Files', 'Map files and the catalog'),
             ('settings_backups', 'clock', 'Backups', 'Copies of everything, restoring'),
             ('server', 'server2', 'Server', 'Address, updates, status'),
             ('activity', 'pulse', 'Activity', 'Logins, changes, problems')]
+
+# A page of a section that is not the section's first: the name of its address, and its section's.
+PART_OF = {'settings_room_types': 'settings_types', 'settings_backup': 'settings_backups'}
 
 # The pages where something can be changed, by the name of their address, and the parts whose Edit (Manage, for
 # files) changes something there. The Edit switch is offered on a page only to a login that may change something on it:
@@ -345,7 +351,7 @@ def editable(request):
     user = request.user
     match = getattr(request, 'resolver_match', None)
     name = getattr(match, 'url_name', None)
-    if is_admin(user) and (name == 'person' or any(name == page for page, *_ in SETTINGS)):
+    if is_admin(user) and (name == 'person' or any(PART_OF.get(name, name) == page for page, *_ in SETTINGS)):
         return True
     if name == 'person' and own_person(user) and own_person(user) == match.kwargs.get('pk'):
         return True
@@ -406,12 +412,23 @@ def pages(request):
         return {}
     def sections():             # (worked out when a page draws them: the Settings pages do, and no other)
         choices = [stack.choice(f'section:{url}', url, label, sub=sub, icon=icon) for url, icon, label, sub in ((reverse(name), *rest) for name, *rest in SETTINGS)]
-        for c in choices:           # (Users says how many wait for approval there, while any do)
-            if c['url'] == reverse('settings_users') and waiting():
+        for c in choices:           # (Users says how many wait for approval there, while any do; Backups, that they need attention)
+            if c['url'] == reverse('settings') and waiting():
                 c.update(due=waiting(), due_said='waiting for approval')
-        here = next((c['key'] for c in choices if c['url'] == request.path), None)
+            if c['url'] == reverse('settings_backups') and backup_trouble():
+                c.update(due='!', due_said='the backups need attention')
+        part = getattr(getattr(request, 'resolver_match', None), 'url_name', None)
+        at = reverse(PART_OF[part]) if part in PART_OF else request.path
+        here = next((c['key'] for c in choices if c['url'] == at), None)
         return stack.stack([], choices, here, fold=False) if here and is_admin(user) else None
     counted = []
+
+    def backup_trouble():       # (whether the backups need an admin's attention: failing, damaged or a location away, backups.trouble; said by the bar's Settings on every page)
+        if not troubled:
+            from . import backups
+            troubled.append(bool(is_admin(user) and backups.trouble_lately()))
+        return troubled[0]
+    troubled = []
 
     def waiting():              # (how many email logins wait for approval, for an admin alone: asked once, where a page says it, the bar's Settings and Settings' Users)
         if not counted:
@@ -432,7 +449,7 @@ def pages(request):
             'editable': editable(request), 'editing': editing(request), 'edits_somewhere': edits_somewhere(user), 'my_files': my_files(user),
             'switched': editable(request) and cookie(request, 'switched') == '1', 'settings_stack': SimpleLazyObject(sections),
             'start': SimpleLazyObject(lambda: home(user)),          # (where it starts, for a page that leads back there: one not found, one refused)
-            'links_base': SimpleLazyObject(links_base), 'waiting_logins': waiting}
+            'links_base': SimpleLazyObject(links_base), 'waiting_logins': waiting, 'backup_trouble': backup_trouble}
 
 
 def links_base():

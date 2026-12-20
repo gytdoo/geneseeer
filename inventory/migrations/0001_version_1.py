@@ -2,9 +2,8 @@
 the two presets, Email logins and Guest, as models.Role.DEFAULTS has them; and the catalog's first mark,
 models.CatalogVersion). Its name is one no step before 1.0 had, so that nothing older is ever taken for it.
 
-Never edit it. The copies that ran the betas are recorded as having taken it (backups.moved), as it makes exactly the
-tables the last beta's steps made, which a test holds it to (backups.LAST_BETAS_TABLES). A change to the models is a
-step of its own, after this one."""
+Never edit what it does: every copy since 1.0 is recorded as having taken it, and a test holds it to the tables they
+have (test_migrations). A change to the models is a step of its own, after this one."""
 import uuid
 
 import django.core.validators

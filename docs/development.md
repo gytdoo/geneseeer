@@ -73,7 +73,7 @@ A release of a build is made with `deploy/release.py`: see [Publishing a release
 | Model pages; catalog files | `inventory/models_page.py`, `inventory/catalog.py` |
 | Excel, CSV and PDF exports | `inventory/exports.py` |
 | People as contacts: vCard, Google and Outlook CSV out; contact lists read, previewed and imported | `inventory/contacts.py` |
-| Map files; the Files page | `inventory/mapfile.py`, `inventory/mapfile_page.py` |
+| Map files; what a map file or a catalog file is exported by and imported through | `inventory/mapfile.py`, `inventory/mapfile_page.py` |
 | Downloads: the page, a device's files from the map, taking files in and handing them out, who may have and change each place's files; each file's checksum, and the disk, as it arrives; files and folders carried onto a folder | `inventory/downloads_page.py`, `inventory/downloads.py`, `inventory/uploads.py`, and in the browser `files.js` |
 | A file's preview, and the small pictures in lists: what each kind of file is shown as, how much of it is read, the copies of pictures | `inventory/previews.py`, `_preview.html`, `_filemark.html`, and in the browser `ui.js` |
 | Downloads' addresses: each file's and folder's path, and what a path is read back as | `inventory/paths.py` |
@@ -83,9 +83,10 @@ A release of a build is made with `deploy/release.py`: see [Publishing a release
 | Model picker | `inventory/static/inventory/picker.js` |
 | Names asked for as they are wanted: rooms and people offered in a box, and a box that finds people and local accounts as it is typed | `inventory/static/inventory/names.js` |
 | Picture conversion to WebP | `inventory/pictures.py` |
-| Settings pages: buildings, room types, device types, users, appearance | `inventory/settings_page.py` |
+| Settings pages: Users & permissions, Buildings, Types, Appearance | `inventory/settings_page.py` |
 | The permissions window, the same for every login and both shared roles: drawing it, reading what a Save sent of it, giving a login its role | `inventory/permissions.py`, `inventory/templates/inventory/_perms.html` |
-| Settings pages: Server, Backups, Activity | `inventory/server_page.py`, `inventory/backups.py`, `inventory/activity_page.py` |
+| Settings pages: Server, Backups, Activity | `inventory/server_page.py`, `inventory/backups_page.py` (with `static/inventory/backups.js`), `inventory/activity_page.py` |
+| Backups: taking, thinning, verifying, repairing, restoring; what each holds and what changed; putting back one part | `inventory/backups.py`, `inventory/backup_contents.py`, `inventory/put_back.py` |
 | The `geneseeer` command; server settings file; web server and the app as it is handed to it; tray icon; updates, and whose signed releases they take; third-party licenses | `config/cli.py`, `config/hosting.py`, `config/web.py`, `config/wsgi.py`, `config/tray.py`, `config/update.py`, `config/signing.py`, `config/notices.py` |
 | Icons and the built-in mark; template tags (icons, help blocks, sortable headings, linked chips, asset URLs, name and logo) | `inventory/icons.py`, `inventory/templatetags/assets.py` |
 | What single pages add to the core; what is drawn on the map and floats over it | `inventory/static/inventory/pages.css`, `map.css` (the map library's own styles are brought into their layer by the map's page, `map.html`) |

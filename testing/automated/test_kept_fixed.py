@@ -57,7 +57,7 @@ class RegressionTests(Base):
         jack = self.send('post', '/api/jacks/', {'floor': self.floor.id, 'x': 5, 'y': 15, 'route': [[5, 2], [2, 2]],
                                                  'route_notes': 'ceiling', 'wiring': {'state': 'off', 'panel': panel.id, 'panel_port': '3'}}).json()
         saved = self.client.get(f'/mapfiles/{self.floor.building_id}/export/')
-        self.assertContains(self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', saved.content), 'replace': 'on'}),
+        self.assertContains(self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', saved.content), 'replace': 'on'}, follow=True),
                             'Imported Northgate')
         back = Drop.objects.get(label=jack['label'])
         self.assertEqual((back.state, back.panel.name, back.panel_port, back.route, back.route_notes, back.x),
@@ -69,8 +69,8 @@ class RegressionTests(Base):
         # A file with nonsense in it changes nothing.
         bad = json.loads(saved.content)
         bad['floors'][0]['jacks'][0]['route'] = 'not a route'
-        r = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(bad).encode()), 'replace': 'on'})
-        self.assertContains(r, 'Failed.')
+        r = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(bad).encode()), 'replace': 'on'}, follow=True)
+        self.assertContains(r, '<strong>Not imported.</strong>')
         self.assertEqual(Drop.objects.count(), 1)
 
 
@@ -108,7 +108,7 @@ class HardeningTests(Base):
         from config import hosting
         hosting.save({'throttle_tries': 9, 'email_domain': 'schools.example.org'})
         saved = json.loads(hosting.file().read_text())
-        for bad in ({'port': '80a'}, {'hosts': 5}, {'listen': []}, {'backup_keep': None}):
+        for bad in ({'port': '80a'}, {'hosts': 5}, {'listen': []}, {'backup_every': None}):
             hosting.file().write_text(json.dumps({**saved, **bad}))
             hosting._read['stamp'] = None
             now = hosting.load()
@@ -202,7 +202,7 @@ class HardeningTests(Base):
 
     def test_settings_are_all_or_nothing_and_the_log_is_one_line_each(self):
         import logging
-        self.assertEqual(self.client.post('/settings/users/', {'newbuilding': 'Half', 'throttle_tries': 'abc'}).status_code, 302)
+        self.assertEqual(self.client.post('/settings/', {'newbuilding': 'Half', 'throttle_tries': 'abc'}).status_code, 302)
         self.assertFalse(Building.objects.filter(name='Half').exists())
         seen = []
         handler = logging.Handler()
@@ -312,7 +312,7 @@ class GuardsKeptTests(Base):
     def test_a_building_with_only_jacks_is_not_empty_and_people_are_found_word_by_word(self):
         other = Building.objects.create(name='Annex')
         Drop.objects.create(floor=Floor.objects.create(building=other), label='A', x=1, y=1)
-        r = self.client.post('/settings/', {f'b{other.pk}-name': 'Annex', f'b{other.pk}-remove': '1'}, follow=True)
+        r = self.client.post('/settings/buildings/', {f'b{other.pk}-name': 'Annex', f'b{other.pk}-remove': '1'}, follow=True)
         self.assertContains(r, 'still has rooms, devices or wall jacks')
         self.assertTrue(Building.objects.filter(pk=other.pk).exists())
         Person.objects.create(first_name='Zed', last_name='Quill')
@@ -333,7 +333,7 @@ class GuardsKeptTests(Base):
         hosting.file().write_text('{"port": 8123,}')            # a hand edit gone wrong
         now = hosting.load()
         self.assertEqual((now['port'], now['throttle_tries'], bool(hosting.broken())), (8123, 9, True))
-        self.assertEqual(hosting.save({'backup_keep': 9}), (['Scheduled backups kept'], []))
+        self.assertEqual(hosting.save({'backup_every': 'week'}), (['Schedule'], []))
         using = {**hosting.load(), 'port': 8000}
         self.assertEqual(hosting.save({'port': 8124})[1], ['Port'])
         self.assertEqual(hosting.waiting(using), [('Port', 8000, 8124)])
@@ -498,7 +498,6 @@ class ThinningTests(Base):
 
     def test_the_backup_just_taken_is_never_the_one_thinned_away(self):
         from inventory import backups
-        hosting.save({'backup_keep': 2})
         place = backups.folder()
         later = time.time() + 300 * 86400
         for name in ('geneseeer-20270801-020000', 'geneseeer-20270802-020000'):       # taken while the clock was months ahead
@@ -684,7 +683,7 @@ class AfterCommitTests(TransactionTestCase):
         from inventory import pages
         hosting.save({'email_domain': 'school.example'})
         with mock.patch('inventory.logins.sync', side_effect=OperationalError('database is locked')):
-            said = self.client.post('/settings/users/', {'email_logins': 'on', 'confirm-password': 'x'}, headers={'X-Requested-With': 'fetch'}).json()
+            said = self.client.post('/settings/', {'email_logins': 'on', 'confirm-password': 'x'}, headers={'X-Requested-With': 'fetch'}).json()
         self.assertTrue(hosting.load()['email_logins'], 'the setting was not saved after all')
         self.assertNotEqual(said.get('message'), pages.BUSY, 'the setting was saved, and the admin was told the server was busy and to save again')
 
@@ -705,7 +704,7 @@ class MapFileAndBackupTests(Base):
         return json.loads(r.content)
 
     def load(self, data, replace=True):
-        r = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), **({'replace': 'on'} if replace else {})})
+        r = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), **({'replace': 'on'} if replace else {})}, follow=True)
         return r.content.decode()
 
     # 1. The safety backup was decided on by the building's exact name, while the loader replaced the building
@@ -990,7 +989,7 @@ class PicturesLinesAndDeletesTests(Base):
         Device.objects.create(floor=self.floor, room=self.room, type=self.ap, name='AP-22', x=3, y=3)
         data = json.loads(self.client.get(f'/mapfiles/{self.floor.building_id}/export/').content)
         data['building']['name'] = 'NORTHGATE'
-        page = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'})
+        page = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'}, follow=True)
         self.assertContains(page, 'Imported NORTHGATE')
         self.assertEqual(Building.objects.count(), 1)                   # the old Northgate is gone, replaced
         self.backups_taken.assert_called_once_with('before-replace')     # ...with no backup taken before it went
@@ -1004,7 +1003,7 @@ class SettingsSyncOrder(LoginsBase):
         # written; the second logins.soon() (email logins turned on) is then dropped as a duplicate, so the sync runs
         # while the file still says email logins are off.
         self.client.force_login(self.it)
-        r = self.client.post('/settings/users/', {f'user{self.viewer.pk}-username': 'staff2', 'email_logins': 'on',
+        r = self.client.post('/settings/', {f'user{self.viewer.pk}-username': 'staff2', 'email_logins': 'on',
                                                    'confirm-password': 'x'}, follow=True)
         said = ' '.join(str(m) for m in r.context['messages'])
         self.assertIn('Email logins are on', said)
@@ -1145,7 +1144,7 @@ class MapFileDates(Base):
             for d in floor['devices']:
                 for f in d['files']:
                     f['added'] = '2026-02-30T10:00:00+00:00'
-        r = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'})
+        r = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'}, follow=True)
         said = r.content.decode()
         notice = said[said.find('<p class="notice'):][:200]
         self.assertTrue('Imported Northgate' in said, notice)          # now: "Failed. day 30 must be in range 1..28 for month 2 in year 2026"
@@ -1187,7 +1186,7 @@ class MapFileCornersTests(Base):
         return json.loads(r.content)
 
     def load(self, data, replace=True):
-        r = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), **({'replace': 'on'} if replace else {})})
+        r = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), **({'replace': 'on'} if replace else {})}, follow=True)
         return r.content.decode()
 
     # which_switch compared (ip or '', mac or '') on both sides: two same-named switches with no addresses at all both
@@ -1292,23 +1291,23 @@ class LoginSecuritySettingsTests(Base):
         self.client.force_login(self.it)
         before = {key: hosting.load()[key] for key in ('throttle_tries', 'throttle_minutes', 'session_days')}
         for key, value in (('throttle_tries', '100'), ('throttle_minutes', '1'), ('session_days', '365')):
-            said = self.client.post('/settings/users/', {key: value}, headers=self.fetch).json()
+            said = self.client.post('/settings/', {key: value}, headers=self.fetch).json()
             self.assertEqual((said['ok'], said.get('password'), said['message']), (False, True, 'Enter your password to change login security.'), key)
-            wrong = self.client.post('/settings/users/', {key: value, 'confirm-password': 'wrong'}, headers=self.fetch).json()
+            wrong = self.client.post('/settings/', {key: value, 'confirm-password': 'wrong'}, headers=self.fetch).json()
             self.assertEqual((wrong['ok'], wrong.get('password'), wrong['message']), (False, True, 'Incorrect password. Nothing was changed. Try again.'), key)
         self.assertEqual({key: hosting.load()[key] for key in before}, before)
-        said = self.client.post('/settings/users/', {'throttle_tries': '9', 'session_days': '30', 'confirm-password': 'x'}, headers=self.fetch).json()
+        said = self.client.post('/settings/', {'throttle_tries': '9', 'session_days': '30', 'confirm-password': 'x'}, headers=self.fetch).json()
         self.assertTrue(said['ok'], said)
         self.assertEqual((hosting.load()['throttle_tries'], hosting.load()['session_days']), (9, 30))
 
     def test_what_is_sent_unchanged_or_cannot_be_asks_for_none(self):
         self.client.force_login(self.it)
         now = hosting.load()
-        same = self.client.post('/settings/users/', {'throttle_tries': str(now['throttle_tries']), 'session_days': f'0{now["session_days"]}'}, headers=self.fetch).json()
+        same = self.client.post('/settings/', {'throttle_tries': str(now['throttle_tries']), 'session_days': f'0{now["session_days"]}'}, headers=self.fetch).json()
         self.assertTrue(same['ok'], same)                                   # (as it stands: nothing to confirm)
-        said = self.client.post('/settings/users/', {'throttle_tries': '1'}, headers=self.fetch).json()
+        said = self.client.post('/settings/', {'throttle_tries': '1'}, headers=self.fetch).json()
         self.assertEqual((said['ok'], said.get('password'), '3 to 100' in said['message']), (False, None, True), said)        # (why it cannot be, before any password)
-        other = self.client.post('/settings/users/', {'admin_file_each': '3'}, headers=self.fetch).json()
+        other = self.client.post('/settings/', {'admin_file_each': '3'}, headers=self.fetch).json()
         self.assertTrue(other['ok'], other)                                 # (an admin's own upload limit is no way in: as ever)
 
 
@@ -1981,7 +1980,7 @@ class EveryFileWaitsTests(PeopleBase):
                  '/people/?export=google', '/settings/activity/?download', '/mapfiles/catalog/', f'/mapfiles/{self.floor.building.pk}/export/']
         for path in files:
             self.assertEqual(asked_to_wait(lambda: self.client.get(path)), (200, web.FILE_WAIT), path)
-        for path in ('/inventory/?view=list', '/people/', '/settings/activity/', '/mapfiles/', '/'):
+        for path in ('/inventory/?view=list', '/people/', '/settings/activity/', '/settings/buildings/', '/'):
             self.assertEqual(asked_to_wait(lambda: self.client.get(path)), (200, None), path)
 
     def test_with_every_place_for_files_taken_an_answer_that_is_a_file_keeps_the_usual_limit(self):
@@ -2036,7 +2035,7 @@ class FilesSentAtOnceTests(LinksBase):
 
 class PhotosDrawnWhereTheyAreSentTests(LoginsBase):
     """access.may_be_sent: a person's photo is sent to a login that opens People, and to that person. An admin without
-    People was drawn it all the same: on Settings → Users' Waiting for approval, in what someone changed as they set up
+    People was drawn it all the same: on Settings → Users & permissions, under Waiting for approval, in what someone changed as they set up
     their account, on that person's page (Settings opens it) and by the boxes that find people. Each was a picture the
     server then refused, drawn broken. Where a login is not sent a photo, it is drawn the person's initials."""
 
@@ -2062,8 +2061,8 @@ class PhotosDrawnWhereTheyAreSentTests(LoginsBase):
     def test_an_admin_without_people_is_drawn_initials_where_it_is_not_sent_the_photo(self):
         self.staff_may(settings=True, people='')
         self.client.force_login(self.viewer)
-        self.assertEqual(self.drawn('/settings/users/'), {self.held: 200})          # (what Bob chose: an admin's to decide; People's, neither's)
-        users = self.client.get('/settings/users/').content.decode()
+        self.assertEqual(self.drawn('/settings/'), {self.held: 200})          # (what Bob chose: an admin's to decide; People's, neither's)
+        users = self.client.get('/settings/').content.decode()
         self.assertIn(f'>{self.garner.initials}</span>', users)
         self.assertIn(f'title="A photo, in People">{self.bob.initials}</span>', users)          # (what Bob changed: People's photo, as initials)
         self.assertEqual(self.drawn(f'/people/{self.bob.pk}/'), {self.held: 200})
@@ -2082,7 +2081,7 @@ class PhotosDrawnWhereTheyAreSentTests(LoginsBase):
         self.staff_may(settings=True, people='view')
         self.client.force_login(self.viewer)
         bob, garner = self.bob.photo.url, self.garner.photo.url
-        self.assertEqual(self.drawn('/settings/users/'), {self.held: 200, bob: 200, garner: 200})
+        self.assertEqual(self.drawn('/settings/'), {self.held: 200, bob: 200, garner: 200})
         self.assertEqual(self.drawn(f'/people/{self.bob.pk}/'), {self.held: 200, bob: 200, garner: 200})          # (Garner too, about Bob in the panel)
         found = self.client.get('/api/whose/', {'q': 'bob'}).json()['found']
         self.assertEqual([f['photo'] for f in found if f['name'].endswith('Bob')], [bob])
@@ -2142,7 +2141,7 @@ class LogOutGivesANewFormTokenTests(Base):
 
     def test_log_out_gives_the_browser_a_new_form_token(self):
         self.client.force_login(self.it)
-        self.client.get('/settings/')
+        self.client.get('/settings/buildings/')
         before = self.client.cookies[cookie('csrftoken')].value
         answer = self.client.post('/accounts/logout/')
         self.assertEqual(answer.status_code, 302)

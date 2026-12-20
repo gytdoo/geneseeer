@@ -164,7 +164,7 @@ MOST_ENTRIES = 1000
 
 
 def entries(f):
-    """What a zip says is in it ({'files': [{'name', 'folder', 'ending', 'size', 'when'}], 'count', 'size': how large they
+    """What a zip says is in it ({'files': [{'name', 'folder', 'size', 'when'}], 'count', 'size': how large they
     are unpacked, where all were read, 'whole', 'locked': whether it takes a password}), or None where it is no zip.
 
     Read by hand from the list at its end, and no more than MOST_LIST of it: the library that comes with Python reads
@@ -216,7 +216,7 @@ def entries(f):
             more = more[4 + long:]
         folder, _, own = name.rpartition('/')
         locked = locked or bool(marks & 1)
-        files.append({'name': own, 'folder': folder, 'ending': split_name(own)[1].upper()[:5], 'size': unpacked, 'when': dated(at_date, at_time)})
+        files.append({'name': own, 'folder': folder, 'size': unpacked, 'when': dated(at_date, at_time)})
     whole = read >= count
     return {'files': files, 'count': len(files) if whole else count, 'size': sum(x['size'] for x in files) if whole else None, 'whole': whole, 'locked': locked}
 

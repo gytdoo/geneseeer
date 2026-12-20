@@ -70,7 +70,7 @@ class AppearanceTests(Base):
     def test_a_name_of_its_own_is_on_every_page_and_before_logging_in(self):
         self.assertIn('Changed: Name.', self.save(site_name='  Lincoln   High  '))
         self.assertEqual(hosting.load()['site_name'], 'Lincoln High')
-        for path, title in (('/', 'Map – Lincoln High'), ('/settings/', 'Buildings – Settings – Lincoln High'), ('/people/', 'People – Lincoln High')):
+        for path, title in (('/', 'Map – Lincoln High'), ('/settings/buildings/', 'Buildings – Settings – Lincoln High'), ('/people/', 'People – Lincoln High')):
             self.assertContains(self.client.get(path), f'<title>{title}</title>', html=True)
         self.assertContains(self.client.get('/'), '<span class="wordmark">Lincoln High</span>')
         # A long one is given whole. (The bar's script sets it smaller to fit, and past a point on two lines: that is
@@ -374,7 +374,7 @@ class AppearanceTests(Base):
 
     def test_only_an_admin_changes_it_and_other_sections_leave_it_alone(self):
         self.save(site_name='Lincoln High', color_main='#1d4ed8')
-        self.client.post('/settings/', {'newbuilding': 'Annex'})
+        self.client.post('/settings/buildings/', {'newbuilding': 'Annex'})
         self.assertEqual((hosting.load()['site_name'], hosting.load()['color_main']), ('Lincoln High', '#1d4ed8'))
         self.client.force_login(self.viewer)
         self.assertEqual(self.client.post(self.url, {'site_name': 'Mine'}).status_code, 403)

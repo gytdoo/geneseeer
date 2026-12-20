@@ -1,6 +1,7 @@
-"""The permissions window: one for every login (an account on Settings → Users, a person's email login on their page)
-and for each preset (Email logins, Guest), the same everywhere. It shows a set of permissions (models.Role) as its
-boxes, reads back what a Save sends of them, and gives a login its permissions: Admin, a preset, or its own (Custom).
+"""The permissions window: one for every login (an account on Settings → Users & permissions, a person's email login
+on their page) and for each preset (Email logins, Guest), the same everywhere. It shows a set of permissions
+(models.Role) as its boxes, reads back what a Save sends of them, and gives a login its permissions: Admin, a preset,
+or its own (Custom).
 
 A login's own set is made when its permissions are changed one by one: the window then turns to Custom by itself
 (ui.js), and what was changed is set over what the login had. A preset's window has Reset to default instead of a
@@ -36,14 +37,27 @@ GROUPS = [
               ('settings', 'Settings', 'Full admin power: accounts (so it can make itself an admin), backups, everyone\'s own files. Grant it only as you would Admin.')]),
 ]
 CHOICES = {'map': LEVELS, 'inventory': LEVELS, 'people': LEVELS, 'downloads': FILE_LEVELS, 'device_files': FILE_LEVELS}
-GUESTS_NOT = ('own_files', 'hidden_buildings', 'settings')          # what the guest's window does not offer: anyone can be the guest (access.has_my_files, guestlike)
+# What the guest's window says besides, of the files: anyone can be the guest, who has what is public and no more (links.Sight, as_guest).
+GUESTS_OF = {'downloads': "A guest has what is public, and a public folder's link opens with no login.", 'device_files': 'A guest has what is public.'}
+# The most a guest has of the files: downloading. Anyone can be the guest, who has no files of its own and adds none
+# (access.can), so it has no Manage, nor the sizes of what it would add.
+GUEST_MOST = {'downloads': 'view', 'device_files': 'view'}
+# What a preset's window does not offer: the guest, whom anyone can be, no files of its own, no sizes, hidden
+# buildings nor Settings (access.has_my_files, guestlike); the email logins, everyone in People with an address, no
+# Settings, an admin's power, which nobody is handed by an address alone (logins.claimable; access.is_admin).
+NOT_OFFERED = {access.GUEST: ('own_files', 'file_each', 'files_all', 'hidden_buildings', 'settings'), access.EMAIL: ('settings',)}
 SIZES = {'file_each': 100000, 'files_all': 1000000}         # sizes in GB, up to these (files_all may be empty: no limit)
+NEEDS = {'exports': ('inventory', 'people')}                # what a permission does nothing without: shown once one of these is given (ui.js)
 WORDS = {field: label for _, fields in GROUPS for field, label, _ in fields}
 
 
 def values_of(found):
-    """A set of permissions as the window has it: {field: value}, 'types' among them (the ids of its device types)."""
-    return found.values()
+    """A set of permissions as the window has it: {field: value}, 'types' among them (the ids of its device types).
+    The Guest preset's no more of the files than GUEST_MOST, whatever a copy holds (as access.can has it)."""
+    values = found.values()
+    if getattr(found, 'key', None) == access.GUEST:
+        values.update({part: most for part, most in GUEST_MOST.items() if values[part]})
+    return values
 
 
 def defaults(key):
@@ -52,49 +66,59 @@ def defaults(key):
 
 
 def window(prefix, values, role=None, choices=None, reset=None, presets_where='below'):
-    """What the template needs to draw a window (_perms.html): its boxes, named with prefix ("user12-p-"), as values
-    has them; for a login, the role it has and those it can be given (choices: [(key, label, values)]), and where
-    the presets are changed (presets_where: 'below', on Settings → Users, or that page's name, elsewhere); for a
-    preset, what Reset to default puts back. An admin's My files is its own switch, not a permission: changed, it
-    leaves the admin one (ui.js), and it is the admin's own to change even in its own window (own_switch). The
-    guest has no files of its own, is never shown a hidden building and is never given Settings (anyone can be the
-    guest): its window has neither My files, Hidden buildings nor Settings."""
+    """What the template needs to draw a window (_perms.html): its boxes, named with prefix ("user12-p-"), as values has
+    them; for a login, the role it has and those it can be given (choices: [(key, label, values)]), and where the
+    presets are changed (presets_where: 'below', on Settings → Users & permissions, or that page's name, elsewhere); for
+    a preset, what Reset to default puts back. An admin's My files is its own switch, not a permission: changed, it
+    leaves the admin one (ui.js), and it is the admin's own to change even in its own window (own_switch). The guest has
+    no files of its own, is never shown a hidden building and is never given Settings (anyone can be the guest): its
+    window has neither My files, sizes, Hidden buildings nor Settings, nor Manage of the files (GUEST_MOST), and the
+    email logins' no Settings (NOT_OFFERED); nor, while Admin or Guest is chosen, a login's sizes: an admin's are the
+    Admin upload limits, and a login given the Guest preset adds no files (access.can) (uploads: ui.js)."""
     types = sorted(DeviceType.objects.all(), key=lambda t: natural(t.name))
+    guest = prefix == f'{access.GUEST}-p-'
+    left_out = next((fields for key, fields in NOT_OFFERED.items() if prefix == f'{key}-p-'), ())
+    uploads = role not in ('admin', access.GUEST)
     groups = []
     for heading, fields in GROUPS:
         rows = []
         for field, label, said in fields:
-            if field in GUESTS_NOT and prefix == f'{access.GUEST}-p-':
+            if field in left_out:
                 continue
             row = {'field': field, 'label': label, 'said': said, 'value': values[field], 'name': f'{prefix}{field}', 'own_switch': field == 'own_files' and role == 'admin'}
+            if field in GUESTS_OF and guest:
+                row['said'] = f'{said} {GUESTS_OF[field]}'
+            if field in NEEDS:
+                row['needs'], row['needed'] = ' '.join(NEEDS[field]), any(values[part] for part in NEEDS[field])
             if field in CHOICES:
-                row['choices'] = CHOICES[field]
+                row['choices'] = [(v, s) for v, s in CHOICES[field] if not (guest and field in GUEST_MOST and v == 'edit')]
             elif field in SIZES:
                 row['size'], row['most'] = True, SIZES[field]
             rows.append(row)
         groups.append({'heading': heading, 'rows': rows})
     chosen = set(values['types'])
     listed = [{'pk': t.pk, 'name': t.name, 'icon': t.icon, 'color': t.color, 'on': values['all_types'] or t.pk in chosen} for t in types]
-    return {'prefix': prefix, 'groups': groups, 'all_types': values['all_types'], 'types': listed, 'shown': [t for t in listed if t['on']],
+    return {'prefix': prefix, 'groups': groups, 'uploads': uploads, 'all_types': values['all_types'], 'types': listed, 'shown': [t for t in listed if t['on']],
             'role': role, 'roles': [{'key': key, 'label': label, 'values': json.dumps(v)} for key, label, v in (choices or [])],
             'presets_where': presets_where, 'reset': json.dumps(reset) if reset is not None else ''}
 
 
 def sent(request, prefix):
     """What a Save sent of a window: {field: value} of the boxes that were changed (a page sends only those), and
-    'types' if its device types were. Nothing that is not one of the window's own boxes: of the guest's, whatever is
-    sent of what it never has (GUESTS_NOT) takes that off, as any change to it does."""
-    out, guest = {}, prefix == f'{access.GUEST}-p-'
+    'types' if its device types were. Nothing that is not one of the window's own boxes: of a preset's, whatever is
+    sent of what it never has (NOT_OFFERED) takes that off, as any change to it does."""
+    out = {}
+    left_out = next((fields for key, fields in NOT_OFFERED.items() if prefix == f'{key}-p-'), ())
     for field in Role.VALUES:
         key = prefix + field
         if key not in request.POST:
             continue
-        if guest and field in GUESTS_NOT:
+        if field in left_out:
             out[field] = False
             continue
         said = request.POST[key]
         if field in CHOICES:
-            if said not in dict(CHOICES[field]):
+            if said not in dict(CHOICES[field]) or (prefix == f'{access.GUEST}-p-' and said == 'edit' and field in GUEST_MOST):
                 raise ValidationError(f'{WORDS.get(field, field)}: choose one of the options.')
             out[field] = said
         elif field in SIZES:
@@ -102,16 +126,16 @@ def sent(request, prefix):
             if not said and field == 'files_all':
                 out[field] = None               # (no limit)
                 continue
-            if not (said.isascii() and said.isdigit() and int(said) <= SIZES[field]):
-                raise ValidationError(f'{WORDS[field]}: enter a number of GB, 0 to {SIZES[field]:,}' + (', or leave it empty for no limit.' if field == 'files_all' else '.'))
+            if not (said.isascii() and said.isdigit() and 1 <= int(said) <= SIZES[field]):          # (at least 1, as an admin's: a login that may add no file is not given Manage)
+                raise ValidationError(f'{WORDS[field]}: enter a number of GB, 1 to {SIZES[field]:,}' + (', or leave it empty for no limit.' if field == 'files_all' else '.'))
             out[field] = int(said)
         else:
             out[field] = bool(said)
     if prefix + 'types' in request.POST:
         asked = {int(t) for t in request.POST.getlist(prefix + 'types') if t.isascii() and t.isdigit() and len(t) < 10}
         out['types'] = sorted(DeviceType.objects.filter(pk__in=asked).values_list('pk', flat=True))
-    if guest and out:
-        out.update(dict.fromkeys(GUESTS_NOT, False))
+    if left_out and out:
+        out.update(dict.fromkeys(left_out, False))
     return out
 
 
@@ -224,6 +248,6 @@ def give(user, kind, changed, admin_allowed=True):
 
 @receiver(post_delete, sender=Account)
 def let_go(sender, instance, **kwargs):
-    """A login gone, however it went (deleted on Settings → Users, or with its person): permissions of its own go
-    with it. (A preset stays.)"""
+    """A login gone, however it went (deleted on Settings → Users & permissions, or with its person): permissions of
+    its own go with it. (A preset stays.)"""
     Role.objects.filter(pk=instance.role_id, key__isnull=True, accounts__isnull=True).delete()

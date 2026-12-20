@@ -19,8 +19,8 @@ proxy's headers came: config/web.py). An address of a public range is outside, w
 A file or a folder has an access of its own, or none (''), and then follows the nearest folder up with one, or else its
 collection's default, live; and so with being kept in the network (inside: None follows), each on its own (Rules).
 General, Buildings, Devices & models and everyone's own files (My files, and Users) each have their defaults on
-Settings → Users (the hosting file): a copy starts with General and Buildings public, the others signed in, and none
-kept in the network. While the hosting file cannot be read, no file is public by default.
+Settings → Users & permissions (the hosting file): a copy starts with General and Buildings public, the others signed
+in, and none kept in the network. While the hosting file cannot be read, no file is public by default.
 
 An admins-only file is not there at all but for an admin (Sight), as a device's files are not for a login without
 Devices & models: not listed, counted, found, nor opened at its address, which answers as for a file that is not
@@ -41,6 +41,16 @@ that nothing tells them what is there. Which file or folder an address is, is as
 ends in: the same question whatever else is kept, and however it stands. A login that may not see a file in the app is
 an outsider to it too (the guest, unless its permissions give it the file): a file or a folder that anyone with its
 link may open, it is given so.
+
+The guest and Downloads. Anyone can be the guest, so of the files it is shown what anyone may look through, and never
+what is for people signed in (Sight): the folders that are public, by their own say, a folder's over them or their
+collection's default, as every folder over them is (Rules.looked_through), and in those, and at the top of a place,
+the files that are public or ask a password of their own; from outside the network, none of it that is kept there. A
+folder that asks a password, and whatever is in a folder that is not public, are for whoever has their links, as
+before. And where guests are let in and have Downloads (browsed), someone not logged in who follows the address of a
+page of Downloads that a guest has (a folder's, a collection's; a file's own page is its folder's, with the file's
+name) is let in as the guest, as the login page's button lets them in, and has that page as any guest has it
+(as_guest): a folder's link is its address. A file's own address downloads it as before, guest access or none.
 """
 import hashlib
 import ipaddress
@@ -53,6 +63,7 @@ from urllib.parse import unquote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.auth.hashers import check_password, make_password
 from django.core import signing
 from django.core.exceptions import ValidationError
@@ -90,7 +101,7 @@ COLLECTIONS = {'general': ('access_general', 'inside_general'), 'buildings': ('a
                'device': ('access_gear', 'inside_gear'), 'people': ('access_own', 'inside_own')}
 OF_KIND = {'general': 'general', 'building': 'buildings', 'model': 'device', 'device': 'device', 'person': 'people', 'account': 'people'}
 COLLECTION_SAID = {'general': 'General', 'buildings': 'Buildings', 'device': 'Devices & models', 'people': "users' own files"}
-# Each collection as Settings → Users' File access names it, and the word about it under its name there.
+# Each collection as File access names it (Settings → Users & permissions), and the word about it under its name there.
 COLLECTION_ROWS = {'general': ('General', 'Apps, installers, licenses, OS images.'), 'buildings': ('Buildings', "Each building's own: its forms, its schedules."),
                    'device': ('Devices & models', "A model's, for every device of it, and each device's own, such as its configuration."),
                    'people': ("Users' own files", "Everyone's own, in My files.")}
@@ -135,8 +146,10 @@ class Rules:
 
     @cached_property
     def rows(self):
-        """{folder: (the folder it is in, its own access, its own say of the network)}, every folder, in one question."""
-        return {pk: (parent, at, inside) for pk, parent, at, inside in Folder.objects.values_list('pk', 'parent_id', 'access', 'inside')}
+        """{folder: (the folder it is in, its own access, its own say of the network, the collection it is in)}, every
+        folder, in one question."""
+        return {pk: (parent, at, inside, 'people' if person or account else 'buildings' if building else 'general')
+                for pk, parent, at, inside, person, account, building in Folder.objects.values_list('pk', 'parent_id', 'access', 'inside', 'person_id', 'account_id', 'building_id')}
 
     @cached_property
     def folders(self):
@@ -148,11 +161,29 @@ class Rules:
                 at = rows[at][0]
             above = found.get(at, (None, None, None))
             for x in reversed(chain):
-                _, own, inside = rows[x]
+                _, own, inside, _ = rows[x]
                 reach = 'admins' if above[0] == 'admins' else known(own) if own else above[0]
                 holder = (x if own == 'password' else None) if own else above[1]
                 above = found[x] = (reach, holder, inside if inside is not None else above[2])
         return found
+
+    def looked_through(self, here):
+        """The folders anyone may look through, as the guest does (Sight): public, by its own say, the nearest folder's
+        up with one, or its collection's default, and so is every folder over it; asked from outside the network (here:
+        from inside it), none of them kept in it. One that asks a password is not among them, nor is anything in a
+        folder that is not: those are opened by their links alone (linked)."""
+        rows, found = self.rows, {}
+        for pk in rows:
+            chain, at = [], pk
+            while at in rows and at not in found and at not in chain:
+                chain.append(at)
+                at = rows[at][0]
+            above = at is None or found.get(at, False)           # (the top of a place, or a folder already known; a folder in itself, made by hand, is none)
+            for x in reversed(chain):
+                reach, _, kept = self.folders[x]
+                default = self.d[rows[x][3]]
+                above = found[x] = above and (reach or default[0]) == 'public' and (here or not (default[1] if kept is None else kept))
+        return frozenset(pk for pk, public in found.items() if public)
 
     def of(self, x):
         """How a file or a folder stands: (access, kept in the network, whose password it asks: ('file', pk), ('folder',
@@ -251,10 +282,15 @@ class Sight:
     (inside: the network). An admins-only file is not there at all but for an admin, as a device's files are not for a
     login without Devices & models: not listed, counted, found nor opened; and so is an admins-only folder, with
     everything in it. One kept in the network is there for everyone it is for, but from outside the network it cannot
-    be taken: it is shown as not available there (available), and its address says why."""
+    be taken: it is shown as not available there (available), and its address says why.
+    The guest is whoever asks to be one, and is shown what anyone may look through and no more (guest: the guest login
+    itself, not an account given its permissions, which someone signed in as): the folders that are public all the way
+    up (Rules.looked_through), and the files in those, or at the top of a place, that are public or ask a password of
+    their own; from outside the network, none of it that is kept there, which is nothing to anyone outside it."""
 
-    def __init__(self, user, inside, cookies=None):
-        self.rules, self.admin, self.inside, self.cookies, self.asked = Rules(), access.is_admin(user), inside, cookies or {}, {}
+    def __init__(self, user, inside, cookies=None, rules=None):
+        self.rules, self.admin, self.inside, self.cookies, self.asked = rules or Rules(), access.is_admin(user), inside, cookies or {}, {}
+        self.guest = access.is_guest(user)
 
     def asks(self, x):
         """The file or the folder whose password stands between this browser and what is in a file, not given here lately;
@@ -271,9 +307,12 @@ class Sight:
     @cached_property
     def hidden_folders(self):
         """The folders that are not there for this login: an admins-only one, of its own say or a folder's over it, and
-        so every folder in it, whatever its own say (Rules)."""
+        so every folder in it, whatever its own say (Rules). For the guest: every folder but those anyone may look
+        through."""
         if self.admin:
             return frozenset()
+        if self.guest:
+            return frozenset(self.rules.rows) - self.rules.looked_through(self.inside)
         return frozenset(pk for pk, (at, _, _) in self.rules.folders.items() if at == 'admins')
 
     @cached_property
@@ -281,6 +320,9 @@ class Sight:
         """As a filter: the files that are there for this login, as far as their access goes."""
         if self.admin:
             return Q()
+        if self.guest:
+            found = self.rules.open_q() & ~Q(folder__in=self.hidden_folders)
+            return found if self.inside else found & self.rules.anywhere_q()
         return self.rules.reach_q('public') | self.rules.reach_q('password') | self.rules.reach_q('signed')
 
     @cached_property
@@ -293,7 +335,12 @@ class Sight:
 
     def shows(self, x):
         """Whether a file or a folder in hand is there for this login (as far as its access goes)."""
-        return self.admin or self.rules.of(x)[0] != 'admins'
+        if not self.guest:
+            return self.admin or self.rules.of(x)[0] != 'admins'
+        if isinstance(x, Folder):
+            return x.pk in self.rules.rows and x.pk not in self.hidden_folders
+        at, kept, _ = self.rules.of(x)
+        return at in OPEN and (self.inside or not kept) and x.folder_id not in self.hidden_folders
 
     def available(self, x):
         """Whether a file or a folder this login is shown can be taken from where it is: one kept in the network, only
@@ -334,7 +381,7 @@ def offered(user, x, rules, manages):
     it opens it to anyone with its link)], Default first ('', "Default (Public)": as the folder it is in stands, or its
     collection's default), but to a login that is no admin where that is admins only; None where it may give none.
     manages: whether the login manages its place (downloads.manages, as the page found it)."""
-    if not manages or access.is_guest(user):
+    if not manages:
         return None
     if not access.is_admin(user) and rules.of(x)[0] == 'admins':
         return None
@@ -350,8 +397,6 @@ def offered(user, x, rules, manages):
 
 def why_not(user, x, at, rules):
     """Why this login may not give a file or a folder this access, for the page to say."""
-    if access.is_guest(user):
-        return 'A guest cannot change who can download a file.'
     if access.is_admin(user) and rules.closed(x.folder_id if isinstance(x, Download) else x.parent_id):
         return f'"{called(x)}" is in an admins-only folder: everything in it is admins only, whatever its own access.'
     if rules.of(x)[0] == 'admins':
@@ -372,7 +417,10 @@ def take(request, x, done, rules):
         return
     at = post.get(p + 'access', x.access)
     typed = post.get(p + 'password', '') if at == 'password' else ''
-    inside_now = bool(post[p + 'inside']) if p + 'inside' in post else None if at == '' and at != x.access else x.inside
+    # (Default lets go of its own say of the network too, but from outside a thing kept in it, which keeps it there:
+    # from outside, nothing is let out of the network, and the box saying so is not offered, _access.html.)
+    lets_go = at == '' and at != x.access and (inside(request) or not rules.of(x)[1])
+    inside_now = bool(post[p + 'inside']) if p + 'inside' in post else None if lets_go else x.inside
     if (at, inside_now) == (x.access, x.inside) and not typed:
         return                                      # (as it was: a password box left empty keeps the password there is)
     if at not in {value for value, *_ in offered(request.user, x, rules, True) or ()}:
@@ -455,10 +503,13 @@ def shares(folder, rules):
     return rules.folders.get(folder.pk, (None,))[0] in OPEN
 
 
-def opens(at, kept, shared, asks=False):
-    """What a folder's link does, said as Copy link says it (shared: whether it is a page of what it shares). Public by its
-    collection's default and no more, it is its files that are public, each by its own link, and that is said first: the
-    mark over it says Public."""
+def opens(at, kept, shared, asks=False, guests=None):
+    """What a folder's link does, said as Copy link says it (shared: whether it is a page of what it shares; guests:
+    whether someone not logged in is let into it as the guest, and then whether only from inside the network; None:
+    not at all, guests_at). Public by its collection's default and no more, where guests are not let in, it is its
+    files that are public, each by its own link, and that is said first: the mark over it says Public."""
+    if guests is not None:
+        return f'{"Anyone in the network" if guests else "Anyone"} with the link can open this folder and download what is public in it.'
     if at in OPEN and not shared:
         return (f'Its files are public by their links{", inside the network" if kept else ""}. '
                 f'The folder itself opens for people signed in who can see it{", from inside the network" if kept else ""}.')
@@ -530,11 +581,12 @@ def described_folders(folders, user, editing=False, manages=False):
     files: one of the owner's own that is signed in)."""
     seeing = sight(user)
     rules = seeing.rules
+    guests = guests_at(folders, rules)
     for o in folders:
         standing = rules.of(o)
         o.reach, kept, _ = standing
         asks = asks_admins(standing)
-        o.mark = {**mark(o.reach, kept, asks), 'does': opens(o.reach, kept, shares(o, rules), asks)}         # (a folder is opened: its files are downloaded)
+        o.mark = {**mark(o.reach, kept, asks), 'does': opens(o.reach, kept, shares(o, rules), asks, guests.get(o.pk))}         # (a folder is opened: its files are downloaded)
         o.own_reach, o.inside_now = o.access in SAID, kept
         o.available = seeing.available(o)
         above = (*rules.there(o.parent_id, collection_of(o)), o.parent_id is not None and shares(Folder(pk=o.parent_id), rules), rules.asks_there(o.parent_id))
@@ -613,13 +665,18 @@ ORDINARY = login_required(lambda request: HttpResponse())           # (what is g
 
 
 def by_link(view):
-    """Downloads at an address, for everyone (view: the page, for logins): someone not logged in is given a file, or a
-    folder's page of what it shares, by its link, or sent to log in; a login that may not have what is there is given
-    what its link gives anyone, and otherwise what the page answers it."""
+    """Downloads at an address, for everyone (view: the page, for logins): someone not logged in is given a file by
+    its link; at the address of a page a guest has, where guests have Downloads, that page, as a guest (as_guest);
+    otherwise a folder's page of what it shares, by its link, or sent to log in. A login that may not have what is
+    there is given what its link gives anyone, and otherwise what the page answers it."""
     @wraps(view)
     def page(request, rest=''):
         if not request.user.is_authenticated:
             x = linked(request)
+            if not isinstance(x, Download):           # (a page of Downloads, if anything: a file's own is its folder's, with the file's name)
+                answer = as_guest(request, view, rest)
+                if answer is not None:
+                    return answer
             return ORDINARY(request) if x is None else given(request, x)
         if not downloads.opens(request.user):            # (no Downloads at all: what a link gives anyone, or the refusal it was given)
             x = linked(request)
@@ -632,6 +689,69 @@ def by_link(view):
                 raise
             return given(request, x)
     return page
+
+
+def browsed(request=None):
+    """The guest login, where someone not logged in is let into Downloads as the guest: while guests are let in, and
+    their permissions give them Downloads. None otherwise. request: the one it is asked for, which says where that
+    guest is and what it brings, as Where says of every login's, before anything is asked of it."""
+    guest = access.guest()
+    if guest is None:
+        return None
+    if request is not None:
+        guest._inside, guest._brings = inside(request), request.COOKIES
+    return guest if downloads.opens(guest) else None
+
+
+def as_guest(request, view, rest):
+    """What Downloads answers at this address to someone not logged in, where a guest has a page there (by_link); None
+    where a guest has none, or guests have no Downloads. They are let in as the guest, as the login page's Continue as
+    guest lets them in and counted with those it lets in (security.guest_in), and the page is theirs as any guest's,
+    with the rest of what guests have. What a guest has there is asked first, with nothing written and nobody let in
+    (stands): an address with nothing for a guest answers as it did before, and says nothing of what is there. Only
+    for a page the browser itself goes to (GET, a link followed or an address typed): nothing else brings a session
+    about. Not a page's own script asking for its list again (a login that has run out is then sent to the login page,
+    which the script says, and is not made the guest without a word), nor a picture or a frame another page asks
+    for. (A browser that does not say what it asks for is taken as going to the page.) An address that has brought in
+    as many guests as it may is answered as before too, until its pause has passed."""
+    from .downloads_page import stands
+    if (request.method != 'GET' or request.headers.get('Sec-Fetch-Mode', 'navigate') != 'navigate'
+            or request.headers.get('Sec-Fetch-Dest', 'document') != 'document'):
+        return None
+    guest = browsed(request)
+    if guest is None:
+        return None
+    try:
+        elsewhere, spot = stands(request, guest, rest, paths.Known())
+    except Http404:
+        return None
+    if elsewhere:           # (asked for at another address than its one, or Downloads itself where guests have no General: sent on, and let in there)
+        return HttpResponseRedirect(elsewhere)
+    if spot.file is not None:           # (a file is its link's to give, which did not: linked)
+        return None
+    if not security.guest_in(request, guest):
+        return None
+    return view(request, rest)
+
+
+def guests_at(folders, rules):
+    """Of the folders a page shows, those whose address lets someone not logged in into Downloads as the guest
+    (as_guest): {folder: whether only from inside the network}. A guest has the folder's place (a building's
+    directory, once it holds something for a guest), and may look through the folder (Sight): asked as the guest
+    would be answered, from inside the network and from outside it."""
+    guest, found = browsed(), {}
+    if guest is None or not folders:
+        return found
+    for here in (True, False):          # (from inside the network, then from anywhere: the wider answer last)
+        guest._sight = seeing = Sight(guest, here, rules=rules)
+        has = {}
+        for o in folders:
+            tie = paths.tie_of(o)
+            if tie not in has:
+                has[tie] = downloads.sees(guest, o.place)
+            if has[tie] and o.pk not in seeing.hidden_folders:
+                found[o.pk] = here
+    return found
 
 
 # The kinds of place an address can be of, by the word it begins with after /downloads/ (General's: any other), and
@@ -732,7 +852,8 @@ def shared(request, folder, rules):
     is a page of what it shares that lets them in too (up): a folder shared by itself says nothing of where it is kept.
     A folder or a file in it that would not let them in is left out, with no count and no sign of it; one with a
     password of its own is listed with its mark, and asks for it."""
-    here, known, seeing = inside(request), paths.Known(), Sight(request.user, inside(request), request.COOKIES)
+    whose = AnonymousUser() if access.is_guest(request.user) else request.user          # (by a link a guest is anyone: it has what the link gives, as lets says, whatever a guest may look through)
+    here, known, seeing = inside(request), paths.Known(), Sight(whose, inside(request), request.COOKIES)
     _, _, holder = rules.of(folder)
     lets = lambda x: rules.of(x)[0] in OPEN and (here or not rules.of(x)[1])
     asks = lambda x: rules.of(x)[0] == 'password' and rules.of(x)[2] != holder
@@ -745,7 +866,8 @@ def shared(request, folder, rules):
         f.thumb = thumb(f, seeing)
     parent = folder.parent if folder.parent_id else None
     up = {'url': paths.folder_path(parent, known), 'name': parent.name} if parent and shares(parent, rules) and lets(parent) else None
-    response = render(request, 'registration/folder.html', {'folder': folder, 'up': up, 'folders': folders, 'files': files, 'key_mark': mark('password')})
+    response = render(request, 'registration/folder.html', {'folder': folder, 'up': up, 'folders': folders, 'files': files, 'key_mark': mark('password'),
+                                                            'its_page': paths.folder_path(folder, known)})
     response['Cache-Control'] = 'no-store'
     return response
 
@@ -1029,12 +1151,13 @@ def asked_key(request, out, inner):
     return salted_hmac('geneseeer.links.asked', said, algorithm='sha256').hexdigest()[:32]
 
 
-# ---------- each collection's defaults (Settings → Users) ----------
+# ---------- each collection's defaults (Settings → Users & permissions) ----------
 
 def settings_rows(request):
-    """Each collection's defaults, as Settings → Users shows them: [{key, inside_key, label, name, about, value, inside,
-    mark, choices, follow, own}]: how many of its files follow its default access, and how many have one of their own or
-    a folder's. Counted in one question. And where this request comes from, for the note on the network."""
+    """Each collection's defaults, as Settings → Users & permissions shows them: [{key, inside_key, label, name, about,
+    value, inside, mark, choices, follow, own}]: how many of its files follow its default access, and how many have one
+    of their own or a folder's. Counted in one question. And where this request comes from, for the note on the
+    network."""
     saved, rules = hosting.load(), Rules()
     saying = [pk for pk, (at, _, _) in rules.folders.items() if at]
     follows = Q(access='') & ~Q(folder__in=saying)
@@ -1061,9 +1184,9 @@ def changed_by(collection, before, after):
 
 
 def save_defaults(request, did):
-    """The defaults Settings → Users sent (access_general, inside_general, ...), checked, and written to the hosting file
-    once the page's save has gone through. A change says how many files it changes, and takes the admin's own password,
-    asked for with that said (security.confirm_it_is_you): who a link lets in is who can get in."""
+    """The defaults Settings → Users & permissions sent (access_general, inside_general, ...), checked, and written to
+    the hosting file once the page's save has gone through. A change says how many files it changes, and takes the
+    admin's own password, asked for with that said (security.confirm_it_is_you): who a link lets in is who can get in."""
     saved = hosting.load()
     sent = {}
     for key, inside_key in COLLECTIONS.values():

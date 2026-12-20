@@ -2,6 +2,7 @@
 files in buildings it is not shown, details it is not given), and the writes it must be refused."""
 import json
 import re
+from urllib.parse import quote
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -65,7 +66,7 @@ class World(Base):
         out = ['/', '/inventory/', '/inventory/?view=list', '/inventory/?view=list&export=csv', '/inventory/?export=csv', '/inventory/?show=all',
                '/people/', '/people/?view=cards', '/people/?export=csv', '/people/?sort=building', '/people/?sort=email', '/people/?sort=phone',
                '/downloads/', '/downloads/buildings/', '/downloads/models/', '/downloads/models/No%20model/', '/downloads/people/', '/api/models/',
-               '/settings/', '/settings/users/', '/settings/activity/', '/settings/server/', '/design/', '/mapfiles/']
+               '/settings/buildings/', '/settings/', '/settings/activity/', '/settings/server/', '/design/', '/mapfiles/']
         out += [f'/inventory/models/{p.pk}/' for p in Product.objects.all()]
         out += [f'/people/{p.pk}/' for p in Person.objects.all()]
         known = paths.Known()           # (every place's address, its own files' and each file's page: as an admin would be given them)
@@ -90,8 +91,10 @@ class World(Base):
         for url in self.urls():
             r = self.client.get(url)
             body = b''.join(r.streaming_content) if r.streaming else r.content
-            # (A form's token is random letters and figures: now and then it spells a mark, "Nora" among them.)
+            # (A form's token is random letters and figures: now and then it spells a mark, "Nora" among them. And a
+            # guest's Log in holds the address asked, to come back to: what was typed, which tells nothing.)
             text = re.sub(r'name="csrfmiddlewaretoken" value="[^"]*"', '', body.decode('utf-8', 'replace'))
+            text = text.replace('/accounts/login/?next=' + quote(r.wsgi_request.get_full_path(), safe='/'), '')
             for mark in forbidden:
                 if mark.lower() in text.lower():
                     found.append(f'{r.status_code} {url}: {mark}')
@@ -198,7 +201,7 @@ class ConfirmCoverageTests(World):
         """Whether a building is hidden says who is shown it, as a permission does: it is not changed without the password."""
         self.client.force_login(self.it)
         annex = self.annex.building
-        said = self.client.post('/settings/', {f'b{annex.pk}-hidden': ''}, headers=FETCH).json()
+        said = self.client.post('/settings/buildings/', {f'b{annex.pk}-hidden': ''}, headers=FETCH).json()
         annex.refresh_from_db()
         self.assertEqual((annex.hidden, said.get('password')), (True, True), 'shown to everyone with no password asked')
 
@@ -273,15 +276,24 @@ class WritesTests(World):
         user = self.pub()
         self.client.force_login(user)
         r = self.client.post('/api/files/', {'device': self.vsw.pk, 'file': [upload('x.txt')]})
-        self.assertEqual(r.status_code, 404)
+        self.assertIn(r.status_code, (403, 404))        # (the guest manages no files at all: refused before the device is looked for)
         r = self.client.post(paths.place_path('device', self.vsw.pk, paths.Known()), {'new-file': [upload('y.txt')]}, headers=FETCH)
-        self.assertEqual(r.status_code, 404)            # (a device it is not shown: its address is not there)
-        said = self.client.post('/downloads/', {f'f{self.vconf.pk}-remove': '1', f'f{self.hdoc.pk}-remove': '1'}, headers=FETCH).json()
-        self.assertFalse(said['ok'])
+        self.assertIn(r.status_code, (403, 404))        # (nor is a device it is not shown there to it)
+        r = self.client.post('/downloads/', {f'f{self.vconf.pk}-remove': '1', f'f{self.hdoc.pk}-remove': '1'}, headers=FETCH)
+        self.assertEqual(r.status_code, 403)
         self.assertTrue(Download.objects.filter(pk__in=[self.vconf.pk, self.hdoc.pk]).count() == 2)
         r = self.client.delete(f'/api/files/{self.vconf.pk}/')
-        self.assertEqual(r.status_code, 404)
+        self.assertIn(r.status_code, (403, 404))
         self.assertFalse(Download.objects.filter(filename__in=['x.txt', 'y.txt']).exists())
+        # A login that does manage files, the guest's permissions but its own: what it is not shown is not there.
+        _, keeper = self.role('Keeper', map='edit', inventory='edit', downloads='edit', device_files='edit', all_types=True)
+        self.client.force_login(keeper)
+        self.assertEqual(self.client.post('/api/files/', {'device': self.vsw.pk, 'file': [upload('x.txt')]}).status_code, 404)
+        self.assertEqual(self.client.post(paths.place_path('device', self.vsw.pk, paths.Known()), {'new-file': [upload('y.txt')]}, headers=FETCH).status_code, 404)
+        said = self.client.post('/downloads/', {f'f{self.vconf.pk}-remove': '1', f'f{self.hdoc.pk}-remove': '1'}, headers=FETCH).json()
+        self.assertFalse(said['ok'])
+        self.assertEqual(self.client.delete(f'/api/files/{self.vconf.pk}/').status_code, 404)
+        self.assertEqual((Download.objects.filter(pk__in=[self.vconf.pk, self.hdoc.pk]).count(), Download.objects.filter(filename__in=['x.txt', 'y.txt']).exists()), (2, False))
 
     def test_an_email_login_and_others_files(self):
         user = self.email_login(self.pat)

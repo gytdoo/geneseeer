@@ -192,7 +192,7 @@ class SecurityTests(Base):
                     self.text.append(data.strip()[:60])
 
         self.client.force_login(self.it)
-        for address in ('/', '/inventory/', '/settings/', '/accounts/login/'):
+        for address in ('/', '/inventory/', '/settings/buildings/', '/accounts/login/'):
             if address == '/accounts/login/':
                 self.client.logout()
             page = self.client.get(address).content.decode()
@@ -387,7 +387,7 @@ class SecurityTests(Base):
         for odd in ('TRACE', 'PUT', 'CONNECT', 'PROPFIND'):                     # ways of asking that the app has no use for
             self.assertEqual(self.client.generic(odd, '/').status_code, 405, odd)
         self.client.force_login(self.it)
-        self.assertEqual(self.client.post('/settings/', {'b1-notes': big}).status_code, 302)     # an admin's form goes through to be judged as a form
+        self.assertEqual(self.client.post('/settings/buildings/', {'b1-notes': big}).status_code, 302)     # an admin's form goes through to be judged as a form
 
     def test_tracing_image_must_be_a_picture(self):
         from django.core.exceptions import ValidationError
@@ -454,7 +454,7 @@ class GuestTests(Base):
     def test_an_admin_sees_wall_jacks_and_who_else_does_is_a_permission(self):
         self.client.force_login(self.it)
         self.assertEqual([j['label'] for j in self.floor_json()['jacks']], ['J-22'])
-        self.assertContains(self.client.get('/settings/users/'), f'name="user{self.viewer.pk}-p-wiring"')
+        self.assertContains(self.client.get('/settings/'), f'name="user{self.viewer.pk}-p-wiring"')
 
     def test_staff_are_not_sent_wall_jacks_nor_their_names_anywhere(self):
         switch = Device.objects.create(floor=self.floor, type=self.sw, name='Switch', x=9, y=9)
@@ -479,7 +479,7 @@ class GuestTests(Base):
         self.client.force_login(self.viewer)
         self.assertEqual(self.floor_json()['jacks'], [])
         self.client.force_login(self.it)
-        self.client.post('/settings/users/', {f'user{self.viewer.pk}-role': 'custom', f'user{self.viewer.pk}-p-wiring': 'on', 'confirm-password': 'x'})
+        self.client.post('/settings/', {f'user{self.viewer.pk}-role': 'custom', f'user{self.viewer.pk}-p-wiring': 'on', 'confirm-password': 'x'})
         self.client.force_login(self.viewer)
         self.assertEqual([j['label'] for j in self.floor_json()['jacks']], ['J-22'])
         self.assertEqual(self.client.get(f'/api/devices/{self.a.id}/').json()['wiring']['jack'], 'J-22')
@@ -553,12 +553,12 @@ class GuestTests(Base):
         self.assertContains(r, 'Guest access is off.')               # (the login form again, saying so: turned off since the page was opened)
         self.assertEqual(self.client.get('/').status_code, 302)
         self.client.force_login(self.viewer)
-        self.assertEqual(self.client.post('/settings/', {'guest': 'on', 'confirm-password': 'x'}).status_code, 403)
+        self.assertEqual(self.client.post('/settings/buildings/', {'guest': 'on', 'confirm-password': 'x'}).status_code, 403)
         self.assertFalse(self.access.guest_enabled())
 
     def test_an_admin_switches_guests_on_and_the_button_lets_them_in(self):
         self.client.force_login(self.it)
-        self.client.post('/settings/', {'guest': 'on', 'confirm-password': 'x'})
+        self.client.post('/settings/buildings/', {'guest': 'on', 'confirm-password': 'x'})
         self.client.logout()
         page = self.client.get('/accounts/login/')
         self.assertContains(page, 'Continue as guest')
@@ -600,7 +600,7 @@ class GuestTests(Base):
 
     def test_a_guest_opens_no_other_page_and_changes_nothing(self):
         self.as_guest()
-        for url in ('/inventory/', '/inventory/?export=csv', '/people/', '/mapfiles/', '/settings/', '/settings/types/', '/settings/users/',
+        for url in ('/inventory/', '/inventory/?export=csv', '/people/', '/mapfiles/', '/settings/buildings/', '/settings/types/', '/settings/',
                     '/settings/backups/', '/settings/activity/', '/settings/server/'):
             self.assertEqual(self.client.get(url).status_code, 403, url)
         self.assertEqual(self.send('patch', f'/api/devices/{self.p.id}/', {'name': 'x'}).status_code, 403)
@@ -618,11 +618,11 @@ class GuestTests(Base):
         self.assertNotContains(self.client.get('/accounts/login/'), 'Continue as guest')
         get_user_model().objects.filter(is_staff=True).update(is_active=True)
         self.client.force_login(self.it)
-        r = self.client.post('/settings/', {'newlogin-username': 'Guest', 'newlogin-role': 'admin', 'confirm-password': 'x',
+        r = self.client.post('/settings/buildings/', {'newlogin-username': 'Guest', 'newlogin-role': 'admin', 'confirm-password': 'x',
                                             'newlogin-password1': 'tape-measure-22', 'newlogin-password2': 'tape-measure-22'}, follow=True)
         self.assertContains(r, 'reserved for guest access')
         self.assertFalse(get_user_model().objects.filter(is_staff=True, username__iexact='guest').exists())
-        self.assertNotContains(self.client.get('/settings/users/'), 'user%d-' % get_user_model().objects.get(username='guest').pk)       # (not an account to change)
+        self.assertNotContains(self.client.get('/settings/'), 'user%d-' % get_user_model().objects.get(username='guest').pk)       # (not an account to change)
 
     def test_one_guest_coming_in_does_not_put_another_out(self):
         self.access.set_guest(True)
@@ -639,7 +639,7 @@ class GuestTests(Base):
         guest.post('/accounts/login/', {'guest': '1'})
         self.assertEqual(guest.get('/').status_code, 200)
         self.client.force_login(self.it)
-        self.client.post('/settings/', {'guest': '', 'confirm-password': 'x'})                   # (the box, unticked)
+        self.client.post('/settings/buildings/', {'guest': '', 'confirm-password': 'x'})                   # (the box, unticked)
         self.assertEqual(guest.get('/').status_code, 302)
         self.assertNotContains(guest.get('/accounts/login/'), 'Continue as guest')
 
@@ -790,7 +790,7 @@ class SectionsKeptToAdminsTests(PeopleBase):
     def keep_to_admins(self):
         self.client.force_login(self.it)
         v = f'user{self.viewer.pk}-'
-        return self.client.post('/settings/users/', {f'{v}role': 'custom', f'{v}p-people': '', f'{v}p-inventory': '', f'{v}p-people_email': '',
+        return self.client.post('/settings/', {f'{v}role': 'custom', f'{v}p-people': '', f'{v}p-inventory': '', f'{v}p-people_email': '',
                                                      f'{v}p-people_phone': '', 'confirm-password': 'x'}, follow=True)
 
     def test_staff_open_both_sections_until_an_admin_keeps_them(self):
@@ -817,9 +817,9 @@ class SectionsKeptToAdminsTests(PeopleBase):
     def test_a_choice_is_one_there_is_and_can_be_put_back(self):
         self.keep_to_admins()
         v = f'user{self.viewer.pk}-'
-        said = self.client.post('/settings/users/', {f'{v}p-people': 'everyone', 'confirm-password': 'x'}, headers={'X-Requested-With': 'fetch'}).json()
+        said = self.client.post('/settings/', {f'{v}p-people': 'everyone', 'confirm-password': 'x'}, headers={'X-Requested-With': 'fetch'}).json()
         self.assertEqual((said['ok'], 'choose one of the options' in said['message']), (False, True))
-        self.client.post('/settings/users/', {f'{v}p-people': 'view', f'{v}p-inventory': 'view', 'confirm-password': 'x'})
+        self.client.post('/settings/', {f'{v}p-people': 'view', f'{v}p-inventory': 'view', 'confirm-password': 'x'})
         self.assertEqual(self.as_staff('/people/').status_code, 200)
 
 

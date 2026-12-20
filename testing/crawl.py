@@ -37,8 +37,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from browser import Browser, password_for         # noqa: E402  (found beside this file, however it was started)
 
 WIDTHS = (1500, 1280, 1100, 760, 390)          # (1280: where the bar first gives way, for an admin with a long name)
-PAGES = ['/', '/inventory/', '/inventory/?view=list', '/people/', '/downloads/', '/downloads/?view=cards', '/downloads/?q=a', '/downloads/buildings/', '/downloads/models/', '/downloads/people/', '/mapfiles/', '/settings/', '/settings/roomtypes/',
-         '/settings/types/', '/settings/users/', '/settings/appearance/', '/settings/backups/', '/settings/server/', '/settings/activity/', '/design/', '/accounts/password/']
+PAGES = ['/', '/inventory/', '/inventory/?view=list', '/people/', '/downloads/', '/downloads/?view=cards', '/downloads/?q=a', '/downloads/buildings/', '/downloads/models/', '/downloads/people/', '/settings/', '/settings/buildings/', '/settings/types/',
+         '/settings/types/rooms/', '/settings/appearance/', '/settings/backups/', '/settings/server/', '/settings/activity/', '/design/', '/accounts/password/']
 LOOK = """JSON.stringify({
     title: document.title, wide: document.documentElement.scrollWidth - innerWidth, door: Boolean(document.getElementById('loginform')),
     who: document.querySelector('form[action*="logout"] p b')?.textContent.trim() || '',         // (the account menu's own line: the login's name, or "guest")

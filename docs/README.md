@@ -29,7 +29,7 @@ program; each chapter ends with links to the chapters beside it.
 
 | Chapter | What it covers |
 |:---|:---|
-| [Backups and restore](backups.md) | Scheduled backups, what one holds, locations, restoring, and seals. |
+| [Backups and restore](backups.md) | Scheduled backups and how they thin out, the Backups page, putting back one part, deleted files, what one holds, locations, verifying, restoring, and seals. |
 | [Updates and signing](updates.md) | How a copy finds, checks and installs a signed release, rolling back, and how releases are laid out and signed. |
 | [Maintenance](maintenance.md) | Updating, security updates, logs, sessions, files nothing uses, and a lost admin password. |
 | [Security model](security-model.md) | How a copy protects itself: logins, permissions, files and their links, passwords, request limits, and the logs. |

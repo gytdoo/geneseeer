@@ -633,6 +633,18 @@ class CountTests(SimpleTestCase):
         self.assertEqual(heads, ['.dev .count, .jack .count'])
 
 
+class TagSquareTests(SimpleTestCase):
+    def test_a_tags_square_has_one_ink_on_every_color(self):
+        """A tag is one of seven colors, the program's own. The icon on its square, at its heading, is white on all of
+        them: the ink worked out from each color, as for a color someone chose, came out dark on two and light on five."""
+        core = bare((HERE / 'static/ui/core.css').read_text())
+        self.assertIn('.tile-icon.tinted.oftag { border-color: transparent; color: var(--on-main); }', core)
+        self.assertLess(core.index('.tile-icon.tinted { color: oklch(from var(--tint'), core.index('.tile-icon.tinted.oftag {'))          # (after the rule it answers, and weightier)
+        for name in ('_mark.html', '_headname.html'):
+            drawn = re.findall(r"""<span class="tile-icon tinted([^"]*)"[^>]*>\{% icon 'tag' %\}""", (HERE / 'templates/inventory' / name).read_text())
+            self.assertEqual(drawn, [' oftag'], name)
+
+
 class SmallerTests(SimpleTestCase):
     def test_what_is_off_is_grayed(self):
         """A login or a port that is disabled is a state, not an alarm: its chip is gray, quieter than the green of
@@ -765,6 +777,35 @@ class BarTests(SimpleTestCase):
         self.assertEqual(len(re.findall(r'<a class="if-compact" href="\{% url \'settings\' %\}"', bar)), 1)
         frame = bare((HERE / 'static/ui/frame.css').read_text())
         self.assertIn('.topbar.compact .unless-compact, .topbar:not(.compact) .if-compact { display: none; }', frame)
+
+    def test_the_count_on_a_phones_account_button_stays_in_the_window(self):
+        """The count of who waits stands a little over the corner of what leads to them. A phone's account button
+        reaches the top of the window: there the count stands at the button's own top, where all of it is seen."""
+        frame = bare((HERE / 'static/ui/frame.css').read_text())
+        self.assertIn('.topbar nav a > .due, .who > summary > .due { position: absolute; inset-block-start: calc(var(--s-1) * -1);', frame)
+        self.assertIn('.topbar.compact .who > summary > .due { inset-block-start: 0; }', frame)
+
+
+class PageTests(SimpleTestCase):
+    def test_a_page_draws_its_scrollbar_whether_or_not_it_scrolls_and_the_map_has_none(self):
+        """Every page keeps the scrollbar's place, so the bar does not shift from a short page to a long one, and
+        draws the scrollbar in it: room kept with nothing in it reads as a page cut off at its right edge. The map
+        never scrolls, and keeps no place for one."""
+        root = re.search(r'(?<![\w-])html \{[^{}]*\}', bare((HERE / 'static/ui/core.css').read_text())).group(0)
+        self.assertIn('overflow-y: scroll;', root)
+        self.assertNotIn('scrollbar-gutter', root)
+        self.assertIn('html { overflow-y: auto; }', bare((HERE / 'static/inventory/map.css').read_text()))
+
+    def test_a_copied_link_says_what_it_does_by_its_button(self):
+        """Whom a copied link lets in is said aloud and where it was pressed, in a note that goes by itself: not
+        under the bar, where a save says what it did."""
+        script = (HERE / 'static/ui/ui.js').read_text()
+        pressed = script[script.index("const button = e.target.closest('button[data-copy]');"):]
+        pressed = pressed[:pressed.index('\n  });')]
+        self.assertIn('announce(said);', pressed)
+        self.assertIn('if (link) copiedNote(button, said);', pressed)
+        self.assertNotIn('editnote', pressed)
+        self.assertRegex(bare((HERE / 'static/ui/core.css').read_text()), r'\.copiednote \{ position: fixed; z-index: var\(--z-over\);[^{}]*pointer-events: none;')
 
 
 # ---------- the tints the stylesheet mixes, worked out again ----------

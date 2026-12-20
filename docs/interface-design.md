@@ -237,7 +237,7 @@ false and `window.tell(text, title)` reports something (`ui.js`). A button that 
 `data-ask` (and optionally `data-ask-title`, `data-ask-ok`) and is asked about automatically; with `data-ask-password`
 the dialog also takes the admin's password, which the server checks (`security.confirm_it_is_you`). A choice that
 belongs to that one press is made there too, not in a box elsewhere on the page: `data-ask-also` is the name it is sent
-by when ticked, `data-ask-also-said` what ticking it means (a backup's server settings, at Restore).
+by when checked, `data-ask-also-said` what checking it means (a backup's server settings, at Restore).
 
 ### Every list is one list
 
@@ -267,9 +267,10 @@ was open across a Save or a sort).
 
 ### A file and what it shows
 
-A file is known by its mark (`.filemark`, its content in `_filemark.html`): its ending, the file icon for one with none,
-and, of a picture that may be shown, a small copy of it laid over that (`links.thumb`). One that does not come is taken
-away by `ui.js` and the ending is there under it, so no list ever shows a broken picture. The mark is a link to the file
+A file is known by its mark (`.filemark`, its content in `_filemark.html`): its kind's icon (`icons.of_file`), with its
+ending under it where there is room (a card, a preview's place), and, of a picture that may be shown, a small copy of it
+laid over that (`links.thumb`). One that does not come is taken away by `ui.js` and the icon is there under it, so no
+list ever shows a broken picture. The mark is a link to the file
 wherever its name is one, and with Edit on, where its name is a box, it is the way to open it. Downloads' Cards
 (`_filecards.html`) are a model's card with that mark filling the frame (`.shot.full`).
 
@@ -473,8 +474,8 @@ line breaks.
 ### What waits for an admin
 
 `b.due`, a small count after what leads there (accounts waiting for approval: Settings in the bar and in the account
-menu, Users among the sections of Settings). In the bar it stands at the corner of the link, over it (on a phone, of
-the account button, whose menu holds Settings), so that nothing in the bar moves for it.
+menu, Users & permissions among the sections of Settings). In the bar it stands at the corner of the link, over it (on a
+phone, of the account button, whose menu holds Settings), so that nothing in the bar moves for it.
 
 ### Small controls
 
@@ -487,7 +488,7 @@ picker: a pill round its word, as small as the mentions beside it where it saves
 box's placeholder), or what empty means where it means something ("This server").
 
 Under a finger a button and a box to type in are 44 px tall (`--control`). What is only a mark is drawn the size it
-always has: a badge, a swatch, a face, a file's ending (`--badge`, `--badge-lg`), and so is a pill that leads
+always has: a badge, a swatch, a face, a file's mark (`--badge`, `--badge-lg`), and so is a pill that leads
 somewhere; what can be pressed of these has its room round what is drawn, in a part that is not seen (`a.ref::after`,
 `a.goto::after`, the × of a tag or a picture, a file's SHA-256). Mentions one over another are a finger's line apart (`--touch-line`, 36
 px).

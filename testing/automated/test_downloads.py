@@ -184,12 +184,17 @@ class HandingOutTests(FilesBase):
         self.as_(access.set_guest(True))                                    # a guest, as guests start: none
         self.assertEqual((self.client.get(self.path(f)).status_code, self.client.get('/downloads/').status_code), (403, 403))
         self.assertEqual([r for r in self.client.get('/api/search/?q=setup').json()['results'] if r['kind'] == 'file'], [])
-        Role.objects.filter(key='guest').update(downloads='view')           # given them, to download
+        Role.objects.filter(key='guest').update(downloads='view')           # given them, to download: what is public, and never what is for people signed in (test_link_rules: GuestsTests)
+        self.assertEqual((self.client.get(self.path(f)).status_code, self.client.get('/downloads/').status_code), (404, 200))
+        self.assertEqual(self.client.get('/downloads/').context['rows'], [])
+        self.assertEqual([r for r in self.client.get('/api/search/?q=setup').json()['results'] if r['kind'] == 'file'], [])
+        hosting.save({'access_general': 'public'})
         self.assertEqual((self.client.get(self.path(f)).status_code, self.client.get('/downloads/').status_code), (200, 200))
         self.assertEqual((self.client.get('/downloads/').context['page'].views, self.client.get('/downloads/').context['editable']), (['general'], False))
         self.assertEqual([r['name'] for r in self.client.get('/api/search/?q=setup').json()['results'] if r['kind'] == 'file'], ['setup.exe'])
-        Role.objects.filter(key='guest').update(downloads='edit')           # and to manage: what guests may do is the admin's to say
-        self.assertTrue(self.client.get('/downloads/').context['editable'])
+        Role.objects.filter(key='guest').update(downloads='edit')           # but never to manage, whatever a copy holds: the guest has no files of its own
+        self.assertFalse(self.client.get('/downloads/').context['editable'])
+        self.assertEqual(self.client.post('/downloads/', {'new-file': [upload('a.exe')]}, headers={'X-Requested-With': 'fetch'}).status_code, 403)
 
     def test_who_adds_which_is_who_manages_which(self):
         _, librarian = self.role('Librarian', downloads='edit')
@@ -395,18 +400,24 @@ class FindingTests(FilesBase):
 class KeepingTests(FilesBase):
     def test_a_backup_holds_the_files_and_a_restore_brings_back_one_that_is_gone(self):
         from inventory import backups
+        import sqlite3
         self.add(upload('driver.exe', b'driver bytes'))
         f = Download.objects.get()
-        taken = backups.make(backups.folder(), backups.new_name('manual'), 'manual', ['pictures'], lambda target: target.write_bytes(b''))
+
+        def named(target):          # (a database that names the file, as General's: a backup holds the files its database names, each with its part)
+            with sqlite3.connect(target) as db:
+                db.execute('create table inventory_download (file text, product_id integer, device_id integer)')
+                db.execute('insert into inventory_download values (?, null, null)', (f.file.name,))
+        taken = backups.make(backups.folder(), backups.new_name('manual'), 'manual', ['downloads'], named)
         self.assertEqual((taken / 'files' / f.file.name).read_bytes(), b'driver bytes')
-        self.assertIn('pictures', backups.told(taken)['holds'])
-        again = backups.make(backups.folder(), backups.new_name('manual'), 'manual', ['pictures'], lambda target: target.write_bytes(b''))
+        self.assertIn('downloads', backups.told(taken)['holds'])
+        again = backups.make(backups.folder(), backups.new_name('manual'), 'manual', ['downloads'], named)
         self.assertEqual((again / 'files' / f.file.name).stat().st_ino, (taken / 'files' / f.file.name).stat().st_ino)        # kept once, in both
         self.kept(f).unlink()
         self.assertEqual(backups.put_back(taken), (0, []))
         self.assertEqual(self.kept(f).read_bytes(), b'driver bytes')
-        nothing = backups.make(backups.folder(), backups.new_name('manual'), 'manual', ['settings'], lambda target: target.write_bytes(b''))
-        self.assertFalse((nothing / 'files').exists())                      # left out with the pictures
+        nothing = backups.make(backups.folder(), backups.new_name('manual'), 'manual', ['pictures', 'gear', 'settings'], named)
+        self.assertFalse((nothing / 'files').exists())                      # left out with Downloads: a file of General is none of the others'
 
     def test_a_backup_brought_from_elsewhere_keeps_its_files(self):
         import io
@@ -650,9 +661,9 @@ class FilesOfARequestTests(FilesBase):
     def test_the_users_page_says_when_guests_are_let_in_to_nothing(self):
         access.set_guest(True)
         self.client.force_login(self.it)
-        self.assertNotContains(self.client.get('/settings/users/'), 'No access: the button is hidden')
+        self.assertNotContains(self.client.get('/settings/'), 'No access: the button is hidden')
         Role.objects.filter(key='guest').update(map='')
-        self.assertContains(self.client.get('/settings/users/'), 'No access: the button is hidden')
+        self.assertContains(self.client.get('/settings/'), 'No access: the button is hidden')
 
 
 class StaffFilesTests(FilesBase):
@@ -882,9 +893,23 @@ class StackTests(FilesBase):
         self.assertEqual(([c['name'] for c in page['before']], page['head']['name'], [c['name'] for c in page['after']]), ([], 'General', ['Buildings', 'Devices & models']))
 
 
+    def test_the_heading_has_the_link_of_what_is_open_with_the_tag_chosen_there(self):
+        Folder.objects.create(name='Field trip')
+        self.add(upload('a.exe'), **{'new-tag': 'Apps'})
+        apps = Tag.objects.get(name='Apps')
+        link = lambda address: re.findall(r'<span class="headlink">.*?data-copy="([^"]*)"', self.client.get(address).content.decode(), re.S)
+        self.client.cookies[cookie('editing')] = '0'
+        self.assertEqual(link('/downloads/'), ['/downloads/'])
+        self.assertEqual(link(f'/downloads/?tag={apps.pk}&sort=-name'), [f'/downloads/?tag={apps.pk}'])         # (the tag chosen, not how the list is sorted)
+        self.assertEqual(link('/downloads/Field%20trip/'), ['/downloads/Field%20trip/'])                         # (a folder's: its own Copy link)
+        self.assertEqual(link(paths.place_path('model', self.ap_model.pk, paths.Known())), [paths.place_path('model', self.ap_model.pk, paths.Known())])
+        self.assertEqual(link('/downloads/?file=a.exe'), [])                # (a file open has its own Copy link, by its preview)
+        self.client.cookies[cookie('editing')] = '1'
+        self.assertEqual(link('/downloads/'), [])                           # (nor while editing, its name a box)
+
 class RoomForUploadsTests(FilesBase):
     """How much a login may upload: the largest one file may be, and how much the files it has added may take in all
-    (its permissions; an admin's, Settings → Users). Who added each file is kept, and counted."""
+    (its permissions; an admin's, Settings → Users & permissions). Who added each file is kept, and counted."""
 
     def test_a_file_larger_than_the_login_may_add_is_refused(self):
         _, librarian = self.role('Librarian', downloads='edit', file_each=0)
@@ -914,10 +939,10 @@ class RoomForUploadsTests(FilesBase):
         from inventory import downloads
         self.assertEqual((downloads.room(self.it)['each'], downloads.room(self.it)['all']), (100 * 1024 ** 3, None))       # as a copy starts
         self.client.force_login(self.it)
-        self.client.post('/settings/users/', {'admin_file_each': '250', 'admin_files_all': '500'})
+        self.client.post('/settings/', {'admin_file_each': '250', 'admin_files_all': '500'})
         self.assertEqual((hosting.load()['admin_file_each'], hosting.load()['admin_files_all']), (250, 500))
         self.assertEqual(downloads.room(self.it)['all'], 500 * 1024 ** 3)
-        self.client.post('/settings/users/', {'admin_files_all': ''})             # (empty: no limit)
+        self.client.post('/settings/', {'admin_files_all': ''})             # (empty: no limit)
         self.assertIsNone(hosting.load()['admin_files_all'])
 
     def test_staff_members_are_listed_by_building_and_all_together_and_each_stands_under_their_own(self):
@@ -1042,7 +1067,7 @@ class OneNameTests(FilesBase):
         self.assertEqual(sorted(Download.objects.values_list('filename', flat=True)), ['Q4 plan: draft? #1 & 100%.pdf', 'Read me first'])
         self.assertEqual(self.client.get('/downloads/Q4%20plan:%20draft%3F%20%231%20&%20100%25.pdf').status_code, 200)       # (its address, each sign in it as it is written there)
 
-    def test_choosing_a_tag_lists_the_files_here_that_carry_it_and_the_folders_that_hold_one(self):
+    def test_choosing_a_tag_lists_every_file_and_folder_that_carries_it_here_and_in_the_folders_under(self):
         hr = Folder.objects.create(name='HR')
         forms = Folder.objects.create(name='Forms', parent=hr)
         Folder.objects.create(name='Plain', parent=hr)
@@ -1054,11 +1079,17 @@ class OneNameTests(FilesBase):
         listed = lambda address: ([(o.name, o.held) for o in self.client.get(address).context['folder_rows']], [f.filename for f in self.client.get(address).context['rows']])
         self.assertEqual((listed('/downloads/'), listed('/downloads/HR/'), listed('/downloads/HR/Forms/')),
                          (([('HR', '3 files')], ['loose.txt']), ([('Forms', '2 files'), ('Plain', '0 files')], ['handbook.pdf']), ([], ['leave.pdf', 'plain.pdf'])))
-        # (A tag chosen: the files here that carry it, and the folders that hold one however deep, each saying how many.
-        # One that holds none, Plain, is left out.)
-        self.assertEqual(listed(f'/downloads/?tag={policy.pk}'), ([('HR', '2 files tagged Policy')], ['loose.txt']))
-        self.assertEqual(listed(f'/downloads/HR/?tag={policy.pk}'), ([('Forms', '1 file tagged Policy')], ['handbook.pdf']))
+        # (A tag chosen: every file that carries it, here and however deep under, in one list, each saying where it is.
+        # A folder is listed only if it carries the tag itself: none here does, whatever it holds.)
+        tagged = lambda address: [(f.filename, f.folder_said) for f in self.client.get(address).context['rows']]
+        self.assertEqual((listed(f'/downloads/?tag={policy.pk}'), tagged(f'/downloads/?tag={policy.pk}')), (([], ['handbook.pdf', 'leave.pdf', 'loose.txt']), [('handbook.pdf', 'HR'), ('leave.pdf', 'HR / Forms'), ('loose.txt', '')]))
+        self.assertEqual((listed(f'/downloads/HR/?tag={policy.pk}'), tagged(f'/downloads/HR/?tag={policy.pk}')), (([], ['handbook.pdf', 'leave.pdf']), [('handbook.pdf', ''), ('leave.pdf', 'HR / Forms')]))
         self.assertEqual(listed(f'/downloads/HR/Forms/?tag={policy.pk}'), ([], ['leave.pdf']))
+        forms.tags.add(policy)                  # (a folder given the tag is one of what carries it: listed, with all it holds, and opened plainly)
+        opened = self.client.get(f'/downloads/?tag={policy.pk}').context
+        self.assertEqual([(o.name, o.held, o.url) for o in opened['folder_rows']], [('Forms', 'In HR · 2 files', '/downloads/HR/Forms/')])
+        self.assertEqual([f.filename for f in opened['rows']], ['handbook.pdf', 'leave.pdf', 'loose.txt'])          # (plain.pdf, in it and untagged, is not: a folder's tag is not passed to what is in it)
+        forms.tags.remove(policy)
         page = self.client.get('/downloads/HR/').context
         self.assertEqual([(r['title'], [(c['name'], c['n']) for c in r['rows']]) for r in page['under']],
                          [('Tags', [('Forms', 1), ('Policy', 2)])])          # (each counts what is in it and under it)

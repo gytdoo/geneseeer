@@ -32,7 +32,8 @@ HTTPS, the certificate and reverse proxies are set out in [Running it on a serve
 
 Every page and all data require a login, but for a file whose access lets anyone with its link in (Downloads,
 [**Links and access**](downloads.md#links-and-access)): that file, or that folder's page of what it shares, by its
-exact address, and nothing else. This includes pictures: a tracing image is served only to logins that can see its
+exact address; and, where guests are let in and given Downloads, a page of Downloads a guest has
+([Guests](downloads.md#guests)), as a guest. Nothing else. This includes pictures: a tracing image is served only to logins that can see its
 building, a person's photo only to logins that can open People and are shown that person (and to the person's own
 login), and a reference photo only to logins given photos that can see the room, device or wall jack it is of. A file
 in Downloads is served only to a login given that kind of file (for a device's own, one that can see the device; for a
@@ -46,6 +47,16 @@ nothing that would not let them in, with no count of it, and of what is over the
 where its own page lets them in too. Anything else under `/downloads/` (a file or a folder of any other access, a
 page, an address of nothing) sends them to the login page with the same answer, and asks the database the same
 questions, whatever is there, so that nothing tells them what is kept.
+
+Where an admin has turned guest access on and given guests Downloads, what is public is listed to anyone, and no
+longer reached by its link alone: the address of a page of Downloads that a guest has lets someone not logged in into
+it as the guest ([Guests](downloads.md#guests)). The guest is whoever asks to be one, so it has the folders that are
+public all the way up and the files there that are public or ask a password of their own, never what is for people
+signed in, and from outside the network nothing kept in it. What a guest has at an address is asked before anyone is
+let in, with nothing written; a file or a folder that is not a guest's ends the way to it where a missing one would,
+so an address with nothing for a guest still gets the same answer and asks the same questions as an address of
+nothing, for someone not logged in and for a guest alike. Only a page that is asked for (a GET) lets anyone in, and a
+file's own address never does.
 
 In the network only holds for everyone, logins and admins too, and is let go of only from inside the network. A
 password, a file's or a folder's, is kept hashed, asked of everyone, and its wrong tries are counted for the address
@@ -74,7 +85,8 @@ for every request; Settings requires an admin (or a login given Settings). A log
 building, room, device, cart, file or detail it cannot see is not changed through anything it can, and a save leaves
 it as it was. Changes to who can get in or what a login may do (accounts, permissions, email logins and their
 passwords, guest access, and login security: the failed logins allowed, the lockout time and the session length),
-everything that handles a backup, changing where updates come from and installing one also require that admin's
+restoring, downloading whole or deleting a backup, putting part of one back, removing a deleted file from the
+backups, adding a backup location, changing where updates come from and installing one also require that admin's
 password, asked for as they are saved.
 
 ## Passwords
@@ -114,13 +126,14 @@ After eight failed logins, further attempts for that username from that address 
 address is also blocked after five times as many failures across all usernames, and an IPv6 network (its /64, one
 home's or one school's) after twenty times as many. Past twice as many failures for a username from all addresses
 together (16 within an hour, as a copy starts), it is paused for an hour in every browser that has not logged in with
-it. Both values are configurable in Settings → Users.
+it. Both values are configurable in Settings → Users & permissions.
 
 A browser that has logged in before is counted on its own instead, whatever its address, so that others' failures
-where it is cannot lock its user out. Coming in as the guest is counted the same way, and so is an address typed at
-Set up your account that cannot be set up there. The addresses it takes are counted apart, with room for a whole staff
-setting up their accounts at once behind one router (25 times a login's attempts: 200, each given back as its account
-is set up); past that it is busy, and says to try again in a moment.
+where it is cannot lock its user out. Coming in as the guest is counted the same way (by the login page's button and
+by the address of a page of Downloads, together: ten times a login's attempts, 80, from one address within the lockout
+time), and so is an address typed at Set up your account that cannot be set up there. The addresses it takes are
+counted apart, with room for a whole staff setting up their accounts at once behind one router (25 times a login's
+attempts: 200, each given back as its account is set up); past that it is busy, and says to try again in a moment.
 
 ## Request limits
 

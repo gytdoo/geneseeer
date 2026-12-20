@@ -121,10 +121,9 @@ def logged():
 
 def before_migrating():
     """What comes before the data is brought up to this version's steps, wherever that is done (bring_up_to_date, and
-    `geneseeer manage migrate` from source): data last used by a newer version is refused, and so is an older beta's
-    than the last (backups.older_beta) and the last beta's with tables of its own (backups.unmoved); data about to be
-    changed by this one is backed up first, so that an update can be undone; and the last beta's is recorded as 1.0's
-    (backups.moved)."""
+    `geneseeer manage migrate` from source): data with steps this version does not know (a newer version's, or a test
+    version's from before 1.0) is refused; data about to be changed by this one is backed up first, so that an update
+    can be undone."""
     from django.db import connection
     from django.db.migrations.executor import MigrationExecutor
 
@@ -134,18 +133,12 @@ def before_migrating():
     if backups.unknown_steps(applied, steps.loader):
         # (Said with the command that does it: this version does not start on that data, so its Backups page cannot be reached.)
         before = max((found.name for found in backups.backups_in(backups.folder()) if found.name.endswith('-before-update')), default='a backup from before the update')
-        fail('this data was last used by a newer version of Geneseeer. Run that version, or restore the backup taken before the update, with this one:  '
+        fail('this data was last used by a version of Geneseeer this one cannot read (a newer one, or a test version from before 1.0). '
+             'Run that version, or restore the backup taken before the update, with this one:  '
              + ' '.join(shlex.quote(part) for part in hosting.as_typed()) + f' restore {before}', CANNOT_START)
-    if backups.older_beta(applied):
-        fail(f'this data is from a version before {backups.LAST_BETA}. Update it with {backups.LAST_BETA} first, then to 1.0.', CANNOT_START)
-    if why := backups.unmoved(applied):          # (before anything, the backup too: nothing is changed)
-        fail(why, CANNOT_START)
-    # (The last beta's data is waiting for 1.0's one step too, though only its record of the steps changes: the version
-    # before then reads the data as a newer version's, and refuses it. So it is backed up first, like any update.)
     if steps.migration_plan(steps.loader.graph.leaf_nodes()) and applied:
         taken = backups.take('before-update')
         logging.getLogger('geneseeer').info('Updating the data to version %s. The previous data is kept in the backup %s.', VERSION, taken.name)
-    backups.moved()
 
 
 def bring_up_to_date():
@@ -201,23 +194,37 @@ def first_run():
 
 
 def upkeep_forever():
-    """What a running server sees to by itself, looking every ten minutes: a backup when one is due, and once a
-    day the sweeping away of logins that ran out long ago, a look at how long the certificate has left, a touch of
+    """What a running server sees to by itself, looking every ten minutes: a backup when one is due, every backup
+    verified once a night (backups.verify_all), and once a day the sweeping away of logins that ran out long ago, a look at how long the certificate has left, a touch of
     the binary's unpacked files (the system clears out temporary files nobody has used in a while), and the sweeping
     away of what is over a day old and nobody's: uploads and catalog imports cut short, and pictures and files that
     nothing names any more (backups.sweep), with the copies made of them (pictures.sweep, previews.sweep)."""
     from django.core.management import call_command
     from config import web
     from inventory import backups, catalog, pictures, previews
-    log, daily, complained = logging.getLogger('geneseeer'), 0, 0
+    log, daily, complained, unverified = logging.getLogger('geneseeer'), 0, 0, 0
     while True:
         try:
             if backups.due():
                 backups.take()
+            backups.failure.clear()
         except Exception as e:                      # a failed backup must never take the app down
+            backups.failure.update(at=time.time(), said=(e.strerror if isinstance(e, OSError) and e.strerror else str(e)) or type(e).__name__)
             if time.time() - complained > 6 * 3600:
                 complained = time.time()
                 log.error('Backup failed: %s: %s. Retrying every 10 minutes; this message repeats every 6 hours while it fails.', type(e).__name__, e)
+        try:
+            if backups.night_due():
+                backups.verify_all()
+        except Exception as e:                      # (nor does verifying them)
+            if time.time() - unverified > 6 * 3600:
+                unverified = time.time()
+                log.error('Verifying the backups failed: %s: %s. Retrying every 10 minutes; this message repeats every 6 hours while it fails.', type(e).__name__, e)
+        try:
+            for place in backups.places():          # (the backups' files walked ahead of the Backups page: when the server starts and after the night's check, and a new backup's when it is new)
+                backups.measure(place)
+        except Exception as e:                      # (the page says what is wrong, when it is looked at)
+            log.debug('Measuring the backups failed: %s: %s', type(e).__name__, e)
         if time.time() - daily > 24 * 3600:
             daily = time.time()
             try:
@@ -484,7 +491,7 @@ def status(args):
     from django.utils import timezone
     newest = next(iter(backups.listing()), None)
     print('Newest backup:', f'{timezone.localtime(newest["when"]):%b %-d, %Y, %-I:%M %p} ({newest["why"].lower()})' if newest else 'none',
-          '  (older than twice the backup interval: backups are failing, see the log)' if backups.overdue() else '')
+          '  (two scheduled backups have been missed since: backups are failing, see the log)' if backups.overdue() else '')
     for place in backups.places()[1:]:
         if not backups.reachable(place):
             print(f'Backup location {place}: unreachable, so nothing is copied there (see Settings → Backups)')
@@ -546,12 +553,13 @@ def ready():
 
 def set_login(name, admin):
     """Make a login, or give one a new password. admin: True to make it an admin; otherwise an existing login keeps
-    what it may do, and a new one has the email logins' permissions. Others are given in Settings → Users."""
+    what it may do, and a new one has the email logins' permissions. Others are given in Settings → Users &
+    permissions."""
     from django.contrib.auth import get_user_model
     from django.contrib.auth.password_validation import validate_password
     from django.core.exceptions import ValidationError
     if name.lower() == 'guest':
-        fail('"guest" is reserved for guest access, which is turned on or off in Settings → Users.')
+        fail('"guest" is reserved for guest access, which is turned on or off in Settings → Users & permissions.')
     User = get_user_model()
     name = User.normalize_username(name)        # (as the login page will read it when it is typed there)
     try:
@@ -605,7 +613,11 @@ def login(args):
 def backup(args):
     ready()
     from inventory import backups
-    taken = backups.take('manual')
+    taken, new, marked = backups.taking('manual')
+    if not new:
+        record(f'backup asked for: nothing had changed since {taken.name}{", now marked Manual" if marked else ""}.')
+        print(f'Nothing has changed since the backup {taken.name}' + (', so that one is now marked Manual.' if marked else ': no new one was needed.'))
+        return
     record(f'backup taken ({taken.name}).')
     print(f'Created {taken.name} in:', '  '.join(str(place) for place in backups.places() if (place / taken.name).exists()))
 
@@ -625,8 +637,8 @@ def restore(args):
                 path = backups.take_in(iter(lambda: sent.read(1024 * 1024), b''), most=0)
         elif (given / 'db.sqlite3').is_file():  # a backup as it lies in a backup location
             path = given.resolve()
-        else:
-            path = backups.find(args.file)
+        else:                                   # one of this copy's by name (or one an earlier version made, which restore refuses saying why)
+            path = backups.find(args.file) or next((b for b in backups.earlier_in(backups.folder()) if b.name == args.file), None)
         if not path:
             fail(f'no such backup: {args.file}')
         # (Its server settings whoever made it, when asked: whoever runs this is at the server. A bare database, or a
@@ -780,7 +792,7 @@ def main(argv=None):
     p.add_argument('--with-settings', action='store_true',
                    help="also restore the backup's server settings: port, names, HTTPS, update address (for a server put back in the old one's place), "
                         "but none that would cut off how this server is reached now. Listen on and Proxy address are this server's own and never come; "
-                        "its name, look, Users settings and time zone come with every restore; how backups are kept never does")
+                        "its name, look, Users & permissions settings and time zone come with every restore; how backups are kept never does")
     p = sub.add_parser('update')
     p.add_argument('--check', action='store_true', help='only report whether there is a newer version')
     p.add_argument('--yes', action='store_true', help='install without asking for confirmation')

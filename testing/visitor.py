@@ -7,7 +7,7 @@ one click on the map at a time, the way a person would enter them.
     me = Visitor('http://127.0.0.1:8001')
     me.set_up(word, 'admin', password)          # a new copy: its setup link
     me.login('admin', password)
-    me.save('/settings/', newbuilding='Main Office')            # a page's Save
+    me.save('/settings/buildings/', newbuilding='Main Office')            # a page's Save
     room = me.api('POST', '/api/rooms/', floor=1, points=[...]) # what the map sends
 """
 import json

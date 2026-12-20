@@ -10,7 +10,7 @@ from urllib.parse import quote
 from django.shortcuts import render
 from django.urls import reverse
 
-from . import stack
+from . import icons, stack
 from .pages import admins_only
 
 # What the page shows of the values: (the token, what it is for).
@@ -39,4 +39,5 @@ def design_page(request):
     picks = [stack.choice('other', '#core', 'Another at its level', n=12, icon='palette')]
     below = stack.rows('A level down', [stack.choice('down', '#core', 'A choice that leads down', n=3, icon='box'),
                                         stack.choice('tinted', '#core', 'In a color of its own', n=1, icon='printer', tint='#7c3aed')])
-    return render(request, 'inventory/design.html', {'colors': COLORS, 'sizes': SIZES, 'spaces': SPACES, 'rows': rows, 'up': up, 'picks': picks, 'below': below, 'picture': PICTURE})
+    return render(request, 'inventory/design.html', {'colors': COLORS, 'sizes': SIZES, 'spaces': SPACES, 'rows': rows, 'up': up, 'picks': picks, 'below': below, 'picture': PICTURE,
+                                                    'file_kinds': [(icon, icons.KINDS[icon], ' '.join('.' + e for e in endings.split()[:4])) for icon, endings in icons.FILES.items()]})

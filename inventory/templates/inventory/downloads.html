@@ -39,7 +39,7 @@ level, what is known of it in the panel, and on the stage what it shows of itsel
   {% elif on_the_map and not folder and not tag %}<p><a class="goto" href="{% url 'map' %}?building={{ on_the_map.pk }}">Show on the map {% icon 'arrow' %}</a></p>
   {% elif model_page %}<p><a class="goto" href="{% url 'model' model_page %}">Open the model's page {% icon 'arrow' %}</a></p>
   {% elif at_person and sees_person_page and not folder and not tag %}<p><a class="goto" href="{% url 'person' at_person.pk %}">Open their page {% icon 'arrow' %}</a></p>
-  {% elif at_account and not folder and not tag %}<p><a class="goto" href="{% url 'settings_users' %}#account{{ at_account.pk }}">Open in Settings {% icon 'arrow' %}</a></p>{% endif %}
+  {% elif at_account and not folder and not tag %}<p><a class="goto" href="{% url 'settings' %}#account{{ at_account.pk }}">Open in Settings {% icon 'arrow' %}</a></p>{% endif %}
   {# What is a level down, under the stack: on a phone it waits in a sheet, drawn up from the bottom by the button that names it. #}
   {% if file %}{% elif under %}<button type="button" class="sheetbtn" popovertarget="narrow" data-fixture="sheet">{% icon under_icon %} <span class="grow">{{ under_said }}</span> <span class="chev">{% icon 'chevron' %}</span></button>
   <div class="sheet flow" id="narrow" popover role="group" aria-label="{{ under_said }}">
@@ -72,7 +72,7 @@ the help: it is about the whole installation, not about what is open, and so it 
   {% elif collection == 'device' %}
     <dt>A model's</dt><dd>For every device of the model, such as its driver or firmware. Open the model to see them or add more; its devices are listed under it.</dd>
     <dt>A device's own</dt><dd>For that device alone, such as its configuration. Open its model, then the device: one with no model yet is under No model. They also show in its panel on the map.</dd>
-    <dt>Who sees them</dt><dd>Only users given Devices &amp; models in their permissions (Settings → Users): a configuration can hold passwords.</dd>
+    <dt>Who sees them</dt><dd>Only users given Devices &amp; models in their permissions (Settings → Users &amp; permissions): a configuration can hold passwords.</dd>
   {% elif mine %}
     <dt>My files</dt><dd>Documents, videos and other files kept for you. Add more with Add files; turn on Edit to rename or delete them.</dd>
     <dt>Who sees them</dt><dd>Only you and the admins, but for one you share: anyone with its link.</dd>
@@ -82,7 +82,7 @@ the help: it is about the whole installation, not about what is open, and so it 
   {% endif %}
   <dt>List and Cards</dt><dd><b>List</b> has a row for each file; <b>Cards</b>, a card each, with its picture.{% if editable %} With Edit on, a card changes a file's name{% if in_folders %} and its folder{% endif %}, and deletes it: the rest is changed in its row, or with the file open.{% endif %}</dd>
   {% if in_folders %}<dt>Folders</dt><dd>Before the files: open one by its name or its icon{% if editable %} (with Edit on, by its icon){% endif %}.{% if editable %} <b>Add folder</b> makes one where you are, up to ten deep. With Edit on, a folder is renamed, moved and deleted (with what is still in it when you save) in its row.{% endif %}</dd>
-  <dt>Tags</dt><dd>Files and folders carry them. Choose one to filter the list: the files and folders here that carry it, and the folders that hold any, however deep, each saying what. It stays on as you open a folder that holds them; one that carries it opens plainly.</dd>
+  <dt>Tags</dt><dd>A tag belongs to the file or folder it is on: a folder's tag is not passed to what is in it, and a folder does not show the tags of what it holds. Choose a tag to list everything that carries it, here and in the folders under this one, each saying where it is.</dd>
   {% if editable %}<dt>Moving</dt><dd>With Edit on, drag a file or a folder by its icon or picture onto a folder in the list, onto a line above in the panel, or (in a search) onto the heading; on a touch screen, hold a moment first. Or type where it goes in the box under its name. Each move waits for Save.</dd>
   <dt>Tagging</dt><dd>With Edit on, type a tag in a file's or a folder's Tags box to add it (a new name makes a new tag), or press × to take one off. Add files and Add folder have a Tags box too: with a tag chosen, its name is already in it. A tag is renamed, recolored or deleted at its own level.</dd>{% endif %}{% endif %}
   <dt>Addresses</dt><dd>Each file and folder has an address of its own, its folders and its name: <i>/downloads/HR/Handbook.pdf</i> is that file, and <i>/downloads/HR/</i> its folder. Renaming or moving one changes it; nothing is left at the old one. A building's and a person's files are under their name: a name taken later by another building or person leads to theirs, and every address shows a user only what they may have.</dd>

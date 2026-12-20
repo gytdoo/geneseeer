@@ -6,6 +6,7 @@ import zlib
 from pathlib import Path
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
 
 from inventory import access
 from inventory.models import Building, Cable, Device, DeviceType, Item, Person, Product, Role, Room
@@ -192,7 +193,7 @@ class PeopleTests(PeopleBase):
         self.assertEqual(choices(self.client.get('/people/').context['stack']), want)            # (People's buildings)
         self.assertEqual(choices(self.client.get('/inventory/').context['stack']), want)         # (Inventory's)
         self.assertEqual(ours(dict.fromkeys(f['building'] for f in self.client.get('/').context['config']['floors'])), want)          # (the map's)
-        self.assertEqual(ours(b.name for b in self.client.get('/mapfiles/').context['buildings']), want)          # (Settings → Files: in no order at all, before)
+        self.assertEqual(ours(b.name for b in self.client.get('/settings/buildings/').context['rows']), want)          # (Settings → Buildings, where each is exported)
         found = self.client.get('/api/search/?q=quokka').json()['results']
         self.assertEqual([r['name'] for r in found if r['kind'] == 'building'], ['Quokka 2', 'Quokka 10'])
         self.assertEqual([r['name'] for r in found if r['kind'] == 'person'], ['Pat Quokka 2', 'Pat Quokka 10'])
@@ -699,13 +700,24 @@ class CatalogTests(PeopleBase):
             catalog.bring_in(io.BytesIO(b'not a zip'))
         self.assertNotEqual(plain('Newline RS+ Series'), plain('Newline RS Series'))
 
-    def test_the_files_page_saves_the_catalog_and_brings_one_in(self):
+    def test_inventory_saves_the_catalog_and_brings_one_in(self):
+        """The catalog file is Inventory's, an admin's: saved from the list's download menu, and brought in from Add
+        model, by a form of its own that sends the file as soon as it is chosen. Each answers on Inventory."""
+        page = self.client.get('/inventory/').content.decode()
+        self.assertIn('<form method="post" action="/mapfiles/" enctype="multipart/form-data" id="catalogin" hidden>', page)
+        self.assertRegex(page, r'<input type="file" name="file" form="catalogin" accept="\.zip" data-sends aria-label="Import models from a catalog file">')
+        self.assertRegex(page, r'<a href="/mapfiles/catalog/">\s*<span class="ico">.*?</span> Catalog file</a>')
+        reader = Client()
+        reader.force_login(self.viewer)
+        theirs = reader.get('/inventory/').content.decode()
+        self.assertEqual(('catalogin' in theirs, '/mapfiles/catalog/' in theirs, reader.get('/mapfiles/catalog/').status_code), (False, False, 403))
         got = b''.join(self.client.get('/mapfiles/catalog/').streaming_content)
         self.assertEqual(got[:2], b'PK')
         self.cr1.delete()
-        page = self.client.post('/mapfiles/', {'catalog': '1', 'file': SimpleUploadedFile('catalog.zip', got)}).content.decode()
-        self.assertIn('Imported 1 new model', page)
-        self.assertIn('Failed.', self.client.post('/mapfiles/', {'catalog': '1', 'file': SimpleUploadedFile('x.zip', b'junk')}).content.decode())
+        sent = self.client.post('/mapfiles/', {'catalog': '1', 'file': SimpleUploadedFile('catalog.zip', got)}, follow=True)
+        self.assertEqual(sent.redirect_chain[-1][0], '/inventory/')
+        self.assertIn('Imported 1 new model', sent.content.decode())
+        self.assertIn('<strong>Not imported.</strong>', self.client.post('/mapfiles/', {'catalog': '1', 'file': SimpleUploadedFile('x.zip', b'junk')}, follow=True).content.decode())
 
 
 class ColumnsTests(PeopleBase):
@@ -850,7 +862,7 @@ class StorageTests(PeopleBase):
     def test_looking_inside_a_map_file_draws_it_and_changes_nothing(self):
         saved = self.client.get(f'/mapfiles/{self.floor.building_id}/export/').content
         page = self.client.post('/mapfiles/', {'look': '1', 'file': SimpleUploadedFile('northgate-map.json', saved)}, follow=True)
-        self.assertRegex(page.redirect_chain[-1][0], r'^/mapfiles/\?looked=[0-9a-f]{32}$')          # (drawn at an address of its own, which draws it again)
+        self.assertRegex(page.redirect_chain[-1][0], r'^/settings/buildings/\?looked=[0-9a-f]{32}$')          # (drawn at an address of its own, which draws it again)
         for seen in ('<polygon points=', 'IT office shelf', 'has not been imported', '<span class="tag">northgate-map.json</span>'):
             self.assertContains(page, seen)
         self.assertEqual(Building.objects.count(), 1)
@@ -868,7 +880,7 @@ class StorageTests(PeopleBase):
         reader.force_login(self.viewer)
         self.assertNotContains(reader.get(page.redirect_chain[-1][0]), 'IT office shelf', status_code=403)
         bad = SimpleUploadedFile('bad.json', b'{"format": "geneseeer-map", "version": 2, "building": {}}')
-        refused = self.client.post('/mapfiles/', {'look': '1', 'file': bad})
+        refused = self.client.post('/mapfiles/', {'look': '1', 'file': bad}, follow=True)
         self.assertContains(refused, 'corrupted or incomplete')            # (one that cannot be read is refused where it was sent: nothing of it is kept, and no address is made)
         self.assertEqual(len(list(hosting.uploads().glob('mapfile-*.json'))), 1)
 
@@ -1052,14 +1064,14 @@ class WhatASaveSaysTests(PeopleBase):
                          ['it changed inventory: Changed Asus Chromebook CR1, Apple MacBook Air (M1, 2020).'])              # (in the catalog's order: by kind, as they stood)
         self.assertEqual(self.logged(f'/inventory/models/{self.air.pk}/', {f'm{self.air.pk}-supply': as_typed('Asus Chromebook CR1', '')})[0], 'Saved. Changed Apple MacBook Air (M1, 2020).')
         building = self.floor.building
-        self.assertEqual(self.logged('/settings/', {f'floor{self.floor.pk}-name': 'Main floor'})[0], f'Saved. Changed {building.name}.')
+        self.assertEqual(self.logged('/settings/buildings/', {f'floor{self.floor.pk}-name': 'Main floor'})[0], f'Saved. Changed {building.name}.')
         kind = RoomType.objects.first()
-        self.assertEqual(self.logged('/settings/roomtypes/', {f'rtype{kind.pk}-color': '#123456'})[0], f'Saved. Changed room type "{kind.name}".')
+        self.assertEqual(self.logged('/settings/types/rooms/', {f'rtype{kind.pk}-color': '#123456'})[0], f'Saved. Changed room type "{kind.name}".')
         self.assertEqual(self.logged('/settings/types/', {f'type{self.ap.pk}-icon': 'camera', f'type{self.sw.pk}-color': '#123456'})[0],
                          f'Saved. Changed types "{self.ap.name}", "{self.sw.name}".')
         with self.assertNoLogs('geneseeer.change', 'INFO'):
-            for url, data in (('/inventory/', {f'i{line.pk}-qty': '24', f'm{self.air.pk}-notes': 'A2337, 13 inch'}), ('/settings/', {f'floor{self.floor.pk}-name': 'Main floor', f'b{building.pk}-name': building.name}),
-                              ('/settings/roomtypes/', {f'rtype{kind.pk}-color': '#123456'}), ('/settings/types/', {f'type{self.ap.pk}-icon': 'camera'})):
+            for url, data in (('/inventory/', {f'i{line.pk}-qty': '24', f'm{self.air.pk}-notes': 'A2337, 13 inch'}), ('/settings/buildings/', {f'floor{self.floor.pk}-name': 'Main floor', f'b{building.pk}-name': building.name}),
+                              ('/settings/types/rooms/', {f'rtype{kind.pk}-color': '#123456'}), ('/settings/types/', {f'type{self.ap.pk}-icon': 'camera'})):
                 self.assertEqual(' '.join(str(m) for m in self.client.post(url, data, follow=True).context['messages']), 'No changes to save.', url)
 
 
@@ -1088,7 +1100,7 @@ class WhatARefusalIsAboutTests(PeopleBase):
         self.assertTrue(said.startswith('"No such model" is not in the catalog.'), said)
         self.assertEqual(box, f'm{self.air.pk}-supply')
         # (and the box a refusal names itself, whatever else it quotes)
-        self.assertEqual(self.refused('/settings/users/', **{'adding': 'account', 'newlogin-username': 'newcomer', 'newlogin-password1': 'one long password', 'newlogin-password2': 'another one', 'confirm-password': 'x'})[1], 'newlogin-password2')
+        self.assertEqual(self.refused('/settings/', **{'adding': 'account', 'newlogin-username': 'newcomer', 'newlogin-password1': 'one long password', 'newlogin-password2': 'another one', 'confirm-password': 'x'})[1], 'newlogin-password2')
 
     def test_no_box_is_named_where_it_cannot_be_told(self):
         bob, garner = self.bob, self.garner
@@ -1104,11 +1116,11 @@ class WhatARefusalIsAboutTests(PeopleBase):
                                      ('/people/', 'person', 'new-first', 'Type a name for the new person, then press Add person.'),
                                      ('/downloads/', 'files', 'new-file', 'Choose the files to add, then press Add files.'),
                                      ('/downloads/', 'folder', 'new-folder', 'Type a name for the new folder, then press Add folder.'),
-                                     ('/settings/', 'building', 'newbuilding', 'Type a name for the new building, then press Add building.'),
-                                     ('/settings/', f'floor:b{building.pk}-newfloor', f'b{building.pk}-newfloor', 'Type a name for the new floor, then press Add floor.'),
-                                     ('/settings/roomtypes/', 'roomtype', 'newroomtype-name', 'Type a name for the new room type, then press Add room type.'),
+                                     ('/settings/buildings/', 'building', 'newbuilding', 'Type a name for the new building, then press Add building.'),
+                                     ('/settings/buildings/', f'floor:b{building.pk}-newfloor', f'b{building.pk}-newfloor', 'Type a name for the new floor, then press Add floor.'),
+                                     ('/settings/types/rooms/', 'roomtype', 'newroomtype-name', 'Type a name for the new room type, then press Add room type.'),
                                      ('/settings/types/', 'type', 'new-name', 'Type a name for the new device type, then press Add device type.'),
-                                     ('/settings/users/', 'account', 'newlogin-username', 'Type a username for the new account, then press Add account.')):
+                                     ('/settings/', 'account', 'newlogin-username', 'Type a username for the new account, then press Add account.')):
             self.assertEqual(self.refused(url, **{'adding': kind, box: ' '} if box != 'new-file' else {'adding': kind}), (said, box), kind)
         # (with other changes sent beside the empty form, nothing of them is saved either: the press was Add, not Save)
         self.assertEqual(self.refused('/people/', **{'adding': 'person', 'new-first': '', f'p{self.bob.pk}-role': 'Principal'})[1], 'new-first')
@@ -1232,7 +1244,7 @@ class InventoryListTests(PeopleBase):
         self.assertEqual(read, [('Name', 'third'), ('Location', 'quarter'), ('IP address', 'eighth'), ('Assigned to', '')])
         self.assertEqual(edited, [('Name', 'third'), ('Location', 'quarter'), ('IP address', 'eighth'), ('Assigned to', 'tenth'), ('Notes', ''), ('Actions', 'end')])
         self.fill_the_cart()
-        for path in ('/inventory/?view=list', '/inventory/?view=list&kind=Chromebook', '/people/?view=list', '/settings/', '/settings/types/', '/settings/roomtypes/', '/settings/users/'):
+        for path in ('/inventory/?view=list', '/inventory/?view=list&kind=Chromebook', '/people/?view=list', '/settings/buildings/', '/settings/types/', '/settings/types/rooms/', '/settings/'):
             with self.subTest(path):
                 read, edited = both(path)
                 at = [[words for words, _ in edited].index(words) for words, _ in read]          # (none that is read goes)
@@ -1240,7 +1252,7 @@ class InventoryListTests(PeopleBase):
                 for (words, name), place in zip(read, at):
                     if name and 'kept' not in name:
                         self.assertEqual(edited[place], (words, name))
-        page = self.client.get('/settings/')
+        page = self.client.get('/settings/buildings/')
         self.assertEqual([words for words, _ in said(page)], ['Name', 'Notes', 'Hidden', 'Floors', 'Rooms', 'Devices', 'Actions'])
 
     def test_memory_and_storage_are_offered_where_a_thing_has_them(self):

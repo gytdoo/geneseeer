@@ -2,6 +2,6 @@
 name; while editing, its name to change, its ending kept, and its mark dragged onto a folder moves it there). What is known of it
 is under that (_filelines.html), and what it shows of itself on the stage (_preview.html). f: the file.{% endcomment %}
 <div class="levels">{% for l in stack.up %}{% include 'inventory/_line.html' %}{% endfor %}
-  <div class="head" data-layer="file:{{ f.pk }}">{% if editing and in_folders %}<span class="filemark big carry" data-carry="f{{ f.pk }}-in" data-name="{{ f.filename }}" title="Drag onto a folder to move it there">{% else %}<span class="filemark big">{% endif %}{% if f.ending %}{{ f.ending }}{% else %}{% icon 'file' %}{% endif %}</span>
+  <div class="head" data-layer="file:{{ f.pk }}">{% if editing and in_folders %}<span class="filemark big carry" data-carry="f{{ f.pk }}-in" data-name="{{ f.filename }}" title="Drag onto a folder to move it there">{% else %}<span class="filemark big">{% endif %}{% icon f.filename|fileicon %}</span>
     <div class="grow" data-row>{% if editing %}<h2 class="sr">{{ f.filename }}</h2>{% include 'inventory/_filename.html' with title=True %}{% else %}<h2>{{ f.filename }}</h2>{% endif %}
       <p class="sub">{{ f.size|filesizeformat }}</p></div></div></div>

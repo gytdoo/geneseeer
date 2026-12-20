@@ -12,7 +12,7 @@ class RoomTypeTests(Base):
         self.client.force_login(self.it)
 
     def save(self, **fields):
-        return self.client.post('/settings/', fields, headers={'X-Requested-With': 'fetch'}).json()
+        return self.client.post('/settings/buildings/', fields, headers={'X-Requested-With': 'fetch'}).json()
 
     def test_a_copy_starts_with_the_usual_types_and_rooms_take_one(self):
         self.assertEqual(list(RoomType.objects.values_list('key', 'role'))[:4], [('classroom', ''), ('office', ''), ('common', ''), ('hallway', 'hallway')])
@@ -45,11 +45,11 @@ class RoomTypeTests(Base):
         closet = RoomType.objects.get(key='closet')
         self.assertTrue(self.save(**{f'rtype{closet.pk}-remove': 'on'})['ok'])
         self.assertFalse(RoomType.objects.filter(key='closet').exists())
-        page = self.client.get('/settings/roomtypes/').content.decode()
+        page = self.client.get('/settings/types/rooms/').content.decode()
         self.assertIn('value="Cold storage"', page)
         self.assertNotIn(f'name="rtype{cooler.pk}-remove"', page)          # (not offered for one in use)
         self.client.force_login(self.viewer)
-        self.assertEqual(self.client.post('/settings/', {'newroomtype-name': 'Mine'}).status_code, 403)
+        self.assertEqual(self.client.post('/settings/buildings/', {'newroomtype-name': 'Mine'}).status_code, 403)
 
     def test_cables_follow_what_a_type_behaves_as(self):
         """A type of a copy's own that behaves as a hallway is where cables run; one that is outdoors is not crossed."""

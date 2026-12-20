@@ -48,6 +48,13 @@ made them.
 | CSV | Text that starts like a formula starts with an apostrophe instead |
 | PDF | Carries its own typeface (DejaVu Sans), so names in Latin, Greek and Cyrillic letters print as typed, accents and all; letters it lacks (Chinese, say) print as boxes |
 
+### The catalog file
+
+For an admin, the Export menu also has **Catalog file**: every model with its picture as one file (`.zip`), to move
+them to another installation of Geneseeer. **Import a catalog**, at the head of **Add model**, brings one in as soon
+as it is chosen, Edit on or not; it only adds the models that are missing, and what a model here lacks. More in
+[Map files and catalog files](map-and-catalog-files.md#catalog-files).
+
 ### Editing the list
 
 - **Add model** over the list adds a device model or a supply to the catalog, Edit on or not (adding needs no Edit,

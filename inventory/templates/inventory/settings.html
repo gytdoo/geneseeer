@@ -5,8 +5,11 @@
 {% block before %}
 {# A list's order is kept in the address; its headings and Sort menu change it in place (ui.js). #}
 <form method="get" data-live hidden><input type="hidden" name="sort" value="{{ request.GET.sort }}"></form>
-{% if section == 'users' %}<form method="post" action="{% url 'server' %}" id="signout">{% csrf_token %}<input type="hidden" name="action" value="sessions_clear"><input type="hidden" name="next" value="{% url 'settings_users' %}"></form>
+{% if section == 'users' %}<form method="post" action="{% url 'server' %}" id="signout">{% csrf_token %}<input type="hidden" name="action" value="sessions_clear"><input type="hidden" name="next" value="{% url 'settings' %}"></form>
 {% if waiting %}<form method="post" action="{% url 'approvals' %}" id="approvals" data-answer>{% csrf_token %}</form>{% endif %}{% endif %}
+{# A map file chosen in Add building is sent by a form of its own as soon as it is chosen, to be looked inside (mapfile_page.map_files); so is what its preview's button loads. #}
+{% if section == 'buildings' %}<form method="post" action="{% url 'map_files' %}" enctype="multipart/form-data" id="mapin" hidden>{% csrf_token %}<input type="hidden" name="look" value="1"></form>
+{% if inside %}<form method="post" action="{% url 'map_files' %}" id="mapload" hidden>{% csrf_token %}<input type="hidden" name="load_looked" value="{{ looked }}">{% if inside.here and editing %}<input type="hidden" name="replace" value="1">{% endif %}</form>{% endif %}{% endif %}
 {# Each section is one form with one Save: everything on it is checked and saved together. While Edit is off, only its Add forms can be typed into: what is there is read (as text, or in boxes in a disabled fieldset), and an Add form's button saves what it adds. #}
 <form method="post" enctype="multipart/form-data" data-track autocomplete="off" data-warns-title="Change links?">{% csrf_token %}
 {% endblock %}
@@ -15,28 +18,31 @@
 {# The section's help, in the panel's foot as every page's is. #}
 {% block foot %}{% help %}{% if section == 'buildings' %}<dl>
     <dt>Buildings</dt><dd>One row each. Click a row, or the arrow at its start, to show its floors; <b>Map</b> opens the building on the map.</dd>
+    <dt>Map file</dt><dd>One building as a file (.json), to move it to another installation of Geneseeer: floors, rooms, people, devices, wiring and camera views. Pictures and device files are named, not included. The download button in a building's row exports one and changes nothing.</dd>
+    <dt>Importing</dt><dd><b>Add building</b>, then <b>Import a map file</b>. A preview comes first; nothing changes until you import. A building with the same name is replaced only with Edit on, after a backup. A file with errors changes nothing. Map files in the data folder's <code>start/</code> folder are imported on a new installation's first run.</dd>
+    <dt>Everything</dt><dd>A map file holds one building. For accounts, settings and files too, use <a href="{% url 'settings_backups' %}">Backups</a>.</dd>
     <dt>Floors</dt><dd>Each has its own map. <b>Order</b> sets their order here and in the map's panel (1 is the first floor). A building with one floor shows no floor names. <b>Add floor</b> is in the building's list of floors.</dd>
     <dt>Tracing image</dt><dd>A floor plan shown under a floor's map, to draw its rooms over: PNG, JPEG, WebP or GIF, with its width in feet and where its left and bottom edges are.</dd>
-    <dt>Hidden</dt><dd>A hidden building, and everything in it, is shown only to admins and to the users whose permissions have <i>Hidden buildings</i> (Settings → Users). To everyone else, the people based in it are in no building. Hiding or showing one asks for your password.</dd>
+    <dt>Hidden</dt><dd>A hidden building, and everything in it, is shown only to admins and to the users whose permissions have <i>Hidden buildings</i> (Settings → Users &amp; permissions). To everyone else, the people based in it are in no building. Hiding or showing one asks for your password.</dd>
     <dt>Rooms and devices</dt><dd>Drawn, placed and wired on <a href="{% url 'map' %}">the map</a>, with Edit on.</dd>
     <dt>Deleting</dt><dd>A building can be deleted once it has no rooms, devices or wall jacks, nor files or folders in its directory (Downloads); a floor, once it is empty and not its building's only one. The people based in a deleted building are then in no building, and its files have no managers: Save names them first.</dd></dl>
-{% elif section == 'roomtypes' %}<p>What a room can be, and the color it is filled with on the map.</p>
+{% elif section == 'roomtypes' %}<p>What a room can be, and the color it is filled with on the map. What a device can be: <a href="{% url 'settings_types' %}">device types</a>.</p>
   <dl>
     <dt>Behaves as</dt><dd>How cables and cameras treat the room: Auto-route runs cables along hallway ceilings and never across an outdoor area, and camera views pass between hallways and entrances.</dd>
     <dt>Deleting</dt><dd>A type can be deleted once no room has it; at least one must remain.</dd></dl>
-{% elif section == 'types' %}<p>The types of device that can be placed on the map.</p>
+{% elif section == 'types' %}<p>The types of device that can be placed on the map. What a room can be: <a href="{% url 'settings_room_types' %}">room types</a>.</p>
   <dl>
     <dt>Behaves as</dt><dd>What the app does with the type: a switch or router has ports, a patch panel has ports for wall jacks, a rack holds devices in numbered units, a cart or storage shelf holds items (and devices), a camera has a view, and a computer records memory and storage.</dd>
     <dt>Stacks</dt><dd>Any device that is not a rack, cart or shelf, nor in one, can have others stacked under it on the map: drag a device onto it.</dd>
     <dt>Connection</dt><dd>What a new device of the type starts with.</dd>
     <dt>Link</dt><dd>For devices that serve a web page at their IP address, such as a printer's settings: their panel on the map links to it, over HTTP or HTTPS. Each device can change it, or add links of any other kind (SSH, a share), in its own panel.</dd>
-    <dt>Who sees them</dt><dd>Set per user with its permissions (Settings → Users); admins see every type.</dd>
+    <dt>Who sees them</dt><dd>Set per user with its permissions (Settings → Users &amp; permissions); admins see every type.</dd>
     <dt>Deleting</dt><dd>A type can be deleted once no device has it.</dd></dl>
 {% elif section == 'users' %}<dl>
     <dt>Permissions</dt><dd>Click an account's row to open its permissions. Its role is <b>Admin</b> (everything, Settings included), <b>Email logins</b> or <b>Guest</b> (shared presets, changed in their own rows), or <b>Custom</b>, its own: changing any permission makes it Custom. There is always at least one Admin.</dd>
     <dt>Email logins</dt><dd>Turned on in their row: everyone in People with an address of their own can log in with it, once they have set up their account on the login page (<i>Set up your account</i>: their address, then their details and the password they choose). Open the row for the email domain and their permissions. They change their own name, email, phone number and photo on their page (<i>My profile</i>). A person's page shows their login, resets its password (they set up their account again) and can give it permissions of its own. Changing someone's name or email in People renames their login.</dd>
     <dt>Approval</dt><dd>With <i>New accounts wait for approval</i> on (in the Email logins row), an account set up on the login page logs in only once an admin approves it, under <b>Waiting for approval</b> or on the person's page; what they entered goes into People only then (<i>Custom permissions</i> on one that waits: approving gives whoever set it up that login's own permissions). <b>Deny</b> discards it, and the address can be set up again. Both ask for your password. Turned off, it approves nobody.</dd>
-    <dt>Guests</dt><dd>Turned on in its row: a <i>Continue as guest</i> button on the login page, with no password. Open the row for what guests can do.</dd>
+    <dt>Guests</dt><dd>Turned on in its row: anyone comes in as a guest, with no password, by <i>Continue as guest</i> on the login page, or by a public folder's link where guests have Downloads. Open the row for what guests can do: given nothing, guests are not let in, and guest access stays off. Of the files, a guest can download what is public, never what is for people signed in, and adds or changes none.</dd>
     <dt>Reset to default</dt><dd>Puts the Email logins or Guest permissions back to their defaults.</dd>
     <dt>Passwords</dt><dd>At least 6 characters. Stored hashed, so they cannot be read back. Anyone logged in can change their own from the account menu. To reset an admin's on the server: <code>./geneseeer login NAME</code>.</dd>
     <dt>Your password</dt><dd>Asked for when you save any change to who can log in or what they can do, so a browser you left logged in cannot be used to add a login or widen one.</dd>
@@ -57,6 +63,8 @@
 <div class="flow">
 
 {% if section == 'buildings' %}
+{% if look_error %}<p class="notice bad" role="alert">{{ look_error }}</p>{% endif %}
+{% if inside %}{% include 'inventory/_mapinside.html' %}{% endif %}
 {# One list, a row to a building. A row opens what is under it: the building's floors, a list of their own. #}
 <section class="listing" id="results" data-swap>
   <header class="listbar"><p class="count"><b>{{ rows|length }}</b> building{{ rows|length|pluralize }}</p>
@@ -75,7 +83,7 @@
         <td class="n" data-label="Floors" data-unit="floor{{ b.floor_list|length|pluralize }}">{{ b.floor_list|length }}</td>
         <td class="n" data-label="Rooms" data-unit="room{{ b.n_rooms|pluralize }}">{{ b.n_rooms|num }}</td>
         <td class="n" data-label="Devices" data-unit="device{{ b.n_devices|pluralize }}">{{ b.n_devices|num }}</td>
-        <td class="end"><div class="actions">{% if b.floor_list %}<a class="goto" href="{% url 'map' %}?building={{ b.pk }}" title="Open {{ b.name }} on the map">Map {% icon 'arrow' %}</a>{% endif %}
+        <td class="end"><div class="actions"><a class="btn small icon" href="{% url 'map_export' b.pk %}" title="Export {{ b.name }} as a map file" aria-label="Export {{ b.name }} as a map file">{% icon 'download' %}</a>{% if b.floor_list %}<a class="goto" href="{% url 'map' %}?building={{ b.pk }}" title="Open {{ b.name }} on the map">Map {% icon 'arrow' %}</a>{% endif %}
           {% if editing and b.empty %}<label class="remove" title="Delete this building"{% if b.says %} data-says="{{ b.says }}"{% endif %}><input type="checkbox" name="b{{ b.pk }}-remove" aria-label="Delete {{ b.name }}">{% icon 'trash' %} <span>Delete</span></label>{% endif %}</div></td>
       </tr>
       <tr class="under" id="floors{{ b.pk }}" hidden><td colspan="{{ columns }}">
@@ -118,7 +126,9 @@
 
 {% if section == 'roomtypes' %}
 <section class="listing" id="results" data-swap>
-  <header class="listbar"><p class="count"><b>{{ rows|length }}</b> room type{{ rows|length|pluralize }}</p>
+  <header class="listbar"><div class="viewswitch which" role="group" aria-label="Types of">
+      <a href="{% url 'settings_types' %}" {% if section == 'types' %}aria-current="true"{% endif %}><b>{{ n_device_types }}</b> <span>device type{{ n_device_types|pluralize }}</span></a>
+      <a href="{% url 'settings_room_types' %}" {% if section == 'roomtypes' %}aria-current="true"{% endif %}><b>{{ n_room_types }}</b> <span>room type{{ n_room_types|pluralize }}</span></a></div>
     {% include 'inventory/_listtools.html' with add='inventory/_addroomtype.html' adding='Add room type' %}</header>
   <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
     <thead><tr>{% th 'name' 'Name' %}{% th 'role' 'Behaves as' cls='third' %}{% th '-used' 'In use' cls='n' %}<th class="end kept"><span class="sr">Actions</span></th></tr></thead>
@@ -139,7 +149,9 @@
 
 {% if section == 'types' %}
 <section class="listing" id="results" data-swap>
-  <header class="listbar"><p class="count"><b>{{ rows|length }}</b> device type{{ rows|length|pluralize }}</p>
+  <header class="listbar"><div class="viewswitch which" role="group" aria-label="Types of">
+      <a href="{% url 'settings_types' %}" {% if section == 'types' %}aria-current="true"{% endif %}><b>{{ n_device_types }}</b> <span>device type{{ n_device_types|pluralize }}</span></a>
+      <a href="{% url 'settings_room_types' %}" {% if section == 'roomtypes' %}aria-current="true"{% endif %}><b>{{ n_room_types }}</b> <span>room type{{ n_room_types|pluralize }}</span></a></div>
     {% include 'inventory/_listtools.html' with add='inventory/_addtype.html' adding='Add device type' %}</header>
   <div class="tablewrap"><table class="list stack {% if editing %}editing{% endif %}">
     <thead><tr>{% th 'name' 'Name' %}{% th 'role' 'Behaves as' cls='quarter' %}{% th 'connection' 'Connection' cls='fifth' %}{% th 'web' 'Link' cls='eighth' %}{% th '-used' 'In use' cls='n' %}<th class="end kept"><span class="sr">Actions</span></th></tr></thead>
@@ -235,11 +247,12 @@ and Deny answer one, Approve all every one, each with your password, in the dial
       <tr>
         <td><div class="what"><a href="#permsemail" role="button" class="opens" aria-expanded="false" aria-controls="permsemail" title="What email logins may do" aria-label="What email logins may do"><span class="chev">{% icon 'chevron' %}</span></a>
           <span class="minidev big">{% icon 'net' %}</span><div><b>Email logins</b><small class="said">Everyone in People with an address of their own logs in with it{% if hosted.email_domain %}: the default is name@{{ hosted.email_domain }}{% endif %}</small></div></div></td>
-        <td data-label="Access"><div class="chips">{% if email_summary.settings %}<span class="tag info">Settings</span>{% endif %}{% for o in email_summary.opens %}<span class="tag">{{ o }}</span>{% empty %}<span class="quiet">Nothing</span>{% endfor %}</div></td>
+        <td data-label="Access"><div class="chips">{% for o in email_summary.opens %}<span class="tag">{{ o }}</span>{% empty %}<span class="quiet">Nothing</span>{% endfor %}</div></td>
         {# (What is said of it stands under its state, in one block: on a phone, beside the cell's label.) #}
         <td data-label="Status"><div class="fields">{% if editing %}<label class="check"><input type="checkbox" name="email_logins" data-switches {% if emails.on %}checked{% endif %}> <span>Enabled</span></label>
           {% elif emails.on %}<p><span class="tag good">Enabled</span></p>{% else %}<p><span class="tag off">Disabled</span></p>{% endif %}
-          {% if emails.on %}<small class="quiet">{{ emails.can|num }} of {{ emails.people|num }} people can log in</small>{% endif %}</div></td>
+          {% if emails.on %}<small class="quiet">{{ emails.can|num }} of {{ emails.people|num }} people can log in</small>
+          {% if not email_summary.opens %}<small class="waits">Their permissions open nothing: give them something to open below.</small>{% endif %}{% endif %}</div></td>
       </tr>
       <tr class="under" id="permsemail" hidden><td colspan="3"><div class="listing"><fieldset class="flow" {% if not editing %}disabled{% endif %}>
         <div class="lines wide">
@@ -259,8 +272,8 @@ and Deny answer one, Approve all every one, each with your password, in the dial
     <tbody class="group" data-row {% if not editing and not guest_on %}data-off{% endif %}>
       <tr>
         <td><div class="what"><a href="#permsguest" role="button" class="opens" aria-expanded="false" aria-controls="permsguest" title="What guests may do" aria-label="What guests may do"><span class="chev">{% icon 'chevron' %}</span></a>
-          <span class="minidev big">{% icon 'people' %}</span><div><b>Guest access</b><small class="said">A <i>Continue as guest</i> button on the login page, with no password</small></div></div></td>
-        <td data-label="Access"><div class="chips">{% if guest_summary.settings %}<span class="tag info">Settings</span>{% endif %}{% for o in guest_summary.opens %}<span class="tag">{{ o }}</span>{% empty %}<span class="quiet">Nothing</span>{% endfor %}</div></td>
+          <span class="minidev big">{% icon 'people' %}</span><div><b>Guest access</b><small class="said">No password: <i>Continue as guest</i> on the login page, or a public folder's link</small></div></div></td>
+        <td data-label="Access"><div class="chips">{% for o in guest_summary.opens %}<span class="tag">{{ o }}</span>{% empty %}<span class="quiet">Nothing</span>{% endfor %}</div></td>
         <td data-label="Status"><div class="fields">{% if editing %}<label class="check"><input type="checkbox" name="guest" data-switches {% if guest_on %}checked{% endif %}> <span>Enabled</span></label>
           {% elif guest_on %}<p><span class="tag good">Enabled</span></p>{% else %}<p><span class="tag off">Disabled</span></p>{% endif %}
           {% if guest_on and not guest_opens %}<small class="quiet">No access: the button is hidden</small>{% endif %}</div></td>
@@ -281,7 +294,7 @@ mark of who a link lets in (_reach.html), as Downloads has it; with Edit on, the
     {% for d in file_access %}<div class="line"><span id="{{ d.key }}-said">{{ d.name }}</span><div>
       {% if editing %}<div class="actions"><div class="viewswitch" role="radiogroup" aria-labelledby="{{ d.key }}-said">{% for value, said, opens in d.choices %}
           <label><input type="radio" name="{{ d.key }}" value="{{ value }}" {% if value == d.value %}checked{% endif %}>{{ said }}</label>{% endfor %}</div>
-        <label class="check"><input type="checkbox" name="{{ d.inside_key }}" {% if d.inside %}checked{% endif %}> In the network only</label></div>
+        <label class="check"{% if d.inside and not here_inside %} title="It can be let out of the network only from inside it"{% endif %}><input type="checkbox" name="{{ d.inside_key }}" {% if d.inside %}checked{% endif %}{% if d.inside and not here_inside %} disabled{% endif %}> In the network only</label></div>
       {% else %}<p>{% include 'inventory/_reach.html' with r=d.mark %}</p>{% endif %}
       <small>{{ d.about }} {{ d.follow|num }} file{{ d.follow|pluralize }} follow{{ d.follow|pluralize:"s," }} it{% if d.own %}; {{ d.own|num }} {{ d.own|pluralize:"has,have" }} {{ d.own|pluralize:"its,their" }} own or a folder's{% endif %}.</small></div></div>{% endfor %}
     <div class="line"><span>The network</span><div><p><span class="tag{% if here_inside %} good{% endif %}">{% if here_inside %}You are inside{% else %}You are outside{% endif %}</span> <span class="mono">{{ from_here }}</span></p>

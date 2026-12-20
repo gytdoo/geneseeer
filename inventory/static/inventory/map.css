@@ -24,7 +24,7 @@
   #map:focus-visible { outline-offset: calc(var(--rule) * -2); }
   #map.placing, #map.placing .leaflet-interactive, #map.measuring, #map.measuring .leaflet-interactive { cursor: crosshair; }
   body.nofloors #map { background: var(--ground); }          /* a new copy: no floor to show yet */
-  html { scrollbar-gutter: auto; }          /* (the map fills the window and never scrolls: no strip kept for a scrollbar) */
+  html { overflow-y: auto; }          /* (the map fills the window and never scrolls: no track kept for a scrollbar) */
   @media (min-width: 48rem) { .mapbody .topbar { padding-inline-end: calc(var(--s-4) + var(--page-gutter)); } }          /* (but its bar ends where every other page's does: nothing in it moves from page to page) */
   .leaflet-container { font: inherit; }
   /* What the map library draws is as large as the library makes it. (Its own stylesheet says so for the layers it

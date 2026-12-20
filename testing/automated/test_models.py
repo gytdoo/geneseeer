@@ -677,14 +677,14 @@ class CatalogSizeTests(Base):
             with self.assertRaisesMessage(ValueError, 'HP M402n takes more than 0 MB in a catalog file (it has 30 links and 1 supply), more than a model of one may'):
                 self.exported()
 
-    def test_an_export_refused_is_said_on_the_files_page_and_none_is_sent(self):
+    def test_an_export_refused_is_said_on_inventory_and_none_is_sent(self):
         from unittest import mock
         Product.objects.create(maker='Aruba', name='AP-515')
         Product.objects.create(maker='Aruba', name='AP-535')
         self.client.force_login(self.it)
         with mock.patch('inventory.catalog.MOST_MODELS', 1):
             answer = self.client.get('/mapfiles/catalog/', follow=True)
-        self.assertEqual(answer.redirect_chain[-1][0], '/mapfiles/')
+        self.assertEqual(answer.redirect_chain[-1][0], '/inventory/')
         self.assertIn('This catalog has 2 models, more than a catalog file holds (1)', ' '.join(str(m) for m in answer.context['messages']))
 
     def test_links_and_supplies_past_the_most_taken_are_left_and_said(self):
@@ -696,7 +696,7 @@ class CatalogSizeTests(Base):
                                 '1 model in the file has more than 100 supplies: only the first 100 of each are read from a file (HP M402n).'])
         self.assertEqual(len(Product.objects.get(name='M402n').links), 100)
         self.client.force_login(self.it)
-        page = self.client.post('/mapfiles/', {'catalog': '1', 'file': catalog_file(many)}).content.decode()         # (and the Files page says it)
+        page = self.client.post('/mapfiles/', {'catalog': '1', 'file': catalog_file(many)}, follow=True).content.decode()         # (and Inventory, where it was sent from, says it)
         self.assertIn('only the first 100 of each are read from a file (HP M402n).', page)
 
     def test_a_catalog_changed_while_the_file_is_worked_out_is_worked_out_again(self):

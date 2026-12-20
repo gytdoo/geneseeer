@@ -76,7 +76,7 @@ class PartsTests(PeopleBase):
             self.assertEqual(link in bar, shown, link)
         self.assertNotIn('<small>', bar.split('class="menu who"')[1].split('</summary>')[0])        # (the account button: a tag for an admin alone)
         for path, status in (('/people/', 200), (f'/people/{self.bob.pk}/', 200), ('/downloads/', 200), ('/inventory/', 403),
-                             (f'/inventory/models/{self.air.pk}/', 403), ('/settings/', 403), ('/settings/users/', 403)):
+                             (f'/inventory/models/{self.air.pk}/', 403), ('/settings/buildings/', 403), ('/settings/', 403)):
             self.assertEqual(self.client.get(path).status_code, status, path)
         kinds = {r['kind'] for q in ('bob', 'macbook', 'lab') for r in self.client.get(f'/api/search/?q={q}').json()['results']}
         self.assertEqual(kinds, {'person', 'room', 'device'})    # no models: those are the inventory's
@@ -114,7 +114,7 @@ class PartsTests(PeopleBase):
         self.assertEqual(Person.objects.get(pk=self.bob.pk).role, 'Principal')
         self.assertEqual(self.patch(self.pad, name='Renamed').status_code, 403)
         self.assertEqual(self.client.post('/inventory/', {f'd{self.pad.pk}-name': 'Renamed'}).status_code, 403)
-        self.assertEqual(self.client.post('/settings/', {'newbuilding': 'Annex'}).status_code, 403)
+        self.assertEqual(self.client.post('/settings/buildings/', {'newbuilding': 'Annex'}).status_code, 403)
 
     def test_a_login_that_edits_the_inventory_without_addresses_cannot_set_one(self):
         _, account = self.role('Inventory clerk', map='view', inventory='edit', details=True)
@@ -142,7 +142,7 @@ class PartsTests(PeopleBase):
         pad = Device.objects.get(pk=self.pad.pk)
         self.assertEqual((pad.name, pad.ip, pad.mac, pad.serial), ('Cart iPad', '10.1.1.8', 'AA:BB:CC:00:11:22', 'C02XYZ'))
         self.assertContains(self.client.get('/'), 'id="editmode"')
-        self.assertEqual(self.client.get('/settings/').status_code, 403)             # Settings stays the admins'
+        self.assertEqual(self.client.get('/settings/buildings/').status_code, 403)             # Settings stays the admins'
         # A type it is not shown, it does not place.
         self.keep_types(mapper, self.sw)
         made = self.send('post', '/api/devices/', {'floor': self.floor.pk, 'type': self.sw.pk, 'name': 'SW-9', 'x': 3, 'y': 3})
@@ -205,11 +205,11 @@ class PartsTests(PeopleBase):
 
 
 class AccountsTests(Base):
-    """A local account is given Admin, a preset, or permissions of its own, on Settings → Users."""
+    """A local account is given Admin, a preset, or permissions of its own, on Settings → Users & permissions."""
 
     def save(self, **fields):
         self.client.force_login(self.it)
-        r = self.client.post('/settings/users/', {**fields, 'confirm-password': 'x'}, follow=True)
+        r = self.client.post('/settings/', {**fields, 'confirm-password': 'x'}, follow=True)
         return ' '.join(str(m) for m in r.context['messages'])
 
     def test_an_account_can_have_the_guests_permissions_and_is_not_the_guest_login(self):
@@ -243,7 +243,7 @@ class AccountsTests(Base):
 
     def test_changing_permissions_takes_the_password_and_nothing_changed_asks_nothing(self):
         self.client.force_login(self.it)
-        save = lambda **fields: self.client.post('/settings/users/', fields, headers={'X-Requested-With': 'fetch'}).json()
+        save = lambda **fields: self.client.post('/settings/', fields, headers={'X-Requested-With': 'fetch'}).json()
         field = f'user{self.viewer.pk}-p-map'
         said = save(**{field: 'edit'})
         self.assertEqual((said['ok'], said.get('password'), Role.objects.get(accounts__user=self.viewer).map), (False, True, 'view'))
@@ -258,7 +258,7 @@ class SizesInTheWindowTests(Base):
 
     def save(self, **fields):
         self.client.force_login(self.it)
-        return self.client.post('/settings/users/', {**fields, 'confirm-password': 'x'}, headers={'X-Requested-With': 'fetch'}).json()
+        return self.client.post('/settings/', {**fields, 'confirm-password': 'x'}, headers={'X-Requested-With': 'fetch'}).json()
 
     def test_sizes_are_set_and_said(self):
         v = f'user{self.viewer.pk}-p-'
@@ -268,7 +268,7 @@ class SizesInTheWindowTests(Base):
         for too_many in ('lots', '100001'):
             said = self.save(**{f'{v}file_each': too_many})
             self.assertEqual((said['ok'], 'enter a number of GB' in said['message']), (False, True))
-        page = self.client.get('/settings/users/').content.decode()
+        page = self.client.get('/settings/').content.decode()
         self.assertIn(f'name="{v}file_each" value="7"', page)
         self.assertIn(f'name="{v}files_all" value=""', page)
         self.assertEqual(Role.objects.get(key='email').file_each, 5)                  # the presets as they start: 5 GB a file,
@@ -560,7 +560,7 @@ class OutOfSightTests(HiddenPersonBase):
         self.staff_may(settings=True, addresses=False, details=False)
         told = self.as_staff(f'/api/devices/{self.pad.pk}/').json()
         self.assertEqual((told['ip'], told['notes']), ('', ''))
-        self.assertEqual(self.client.get('/settings/').status_code, 200)
+        self.assertEqual(self.client.get('/settings/buildings/').status_code, 200)
 
     def test_settings_opens_a_persons_page_for_their_login_and_files_and_nothing_else_is_editable(self):
         bob = self.email_login(self.bob)
@@ -586,10 +586,16 @@ class OutOfSightTests(HiddenPersonBase):
         self.assertEqual((bob.is_active, access.kind(bob)), (True, 'custom'))
         desk = get_user_model().objects.create_user('desk', password='x')
         Account.objects.create(user=desk, role=Role.objects.get(key='email'))
+        # A preset never has Settings (everyone in People with an address has the Email logins'), whatever a copy holds:
+        # its logins are no admins, and the window neither offers it nor keeps it once anything of it is saved.
         Role.objects.filter(key='email').update(settings=True)
         self.client.force_login(desk)
-        said = self.client.post('/settings/users/', {'email-p-settings': '', 'confirm-password': 'x'}, headers=self.fetch).json()
-        self.assertEqual((said['ok'], 'yourself' in said['message'], Role.objects.get(key='email').settings), (False, True, True))
+        self.assertEqual(self.client.get('/settings/').status_code, 403)
+        self.assertFalse(access.is_admin(desk))
+        self.client.force_login(self.it)
+        self.assertNotIn('name="email-p-settings"', self.client.get('/settings/').content.decode())
+        self.client.post('/settings/', {'email-p-exports': 'on', 'confirm-password': 'x'}, headers=self.fetch)
+        self.assertEqual(Role.objects.filter(key='email').values_list('exports', 'settings').get(), (True, False))
 
 
 class MoreOutOfSightTests(HiddenPersonBase):
@@ -740,10 +746,10 @@ class MoreOutOfSightTests(HiddenPersonBase):
 
 
 class RenamingTests(Base):
-    """An account's name is changed where it is shown, on Settings → Users: one's own too, staying logged in."""
+    """An account's name is changed where it is shown, on Settings → Users & permissions: one's own too, staying logged in."""
 
     def save(self, **fields):
-        r = self.client.post('/settings/users/', fields, headers={'X-Requested-With': 'fetch'})
+        r = self.client.post('/settings/', fields, headers={'X-Requested-With': 'fetch'})
         return r.json()
 
     def test_an_account_is_renamed_and_what_it_added_says_so(self):
@@ -762,7 +768,7 @@ class RenamingTests(Base):
     def test_ones_own_account_is_renamed_without_being_logged_out(self):
         self.client.force_login(self.it)
         self.assertTrue(self.save(**{f'user{self.it.pk}-username': 'it-desk', 'confirm-password': 'x'})['ok'])
-        page = self.client.get('/settings/users/')
+        page = self.client.get('/settings/')
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, 'it-desk')
         self.assertEqual(get_user_model().objects.get(pk=self.it.pk).username, 'it-desk')

@@ -239,6 +239,18 @@ def _icon(name):
     return mark_safe(f'<span class="ico">{icons.svg(name)}</span>')
 
 
+@register.filter
+def filekind(name):
+    """What a file of this name is called, where it has no preview to say it (icons.KINDS)."""
+    return icons.kind_of(name)
+
+
+@register.filter
+def fileicon(name):
+    """{% icon f.filename|fileicon %}: the icon of a file's kind, by its name (icons.of_file)."""
+    return icons.of_file(name)
+
+
 @register.simple_tag
 def icon(name):
     """{% icon 'printer' %}: one of the app's line icons, sized by the text around it."""

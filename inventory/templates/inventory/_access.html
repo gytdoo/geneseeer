@@ -3,9 +3,9 @@ password of its own, shown while Password is chosen (one it has is kept while th
 whether it is kept in the network, whatever its access. In a row of a list (row), its box alone, and the password's only once
 Password is chosen there: the network, and a new password for one that has one, are set at its own level. Where this login
 may change none of it, its mark, if it has one to show; kept in the network and listed to a login outside it, with its boxes, the
-mark that says it is not available there. x: the file or the folder; p: what its boxes are named with (f, o).{% endcomment %}
+mark that says it is not available there, and its In the network only box not to be unticked from there (links.take). x: the file or the folder; p: what its boxes are named with (f, o).{% endcomment %}
 {% if x.reach_choices %}<div class="fields reachbox{% if row %} inrow{% endif %}"><select name="{{ p }}{{ x.pk }}-access" aria-label="Who can download {% firstof x.filename x.name %}">{% for value, said, opens in x.reach_choices %}<option value="{{ value }}"{% if opens %} data-open{% endif %}{% if value == x.access %} selected{% endif %}>{{ said }}</option>{% endfor %}</select>
   <input type="password" class="secret" name="{{ p }}{{ x.pk }}-password" placeholder="{% if x.access == 'password' %}New password{% else %}Password{% endif %}" autocomplete="new-password" aria-label="Password for {% firstof x.filename x.name %}"{% if x.access == 'password' %} title="Leave it empty to keep the password it has"{% endif %}>
-  {% if not row %}<label class="check"><input type="checkbox" name="{{ p }}{{ x.pk }}-inside"{% if x.inside_now %} checked{% endif %}> In the network only</label>{% endif %}</div>
+  {% if not row %}<label class="check"{% if not x.available %} title="It can be let out of the network only from inside it"{% endif %}><input type="checkbox" name="{{ p }}{{ x.pk }}-inside"{% if x.inside_now %} checked{% endif %}{% if not x.available %} disabled{% endif %}> In the network only</label>{% endif %}</div>
 {% if not x.available %}{% include 'inventory/_reach.html' with r=x.marked %}{% endif %}
 {% elif x.marked %}{% include 'inventory/_reach.html' with r=x.marked %}{% endif %}

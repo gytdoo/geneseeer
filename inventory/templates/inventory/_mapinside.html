@@ -1,0 +1,35 @@
+{% load assets %}{# A map file looked inside, on Settings → Buildings (mapfile_page.looked_at): what it holds, drawn, and the button that imports it, sent by a form of its own (#mapload, in settings.html: the page is one form already). Nothing has changed until then. #}
+<section class="card" id="inside">
+  <header><h2>{% icon 'file' %} {{ inside.name }}</h2>{% if filename %}<span class="tag">{{ filename }}</span>{% endif %}</header>
+  <p class="hint">{{ inside.notes }} This is a preview. The file has not been imported.</p>
+  <div class="tiles">
+    <div><b>{{ inside.rooms|num }}</b><span>room{{ inside.rooms|pluralize }}</span></div>
+    <div><b>{{ inside.devices|num }}</b><span>device{{ inside.devices|pluralize }}</span></div>
+    <div><b>{{ inside.people|length|num }}</b><span>{{ inside.people|length|pluralize:"person,people" }}</span></div>
+  </div>
+  <div class="chips"><span class="tag"><span class="sw" style="--tint:var(--of-jack)"></span> <b>{{ inside.jacks|num }}</b> wall jack{{ inside.jacks|pluralize }} and cable runs</span>
+    {% for k in inside.kinds %}<span class="tag"><span class="sw" style="--tint:{{ k.color }}"></span> <b>{{ k.n|num }}</b> {{ k.name }}</span>{% endfor %}</div>
+  {% for f in inside.floors %}
+  <h3>{{ f.name }} · {{ f.rooms|length|num }} room{{ f.rooms|length|pluralize }}, {{ f.devices|length|num }} device{{ f.devices|length|pluralize }}, about {{ f.size }}</h3>
+  <svg class="floorplan" viewBox="{{ f.box }}" role="img" aria-label="{{ f.name }}">
+    {% for r in f.rooms %}<polygon points="{{ r.points }}" fill="{{ r.fill }}"><title>{{ r.label }}{% if r.who %}: {{ r.who }}{% endif %}</title></polygon>{% endfor %}
+    {% for r in f.rooms %}{% if r.short %}<text x="{{ r.cx }}" y="{{ r.cy }}" font-size="{{ f.text }}">{{ r.short }}</text>{% endif %}{% endfor %}
+    {% for d in f.devices %}<circle cx="{{ d.x }}" cy="{{ d.y }}" r="{{ f.dot }}" fill="{{ d.fill }}"><title>{{ d.name }}</title></circle>{% endfor %}
+  </svg>
+  {% endfor %}
+  {% if inside.people %}<p class="hint"><b>People:</b> {{ inside.people|join:", " }}</p>{% endif %}
+  <div class="flow">
+  {% if inside.here %}
+  {# (Replacing is Edit's: off, the words that turn it on stand where the button would, and the page drawn again shows the file still: ?looked=.) #}
+  <h3>Replace {{ inside.name }}</h3>
+  <p class="hint">A building named <b>{{ inside.name }}</b> already exists. Replacing it deletes its current rooms, devices and wiring, then imports the file. A backup is taken first.</p>
+  {% if editing %}<div class="actions"><button type="submit" form="mapload" class="danger" data-ask-title="Replace {{ inside.name }}?" data-ask-ok="Replace"
+    data-ask="The rooms, devices and wiring {{ inside.name }} has now are deleted, and what is in this file takes their place. A backup is taken first.">{% icon 'upload' %} Replace {{ inside.name }}</button>
+    <a class="btn" href="{% url 'settings_buildings' %}">Cancel</a></div>
+  {% else %}<p class="hint"><button type="button" class="link" data-edit-on>Turn on Edit</button> to replace it, or <a href="{% url 'settings_buildings' %}">close the preview</a>.</p>{% endif %}
+  {% else %}
+  <div class="actions"><button type="submit" form="mapload" class="primary">{% icon 'upload' %} Import {{ inside.name }}</button>
+    <a class="btn" href="{% url 'settings_buildings' %}">Cancel</a></div>
+  {% endif %}
+  </div>
+</section>

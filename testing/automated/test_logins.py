@@ -580,7 +580,7 @@ class EmailRoleTests(LoginsBase):
         self.assertEqual((config['editor'], config['details'], config['wiring'], config['equipment']), (False, False, False, False))
 
     def test_people_but_no_inventory_settings_or_device_files_and_the_bar_says_who_they_are(self):
-        for path, status in (('/inventory/', 403), ('/people/', 200), (f'/people/{self.bob.pk}/', 200), ('/settings/', 403), ('/settings/users/', 403),
+        for path, status in (('/inventory/', 403), ('/people/', 200), (f'/people/{self.bob.pk}/', 200), ('/settings/buildings/', 403), ('/settings/', 403),
                              ('/downloads/', 200), ('/downloads/models/', 404)):
             self.assertEqual(self.client.get(path).status_code, status, path)
         Person.objects.filter(pk=self.bob.pk).update(phone='555-0142')
@@ -805,7 +805,7 @@ class OnlySomeTypesTests(LoginsBase):
 class AdminSideTests(LoginsBase):
     def users(self, **fields):
         self.client.force_login(self.it)
-        r = self.client.post('/settings/users/', fields, follow=True)
+        r = self.client.post('/settings/', fields, follow=True)
         return ' '.join(str(m) for m in r.context['messages'])
 
     def test_turning_them_on_takes_the_admins_password_and_makes_the_logins(self):
@@ -813,7 +813,7 @@ class AdminSideTests(LoginsBase):
         self.assertFalse(hosting.load()['email_logins'])
         self.assertIn('Email logins are on', self.users(email_logins='on', **{'confirm-password': 'x'}))
         self.assertTrue(Account.objects.filter(person=self.bob).exists())
-        page = self.client.get('/settings/users/')
+        page = self.client.get('/settings/')
         self.assertEqual(page.context['emails']['can'], 1)                  # Big Bob; Garner has no first name, and no address
         self.assertNotIn('big.bob@school.example', [u.username for u in page.context['rows']])          # not among the local accounts
         self.assertIn('Email logins are off', self.users(email_logins='', **{'confirm-password': 'x'}))
@@ -934,7 +934,7 @@ class GuardsTests(LoginsBase):
 
     def users(self, **fields):
         self.client.force_login(self.it)
-        r = self.client.post('/settings/users/', fields, follow=True)
+        r = self.client.post('/settings/', fields, follow=True)
         return ' '.join(str(m) for m in r.context['messages'])
 
     def test_only_an_admin_deletes_or_merges_away_someone_with_files(self):
@@ -1172,7 +1172,7 @@ class LoginsHoldTheirAddressesTests(LoginsBase):
 
     def users(self, **fields):
         self.client.force_login(self.it)
-        return ' '.join(str(m) for m in self.client.post('/settings/users/', fields, follow=True).context['messages'])
+        return ' '.join(str(m) for m in self.client.post('/settings/', fields, follow=True).context['messages'])
 
     def his_login_stands(self, address='aaguilar@school.example'):
         """Anthony's login, the one it was, named by his address: not parked, nothing typed into his record."""
@@ -1258,7 +1258,7 @@ class LoginsHoldTheirAddressesTests(LoginsBase):
         for order in (data['people'], data['people'][::-1]):
             with self.captureOnCommitCallbacks(execute=True):
                 Person.objects.filter(last_name='Arkwright').delete()
-            said = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps({**data, 'people': order}).encode()), 'replace': 'on'})
+            said = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps({**data, 'people': order}).encode()), 'replace': 'on'}, follow=True)
             self.assertContains(said, 'Imported Northgate')
             self.assertEqual(stands(), stood)
 
@@ -1336,7 +1336,7 @@ class NoSaveLogsOutItsLoginTests(LoginsBase):
         for what, (sent, why) in refused.items():
             self.assertIn(why, self.said(self.client.post('/people/', sent, follow=True)), what)
             self.still_in('joan@school.example')
-        self.assertIn('which turning them off would log out', ' '.join(str(m) for m in self.client.post('/settings/users/', {'email_logins': ''}, follow=True).context['messages']))
+        self.assertIn('which turning them off would log out', ' '.join(str(m) for m in self.client.post('/settings/', {'email_logins': ''}, follow=True).context['messages']))
         self.assertTrue(hosting.load()['email_logins'])
         self.still_in('joan@school.example')
 
@@ -1371,7 +1371,7 @@ class NoSaveLogsOutItsLoginTests(LoginsBase):
         data = json.loads(self.client.get(f'/mapfiles/{self.floor.building_id}/export/').content)
         strangers = [{'name': 'Olga Off', 'first': 'Olga', 'last': 'Off', 'email': 'TBAILEY@school.example'},          # (Tim's login's name)
                      {'name': 'Ann Other', 'first': 'Ann', 'last': 'Other', 'email': 'big.bob@school.example'}]        # (Big Bob's, typed in)
-        said = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps({**data, 'people': data['people'] + strangers}).encode()), 'replace': 'on'}).content.decode()
+        said = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps({**data, 'people': data['people'] + strangers}).encode()), 'replace': 'on'}, follow=True).content.decode()
         self.assertIn('Imported Northgate', said)
         for name in ('Olga Off', 'Ann Other'):
             self.assertIn(f'{name} was brought in without their email address: it is already in use here.', said)
@@ -1383,7 +1383,7 @@ class NoSaveLogsOutItsLoginTests(LoginsBase):
         Person.objects.filter(last_name__in=['Off', 'Other']).delete()
         with self.captureOnCommitCallbacks(execute=True):
             self.bob.delete()
-        said = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'}).content.decode()
+        said = self.client.post('/mapfiles/', {'file': SimpleUploadedFile('n.json', json.dumps(data).encode()), 'replace': 'on'}, follow=True).content.decode()
         self.assertNotIn('already in use', said)
         self.assertEqual(Person.objects.get(last_name='Bob').email, 'big.bob@school.example')
 
@@ -1392,7 +1392,7 @@ class NoSaveLogsOutItsLoginTests(LoginsBase):
         self.joans.save()
         self.as_joan(settings=True, people='edit', people_email=True)
         get_user_model().objects.create_user('jellis@new.example', password='x')          # (a local account, named as her address would be there)
-        settings = lambda **fields: self.said(self.client.post('/settings/users/', {**fields, 'confirm-password': 'x'}, follow=True))
+        settings = lambda **fields: self.said(self.client.post('/settings/', {**fields, 'confirm-password': 'x'}, follow=True))
         refused = 'You are logged in with an email login, which this would leave with no address to log in with, and log out. Do it from a local account, or as another admin.'
         for domain in ('', 'new.example'):
             self.assertEqual(settings(email_domain=domain), refused, domain)

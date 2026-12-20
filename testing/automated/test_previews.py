@@ -15,7 +15,7 @@ from django.utils.html import escape
 from PIL import Image
 
 from config import web
-from inventory import downloads, links, paths, pictures, previews, security
+from inventory import downloads, icons, links, paths, pictures, previews, security
 from inventory.models import Download, Folder
 
 from .base import cookie
@@ -439,7 +439,7 @@ class ZipTests(PreviewsBase):
     def test_what_is_in_it(self):
         f = self.put('Pack.zip', zipped(**{'Plan.docx': b'x' * 500, 'Slides/Week 1.pptx': b'y' * 90, 'Slides/': b'', '__MACOSX/._Plan.docx': b'z', 'Números.txt': b'n'}))
         read = previews.entries(f)
-        self.assertEqual([(x['folder'], x['name'], x['ending'], x['size']) for x in read['files']], [('', 'Plan.docx', 'DOCX', 500), ('Slides', 'Week 1.pptx', 'PPTX', 90), ('', 'Números.txt', 'TXT', 1)])
+        self.assertEqual([(x['folder'], x['name'], x['size']) for x in read['files']], [('', 'Plan.docx', 500), ('Slides', 'Week 1.pptx', 90), ('', 'Números.txt', 1)])
         self.assertEqual((read['count'], read['size'], read['whole'], read['locked'], str(read['files'][0]['when'])), (3, 591, True, False, '2026-11-03 09:30:00'))
 
     def test_one_with_something_before_it_and_one_with_a_remark_after(self):
@@ -574,6 +574,60 @@ class LevelTests(PreviewsBase):
             self.assertIn('The file is missing from the server', page)
 
 
+class KindsTests(PreviewsBase):
+    """A file with no picture to show is known by the icon of its kind (inventory/icons.py), which the ending of its
+    name says; one of no kind known has the plain file."""
+
+    def test_every_kind_has_an_icon_and_a_name_and_no_ending_is_of_two(self):
+        self.assertEqual(set(icons.FILES), set(icons.KINDS))
+        self.assertLessEqual(set(icons.FILES), set(icons.ICONS))
+        self.assertNotIn('file', icons.FILES)             # (the plain file is what no kind has)
+        endings = [e for said in icons.FILES.values() for e in said.split()]
+        self.assertEqual(sorted(endings), sorted(set(endings)))
+        self.assertEqual([e for e in endings if e != e.lower() or not e.isalnum()], [])
+        self.assertLessEqual(previews.PICTURES, set(icons.FILES['image'].split()))            # (what is shown as a picture is one by its icon too)
+
+    def test_a_kind_is_known_by_the_ending_of_the_name_alone(self):
+        for name, icon, said in (('Setup.EXE', 'window', 'Program'), ('pack.tar.gz', 'archive', 'Archive'), ('macOS.dmg', 'disc', 'Disk image'), ('Budget 2026.xlsx', 'sheet', 'Spreadsheet'),
+                                 ('Wi-Fi.mobileconfig', 'gear', 'Configuration'),           # (longer than an ending a name is split at, models.split_name: a configuration all the same)
+                                 ('README', 'file', ''), ('.bashrc', 'file', ''), ('Report v1.2', 'file', ''), ('thing.zzz', 'file', ''), ('ends.', 'file', ''), ('', 'file', ''), (None, 'file', '')):
+            self.assertEqual((icons.of_file(name), icons.kind_of(name)), (icon, said), name)
+
+    def test_it_is_the_files_mark_wherever_files_are_listed(self):
+        self.client.cookies[cookie('editing')] = '0'
+        drawn = lambda icon: f'<span class="ico">{icons.svg(icon)}</span>'
+        self.put('Setup.exe', b'MZ', folder=self.hr), self.put('thing.zzz', b'?', folder=self.hr), self.put('README', b'read me', folder=self.hr)
+        listed = self.client.get('/downloads/HR/').content.decode()
+        for name, mark in (('Setup.exe', drawn('window') + '<i>EXE</i>'), ('Handbook.pdf', drawn('doc') + '<i>PDF</i>'), ('thing.zzz', drawn('file') + '<i>ZZZ</i>'), ('README', drawn('file'))):
+            self.assertRegex(listed, rf'<a class="filemark"[^>]*title="Open {re.escape(name)}"[^>]*>{re.escape(mark)}</a>', name)
+        found = lambda q: next(r['mark'] for r in self.client.get(f'/api/search/?q={q}').json()['results'] if r['kind'] == 'file')
+        self.assertEqual((found('setup'), found('readme')), (f'<span class="filemark">{icons.svg("window")}</span>', f'<span class="filemark">{icons.svg("file")}</span>'))
+        self.put('run.cfg', b'hostname ap-1', device=self.ap1)
+        self.assertEqual({x['filename']: x['icon'] for x in downloads.for_panel(self.ap1, self.it)['files']}, {'config.txt': 'doc', 'run.cfg': 'gear'})          # (in its panel on the map, which draws it: map.js)
+        self.assertIn("${ui(f.icon || 'file')}</a>", (Path(downloads.__file__).parent / 'static/inventory/map.js').read_text())
+
+    def test_where_nothing_of_a_file_can_be_shown_it_is_said_what_kind_it_is(self):
+        level = lambda f: re.search(r'<section class="listing" id="results" data-swap>(.*?)</section>', self.client.get(paths.file_page(f, paths.Known())).content.decode(), re.S).group(1)
+        self.client.cookies[cookie('editing')] = '0'
+        for name, icon, ending, said in (('Setup.exe', 'window', '<i>EXE</i>', '<b>Program</b>'), ('macOS.dmg', 'disc', '<i>DMG</i>', '<b>Disk image</b>'), ('thing.zzz', 'file', '<i>ZZZ</i>', '<b>ZZZ</b> file'), ('README', 'file', '', '<b>File</b>')):
+            page = level(self.put(name, b'\0\1\2'))
+            self.assertIn(f'<span class="filemark huge"><span class="ico">{icons.svg(icon)}</span>{ending}</span>', page, name)
+            self.assertIn(said, page, name)
+
+    def test_what_a_zip_holds_is_listed_each_with_the_icon_of_its_kind(self):
+        f = self.put('Pack.zip', zipped(**{'Plan.docx': b'x', 'Slides/Week 1.pptx': b'y', 'run': b'z'}))
+        self.client.cookies[cookie('editing')] = '0'
+        page = self.client.get(paths.file_page(f, paths.Known())).content.decode()
+        for name, icon in (('Plan.docx', 'doc'), ('Week 1.pptx', 'slides'), ('run', 'file')):
+            self.assertIn(f'<span class="filemark"><span class="ico">{icons.svg(icon)}</span></span><div>{name}', page, name)
+
+    def test_the_design_reference_lists_every_kind(self):
+        page = self.client.get('/design/').content.decode()
+        for icon, name in icons.KINDS.items():
+            self.assertIn(f'<li><span class="filemark"><span class="ico">{icons.svg(icon)}</span></span><span>{name}<small>.{icons.FILES[icon].split()[0]} ', page, name)
+        self.assertIn('<span>Anything else</span>', page)
+
+
 class SmallTests(PreviewsBase):
     """A picture's small copy in the place of its file's mark, wherever files are listed: for whoever may have the file."""
 
@@ -590,7 +644,7 @@ class SmallTests(PreviewsBase):
         self.assertEqual(self.seen('/downloads/HR/'), 1)
         self.assertEqual(self.seen('/downloads/HR/?file=Plan.pdf'), 1)                 # (beside another file open: in the panel)
         self.assertIn(self.small.replace(' draggable="false"', ''), next(r['mark'] for r in self.client.get('/api/search/?q=gym').json()['results'] if r['kind'] == 'file'))          # (nothing is carried from what the search finds)
-        self.assertIn(f'{self.small}PNG</a>', self.client.get('/downloads/HR/').content.decode())         # (over its ending, which stands should it not come)
+        self.assertIn(f'{self.small}<span class="ico">{icons.svg("image")}</span><i>PNG</i></a>', self.client.get('/downloads/HR/').content.decode())         # (over the icon of its kind, which stands should it not come)
         self.client.force_login(self.it)
         for tie, at in (({'product': self.model}, f'/inventory/models/{self.model.pk}/'), ({'person': self.jane}, f'/people/{self.jane.pk}/')):
             f = self.put('Front.png', picture(), **tie)
@@ -680,12 +734,12 @@ class CardsTests(PreviewsBase):
         self.assertNotIn('<article', self.client.get('/downloads/HR/').content.decode())             # (a list, unless cards are asked for)
         self.assertEqual(self.client.get('/downloads/HR/?view=other').context['view'], 'list')
 
-    def test_a_card_has_its_picture_or_its_ending_and_its_download(self):
+    def test_a_card_has_its_picture_or_its_icon_and_its_download(self):
         self.plan.tags.create(name='Forms', color='#1f6feb')
         gym, _, plan = self.cards('/downloads/HR/?view=cards')
         self.assertIn(f'<img src="{self.path(self.photo)}?as=thumb&amp;v={self.photo.sha256[:8]}"', gym)
         self.assertNotIn('<img', plan)
-        self.assertRegex(plan, r'<span class="filemark">PDF</span>')
+        self.assertIn(f'<span class="filemark"><span class="ico">{icons.svg("doc")}</span><i>PDF</i></span>', plan)          # (its ending under its icon: a card has the room)
         self.assertIn(f'href="{self.path(self.plan)}?as=save"', plan)
         self.assertRegex(plan, r'<span class="tagdot"[^>]*></span>Forms</span>')
         self.set(self.plan, 'password', 'open sesame')

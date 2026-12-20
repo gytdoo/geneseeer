@@ -1,4 +1,5 @@
-"""The Server and Backups pages (under Settings): everything about running Geneseeer on this machine. Admins only.
+"""The Server page (under Settings): everything about running Geneseeer on this machine. Admins only. (Backups have a
+page of their own, backups_page.py, which saves their settings.)
 
 What is saved here goes into the data folder's hosting.json (see config/hosting.py). The page always says
 which settings apply the moment they are saved and which wait for a restart, and shows both values when
@@ -8,50 +9,38 @@ import platform
 import shutil
 from datetime import date
 from functools import cache
-from pathlib import Path
 from zoneinfo import available_timezones
 
 import django
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import get_user
 from django.contrib.sessions.models import Session
 from django.core.exceptions import ValidationError
-from django.http import FileResponse, HttpResponse, JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.http.request import split_domain_port
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from config import BUILD, VERSION, hosting, notices, update as updates, web
 
-from . import backups, links, security
-from .pages import admins_only, as_seen, asked_by_script, count, seen, text
+from . import backups, security
+from .pages import admins_only, as_seen, asked_by_script, count, seen
 from .models import Device, Room
 
 NETWORK = ['port', 'listen', 'hosts', 'link_address', 'certificate', 'certificate_key', 'proxy', 'timezone', 'update_source']
-BACKUPS = ['backup_hours', 'backup_keep']
 
 
-def stands(backups_tab):
-    """How the settings of one tab stand, as the tab shows them and its Save would write them (see pages.seen)."""
+def stands():
+    """How the server's settings stand, as the page shows them and its Save would write them (see pages.seen)."""
     saved = hosting.load()
-    return seen(*[(key, saved[key]) for key in (BACKUPS + ['backup_holds'] if backups_tab else NETWORK + ['hsts'])])       # (not the places backed up to: a save adds one or takes one off, and puts none back)
+    return seen(*[(key, saved[key]) for key in NETWORK + ['hsts']])
 
 
-def save(request, keys):
-    as_seen(request, 'seen', stands('places-shown' in request.POST))
-    keys = [key for key in keys if key in request.POST]            # only what this tab shows
-    changes = {key: request.POST.get(key, '') for key in keys}
-    if 'hsts-shown' in request.POST:            # (a box that is not ticked sends nothing: the tab says it was there)
+def save(request):
+    as_seen(request, 'seen', stands())
+    changes = {key: request.POST.get(key, '') for key in NETWORK if key in request.POST}           # only what the page shows
+    if 'hsts-shown' in request.POST:            # (a box that is not checked sends nothing: the page says it was there)
         changes['hsts'] = bool(request.POST.get('hsts'))
-    added = None
-    if 'holds-shown' in request.POST:           # the Backups tab with Edit on: what a backup holds (with Edit off its boxes are not sent)
-        changes['backup_holds'] = request.POST.getlist('holds')
-    if 'places-shown' in request.POST:          # the Backups tab: the places kept, less any taken off, plus one typed in (Add location, Edit on or not)
-        was = hosting.load()['backup_places']
-        changes['backup_places'] = [p for p in was if p not in request.POST.getlist('place-remove')] + [p for p in [text(request, 'place-new')] if p]
-        now = hosting.clean({**hosting.load(), **changes})['backup_places']
-        added = next((Path(p) for p in now if p not in was), None)
     wanted = hosting.clean({**hosting.load(), **changes})          # refuses anything that is not a setting, saying why
     # Where updates come from decides what this server runs: changing it takes the admin's password, as installing
     # one does, so that a browser left logged in is not enough to point the next update somewhere else.
@@ -59,18 +48,20 @@ def save(request, keys):
     was = saved['update_source']
     if wanted['update_source'] != was:
         security.confirm_it_is_you(request, 'Enter your password to change the update address.')
-    # So do the proxy, which is believed about each visitor's address (and so about who is paused after wrong
-    # passwords), and a new place every backup is copied to (each backup holds every account): changed from a
-    # browser left logged in, either would open a way in.
+    # So does the proxy, which is believed about each visitor's address (and so about who is paused after wrong
+    # passwords): changed from a browser left logged in, it would open a way in.
     if wanted['proxy'] != saved['proxy']:
         security.confirm_it_is_you(request, 'Enter your password to change the proxy address.')
     # And the address for links, which Copy link puts before every file's and folder's address that is given out:
     # changed from a browser left logged in, the links copied next would lead somewhere else.
     if wanted['link_address'] != saved['link_address']:
         security.confirm_it_is_you(request, 'Enter your password to change the address for links.')
-    if added:
-        security.confirm_it_is_you(request, 'Enter your password to add a backup location: each backup holds every account.')
-    if (wanted['certificate'] or wanted['certificate_key']) and {'certificate', 'certificate_key'} & set(keys):
+    # Its name must be one this server answers to (hosting.AllowedHosts), or every link copied would be refused.
+    if wanted['link_address'] and (wanted['link_address'] != saved['link_address'] or wanted['hosts'] != saved['hosts']):
+        host, _ = split_domain_port(wanted['link_address'].split('://', 1)[1])
+        if host not in {*wanted['hosts'], *hosting.own_names()}:
+            raise ValueError(f'Address for links: this server does not answer to {host}, so its links would not open. Add {host} to Extra names too.')
+    if (wanted['certificate'] or wanted['certificate_key']) and {'certificate', 'certificate_key'} & set(changes):
         problem = web.certificate_problem(wanted['certificate'], wanted['certificate_key'])
         if problem:
             raise ValueError(f'The certificate cannot be used: {problem}. Nothing was changed. Help, under HTTPS setup, shows how to install the pair for it.')
@@ -78,8 +69,6 @@ def save(request, keys):
         problem = hosting.port_problem(wanted['port'], wanted['listen'])
         if problem:
             raise ValueError(f'Port {wanted["port"]} {problem}, so Geneseeer could not start on it. Choose another port.')
-    if added:                                   # (last of what can refuse the save: the folder is made only for a save that goes ahead)
-        backups.set_up(added)                   # refused, saying why, if nothing can be written there
     try:
         changed, later = hosting.save(changes)
     except OSError as e:                # (no room on the disk, as a rule)
@@ -95,62 +84,7 @@ def save(request, keys):
         return f'Saved. Applies the next time the server starts: {", ".join(later)}.'
     if noted:
         security.changes.info('%s changed hosting settings: %s', request.user.username, ', '.join(noted))
-    if added:
-        return f'Saved. Backup location {added} added, and {count(backups.bring_up_to_date(added), "existing backup")} copied to it.'
     return 'Saved and applied.' if changed else 'No changes to save.'
-
-
-KEPT = 'The previous data is kept as a "Before restore" backup, so this can be undone.'
-
-
-def backup_take(request, _):
-    backups.take('manual')
-    return 'Backup created.'
-
-
-def restore(request, restoring):
-    """Restore a backup for an admin asking from the page (restoring: what restores it, backups.restore or restore_sent,
-    returning what they do): whether its server settings came, and what it says of the rest. A restore logs everyone
-    out. The one who asked is let straight back in where their login holds in what was restored, as the next page would
-    find it: the same account with the same password (as in a backup of this same copy, as a rule). Where it does not,
-    they are logged out too, at once, and told so: the login page shows it."""
-    try:
-        safety, said, came = restoring()
-    except BaseException:
-        try:
-            request.session.cycle_key()
-        except Exception:               # (what refused the restore is what is said, not a session that could not be written beside it)
-            pass
-        raise
-    request.session.cycle_key()
-    held = get_user(request).is_authenticated
-    if not held:
-        request.session.flush()
-    # (A backup from before the copy was set up has nobody to log in as: the login page then has its setup link made, security.needs_setup.)
-    out = ('Everyone else has been logged out.' if held else 'Everyone has been logged out, you too: log in with an account from the backup.' if security.has_admin()
-           else 'Everyone has been logged out, you too. The backup has no admin account: create one with the setup link, which the login page says where to find.')
-    # (That it can be undone is said only where the backup that undoes it was taken: backups.restore says what became of the data otherwise.)
-    return came, ' '.join(filter(None, [said, KEPT if safety else '', out]))
-
-
-def backup_restore(request, name):
-    path = backups.find(name)
-    if not path:
-        raise ValueError('That backup no longer exists.')
-    # (Never the server settings of a backup that is not this server's own: uploaded, or elsewhere without its seal
-    # over the very settings that would be applied. Its proxy and its update address are not this server's.)
-    came, said = restore(request, lambda: backups.restore(path, server=bool(request.POST.get('with_settings'))))
-    return f'Restored the backup from {timezone.localtime(backups.taken_at(path)):%b %-d, %Y, %-I:%M %p}{", including server settings" if came else ""}. {said}'
-
-
-def backup_upload(request, _):
-    _, said = restore(request, lambda: backups.restore_sent(request.FILES.get('file')))         # (never its server settings: it is from elsewhere)
-    return f'Restored from the uploaded file. {said}'
-
-
-def backup_delete(request, name):
-    backups.remove(name)
-    return 'Backup deleted from all locations.'
 
 
 def sessions_clear(request, _):
@@ -204,34 +138,21 @@ def update_install(request, version):
 
 
 ACTIONS = {
-    'settings_save': lambda r, _: save(r, NETWORK + BACKUPS), 'backup_take': backup_take, 'backup_restore': backup_restore,
-    'backup_upload': backup_upload, 'backup_delete': backup_delete, 'sessions_clear': sessions_clear, 'db_check': db_check,
-    'update_check': update_check,
+    'settings_save': lambda r, _: save(r), 'sessions_clear': sessions_clear, 'db_check': db_check, 'update_check': update_check,
 }
-# A backup holds every file in Downloads, those kept in the network among them: as one file it is downloaded only from
-# inside the network (links.inside), with Download greyed out from outside, saying so. Its copies to the backup
-# locations, and uploading and restoring one, are not held to that.
-AWAY = 'A backup can be downloaded only from inside the network: it holds every file, the ones in the network only among them.'
-WITH_A_PASSWORD = {'backup_restore', 'backup_upload', 'backup_delete', 'backup_download', 'update_install'}       # see security.confirm_it_is_you
+WITH_A_PASSWORD = {'update_install'}       # see security.confirm_it_is_you
 zones = cache(lambda: sorted(available_timezones()))
 
 
 def size(n):
     if n >= 1024 ** 3:
         return f'{n / 1024 ** 3:.1f} GB'
-    return f'{n / 1024:.0f} KB' if n < 1024 * 1024 else f'{n / 1024 / 1024:.1f} MB'
+    return f'{max(1, round(n / 1024)) if n > 0 else 0} KB' if n < 1024 * 1024 else f'{n / 1024 / 1024:.1f} MB'          # (something is never "0 KB")
 
 
 def disk():
     usage = shutil.disk_usage(hosting.DATA)
     return {'free': size(usage.free), 'total': size(usage.total), 'low': usage.free < 1024 ** 3}
-
-
-def free_in(place):
-    try:
-        return size(shutil.disk_usage(place).free)
-    except OSError:
-        return ''
 
 
 def restart_or_stop(request, what, updated=''):
@@ -265,17 +186,8 @@ def act(request):
         return restart_or_stop(request, name)
     asked = asked_by_script(request)            # the page's own Save: it keeps what was typed on an error
     try:
-        if name == 'backup_download' and not links.inside(request):
-            raise ValueError(AWAY)
         if name in WITH_A_PASSWORD:
             security.confirm_it_is_you(request)
-        if name == 'backup_download':           # a backup as one file: it holds the accounts, so it is asked for with a password and noted
-            path = backups.find(about)
-            if not path:
-                raise ValueError('That backup no longer exists.')
-            security.log.info('%s downloaded the backup %s', request.user.username, path.name)
-            web.patient()                       # (a browser that stops taking it for a while is waited for, as for a download)
-            return FileResponse(backups.as_one_file(path), as_attachment=True, filename=path.name + '.zip')
         if name == 'update_install':            # the new program is in place: the restart is into it
             version = update_install(request, about)
             messages.success(request, f'Updated to version {version}.')         # (said on the Server page, once the new version is there to show it)
@@ -296,11 +208,11 @@ def act(request):
     back = request.POST.get('next', '')
     if back.startswith('/settings/'):            # asked from another Settings tab: go back there
         return redirect(back)
-    return redirect('settings_backups' if name.startswith('backup') else 'server')
+    return redirect('server')
 
 
 @admins_only
-def server_page(request, section='server'):
+def server_page(request):
     if 'licenses' in request.GET:               # the software this is built on, and its terms
         return HttpResponse(notices.text(), content_type='text/plain; charset=utf-8')
     if 'started' in request.GET:                # when this server started: what the page that waits out a restart asks (ui.js)
@@ -314,45 +226,37 @@ def server_page(request, section='server'):
     fields['port']['waits'] = fields['port']['waits'] and not hosting.PORT_FLAG
     fields['hosts']['saved'] = ' '.join(saved['hosts'])
     listing = backups.listing()
-    shown = {'section': section, 'mode': hosting.MODE, 'fields': fields, 'seen': stands(section == 'backups'), 'settings_problem': hosting.broken(),
+    last = backups.newest(backups.folder())         # (not one uploaded, nor one dated ahead: not how things stood here)
+    newest = next((b for b in listing if last is not None and b['name'] == last.name), None)
+    shown = {'section': 'server', 'mode': hosting.MODE, 'fields': fields, 'seen': stands(), 'settings_problem': hosting.broken(),
              'unfinished': backups.unfinished()}
-    if section == 'backups':
-        for b in listing:
-            b['bytes'], b['size'] = b['size'], size(b['size'])
-            b['where'] = ['This server' if place == backups.folder() else str(place) for place in b['places']]
-            b['log'] = 'log' in b['holds']          # (its download then says what the log tells of everyone)
-            b['holds'] = ['Database'] + [backups.HOLDS[key] for key in b['holds']]
-            b['unsealed'] = not b['own'] and not b['name'].endswith('-uploaded')          # (one uploaded is said to be so already)
-        shown['backups'], shown['away'] = listing, None if links.inside(request) else AWAY
-        shown['holds'] = [(key, label, key in saved['backup_holds']) for key, label in backups.HOLDS.items()]
-        shown['places'] = [{'path': place, 'own': place == backups.folder(), 'reachable': backups.reachable(place),
-                            'n': sum(place in b['places'] for b in listing), 'free': free_in(place)} for place in backups.places()]
-    if section == 'server':
-        db = settings.DATABASES['default']['NAME']
-        port = (hosting.running() or {}).get('port') or hosting.RUNNING['port']
-        will = hosting.PORT_FLAG or saved['port']               # (the port it will have, once restarted)
-        shown.update({
-            'version': VERSION, 'build': BUILD, 'frozen': hosting.FROZEN, 'up': hosting.uptime(hosting.STARTED), 'waiting': hosting.waiting(),
-            'port': port, 'port_flag': hosting.PORT_FLAG, 'addresses': hosting.reach(port, hosting.RUNNING['listen'], hosting.HTTPS),
-            'serves_https': hosting.HTTPS, 'certificate': web.certificate_facts(saved['certificate']) if saved['certificate'] else {},
-            'held_local': hosting.held_local(hosting.RUNNING, hosting.HTTPS), 'account': hosting.account(),
-            'fallback': will,                   # (where it answers on this machine alone, with a certificate that cannot be used)
-            'behind': 8000 if will in (80, 443) else will,          # (where it is behind a proxy, which takes 80 and 443)
-            'certificate_problem': web.certificate_problem(saved['certificate'], saved['certificate_key']) if saved['certificate'] or saved['certificate_key'] else '',
-            'own_names': ', '.join(hosting.own_names()), 'extra_names': hosting.extra_names(), 'facing': hosting.facing(),
-            'over_https': request.is_secure(), 'here': request.build_absolute_uri('/'), 'proxy': hosting.RUNNING['proxy'],
-            'starts_itself': hosting.under_systemd(),
-            'people_active': security.people(security.active()), 'zones': zones(),
-            'data': hosting.DATA, 'db_size': size(db.stat().st_size) if hasattr(db, 'stat') and db.exists() else '',
-            'counts': [f'{Room.objects.count():,} rooms', f'{Device.objects.count():,} devices'],
-            'software': f'Python {platform.python_version()}, Django {django.get_version()}', 'software_os': f'{platform.system()} {platform.release()}',
-            'disk': disk(), 'newest_backup': f"{timezone.localtime(listing[0]['when']):%b %-d, %Y, %-I:%M %p}" if listing else '', 'backups_overdue': bool(listing) and backups.overdue(),
-            'places_away': [place for place in backups.places()[1:] if not backups.reachable(place)],          # (nothing is copied to these: the Backups tab says which)
-            'update': updates.seen(saved['update_source']), 'update_unable': updates.unable(),
-        })
-        if shown['update'] and not shown['update'].get('none'):          # its date as a date, to be shown as the page shows dates
-            try:
-                shown['update'] = {**shown['update'], 'released': date.fromisoformat(shown['update']['released'])}
-            except ValueError:
-                shown['update'] = {**shown['update'], 'released': None}
+    db = settings.DATABASES['default']['NAME']
+    port = (hosting.running() or {}).get('port') or hosting.RUNNING['port']
+    will = hosting.PORT_FLAG or saved['port']               # (the port it will have, once restarted)
+    shown.update({
+        'version': VERSION, 'build': BUILD, 'frozen': hosting.FROZEN, 'up': hosting.uptime(hosting.STARTED), 'waiting': hosting.waiting(),
+        'port': port, 'port_flag': hosting.PORT_FLAG, 'addresses': hosting.reach(port, hosting.RUNNING['listen'], hosting.HTTPS),
+        'serves_https': hosting.HTTPS, 'certificate': web.certificate_facts(saved['certificate']) if saved['certificate'] else {},
+        'held_local': hosting.held_local(hosting.RUNNING, hosting.HTTPS), 'account': hosting.account(),
+        'fallback': will,                   # (where it answers on this machine alone, with a certificate that cannot be used)
+        'behind': 8000 if will in (80, 443) else will,          # (where it is behind a proxy, which takes 80 and 443)
+        'certificate_problem': web.certificate_problem(saved['certificate'], saved['certificate_key']) if saved['certificate'] or saved['certificate_key'] else '',
+        'own_names': ', '.join(hosting.own_names()), 'extra_names': hosting.extra_names(), 'facing': hosting.facing(),
+        'over_https': request.is_secure(), 'here': request.build_absolute_uri('/'), 'proxy': hosting.RUNNING['proxy'],
+        'starts_itself': hosting.under_systemd(),
+        'people_active': security.people(security.active()), 'zones': zones(),
+        'data': hosting.DATA, 'db_size': size(db.stat().st_size) if hasattr(db, 'stat') and db.exists() else '',
+        'counts': [f'{Room.objects.count():,} rooms', f'{Device.objects.count():,} devices'],
+        'software': f'Python {platform.python_version()}, Django {django.get_version()}', 'software_os': f'{platform.system()} {platform.release()}',
+        'disk': disk(), 'newest_backup': f"{timezone.localtime(newest['when']):%b %-d, %Y, %-I:%M %p}" if newest else '',
+        'newest_until': f"{timezone.localtime(newest['until']):%b %-d, %Y, %-I:%M %p}" if newest and newest['until'] else '', 'backups_overdue': bool(listing) and backups.overdue(),
+        'backups_damaged': len(backups.damaged_now()),          # (a copy not as it was written: the Backups page says which, and repairs it)
+        'places_away': [place for place in backups.places()[1:] if not backups.reachable(place)],          # (nothing is copied to these: the Backups page says which)
+        'update': updates.seen(saved['update_source']), 'update_unable': updates.unable(),
+    })
+    if shown['update'] and not shown['update'].get('none'):          # its date as a date, to be shown as the page shows dates
+        try:
+            shown['update'] = {**shown['update'], 'released': date.fromisoformat(shown['update']['released'])}
+        except ValueError:
+            shown['update'] = {**shown['update'], 'released': None}
     return render(request, 'inventory/server.html', shown)

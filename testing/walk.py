@@ -116,12 +116,17 @@ step('logged in', (status, headers, body), has='id="map"')
 version_walked = me.version() or 'not said'
 for waiting in later:
     judge(*waiting)
+# Settings has seven sections since 1.3: it opens on Users & permissions, Buildings has an address of its own, and the
+# map files are Buildings' (their page is gone; imports are still sent to its address). A copy from before is walked
+# by the addresses it has: the release before the newest is, before it is updated (distros.py).
+SEVEN = ask('GET', '/settings/buildings/')[0] == 200
+USERS, BUILDINGS, ROOM_TYPES = ('/settings/', '/settings/buildings/', '/settings/types/rooms/') if SEVEN else ('/settings/users/', '/settings/', '/settings/roomtypes/')
 
 # ---------- the map and its API ----------
 config = lambda page: json.loads(re.search(rb'<script id="config" type="application/json">(.*?)</script>', page, re.S).group(1))
 floors = config(body)['floors']
 if not floors:                          # an empty copy: a building to walk through
-    step('a building added', ask('POST', '/settings/', {'newbuilding': 'Walk School'}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
+    step('a building added', ask('POST', BUILDINGS, {'newbuilding': 'Walk School'}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
     floors = config(ask('GET', '/')[2])['floors']
 fid = floors[0]['id']
 floor = json.loads(step('floor', ask('GET', f'/api/floors/{fid}/'), kind='json'))
@@ -284,7 +289,7 @@ if person:
     step("...in Users", ask('GET', theirs.group(1) if theirs else '/downloads/people/nobody/'), has='walk-lesson')
 
 # ---------- settings ----------
-for path in ('/settings/', '/settings/roomtypes/', '/settings/types/', '/settings/types/?sort=-used', '/settings/users/', '/settings/appearance/', '/mapfiles/', '/settings/backups/', '/settings/server/', '/settings/activity/', '/settings/activity/?kind=login', '/design/'):
+for path in (BUILDINGS, ROOM_TYPES, '/settings/types/', '/settings/types/?sort=-used', USERS, '/settings/appearance/', *(() if SEVEN else ('/mapfiles/',)), '/settings/backups/', '/settings/server/', '/settings/activity/', '/settings/activity/?kind=login', '/design/'):
     step(path, ask('GET', path), has='</html>')
 step('licenses', ask('GET', '/settings/server/?licenses'), has='MIT License', kind='text/plain')
 step('the log', ask('GET', '/settings/activity/?download=1'), kind='zip')
@@ -297,53 +302,61 @@ step('the logo served', ask('GET', logo.group(0) if logo else '/brand/none'), ki
 step('the look put back', ask('POST', '/settings/appearance/', {'site_name': 'Geneseeer', 'colors-reset': 'on', 'cables-reset': 'on', 'logo-remove': 'on'}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
 mark = re.search(r'/brand/mark-[0-9a-f]+\.svg', ask('GET', '/')[2].decode())
 step('the mark served', ask('GET', mark.group(0) if mark else '/brand/none'), kind='svg')
-step('a login security setting, not saved without the password', ask('POST', '/settings/users/', {'throttle_tries': '9'}, headers={'X-Requested-With': 'fetch'}), has='"password": true')
-step('...saved with it', ask('POST', '/settings/users/', {'throttle_tries': '9', 'confirm-password': PASSWORD}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
+step('a login security setting, not saved without the password', ask('POST', USERS, {'throttle_tries': '9'}, headers={'X-Requested-With': 'fetch'}), has='"password": true')
+step('...saved with it', ask('POST', USERS, {'throttle_tries': '9', 'confirm-password': PASSWORD}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
 step('a type added', ask('POST', '/settings/types/', {'new-name': f'Walk type {secrets.token_hex(3)}', 'new-icon': 'other', 'new-color': '#123456', 'new-connection': 'none'}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
 new_account = {'newlogin-username': 'walked', 'newlogin-role': 'email', 'newlogin-password1': 'Walk-Account-Pass-29', 'newlogin-password2': 'Walk-Account-Pass-29'}
-step('an account, asked for the password before it is added', ask('POST', '/settings/users/', new_account, headers=fetch), has='"password": true')
-step('an account added', ask('POST', '/settings/users/', {**new_account, 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
-users = ask('GET', '/settings/users/')[2].decode()
+step('an account, asked for the password before it is added', ask('POST', USERS, new_account, headers=fetch), has='"password": true')
+step('an account added', ask('POST', USERS, {**new_account, 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
+users = ask('GET', USERS)[2].decode()
 walked = re.search(r'aria-controls="perms(\d+)" title="Permissions of walked"', users)          # (its row opens onto its permissions)
 w = f'user{walked.group(1) if walked else 0}-'
 step('...its permissions in its row', (200, {}, users.encode()), has=f'name="{w}p-people"')
-step('...given its own', ask('POST', '/settings/users/', {f'{w}role': 'custom', f'{w}p-people': 'edit', 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
-step('...as its row says', ask('GET', '/settings/users/'), has=f'name="{w}p-people" value="edit" data-perm="people" checked')
-step('...deleted', ask('POST', '/settings/users/', {f'{w}remove': 'on', 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
-step("the email logins' permissions changed", ask('POST', '/settings/users/', {'email-p-people_phone': 'on', 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
-step('...and put back', ask('POST', '/settings/users/', {'email-p-people_phone': '', 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
+step('...given its own', ask('POST', USERS, {f'{w}role': 'custom', f'{w}p-people': 'edit', 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
+step('...as its row says', ask('GET', USERS), has=f'name="{w}p-people" value="edit" data-perm="people" checked')
+step('...deleted', ask('POST', USERS, {f'{w}remove': 'on', 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
+step("the email logins' permissions changed", ask('POST', USERS, {'email-p-people_phone': 'on', 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
+step('...and put back', ask('POST', USERS, {'email-p-people_phone': '', 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
 # (Switched from however the copy has them, and back: a new copy has them off, a copy in use may have them on.)
-was_on = b'people can log in' in ask('GET', '/settings/users/')[2]          # (said under the switch while they are on)
+was_on = b'people can log in' in ask('GET', USERS)[2]          # (said under the switch while they are on)
 flip, back, now = ('', 'on', 'off') if was_on else ('on', '', 'on')
-step(f'email logins, not turned {now} without the password', ask('POST', '/settings/users/', {'email_logins': flip}, headers=fetch), has='"ok": false')
-step(f'email logins turned {now}', ask('POST', '/settings/users/', {'email_logins': flip, 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
+step(f'email logins, not turned {now} without the password', ask('POST', USERS, {'email_logins': flip}, headers=fetch), has='"ok": false')
+step(f'email logins turned {now}', ask('POST', USERS, {'email_logins': flip, 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
 if not was_on:
-    step('...counted on the Users page', ask('GET', '/settings/users/'), has='people can log in')
-step('...and back as they were', ask('POST', '/settings/users/', {'email_logins': back, 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
+    step('...counted on the Users page', ask('GET', USERS), has='people can log in')
+step('...and back as they were', ask('POST', USERS, {'email_logins': back, 'confirm-password': PASSWORD}, headers=fetch), has='"ok": true')
 if was_on:
-    step('...counted on the Users page', ask('GET', '/settings/users/'), has='people can log in')
+    step('...counted on the Users page', ask('GET', USERS), has='people can log in')
 step('choosing a password', ask('GET', '/accounts/password/'), has='Current password')
 
 # ---------- files ----------
 building = floors[0]['building_id']
 saved = step('a map file', ask('GET', f'/mapfiles/{building}/export/'), kind='json')
-step('...looked into', ask('POST', '/mapfiles/', {'look': '1'}, files={'file': ('map.json', saved, 'application/json')}), has='</html>')
+step('...looked into', ask('POST', '/mapfiles/', {'look': '1'}, files={'file': ('map.json', saved, 'application/json')}), has='has not been imported')
 step('...loaded over the building', ask('POST', '/mapfiles/', {'replace': 'on'}, files={'file': ('map.json', saved, 'application/json')}), has='Imported')
 if holder:                          # the device's file came back with the building: the map file names it, and it is still here
     again = re.search(r'/downloads/devices/\d+/walk-config\.txt(?=")', ask('GET', '/downloads/models/?q=walk-config')[2].decode())
     step("...with the devices' files", ask('GET', again.group(0) if again else '/downloads/nothing'), has=b'hostname walked')
 packed = step('the catalog', ask('GET', '/mapfiles/catalog/'), kind='zip')
-step('...brought back in', ask('POST', '/mapfiles/', {'catalog': '1'}, files={'file': ('catalog.zip', packed, 'application/zip')}), has='</html>')
+step('...brought back in', ask('POST', '/mapfiles/', {'catalog': '1'}, files={'file': ('catalog.zip', packed, 'application/zip')}), has='Imported ')
 
 # ---------- backups ----------
-step('a backup taken', ask('POST', '/settings/server/', {'action': 'backup_take'}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
-names = re.findall(r'geneseeer-\d{8}-\d{6}-manual', ask('GET', '/settings/backups/')[2].decode())
-name = sorted(names)[-1]
-whole = step('...downloaded', ask('POST', '/settings/server/', {'action': f'backup_download:{name}', 'confirm-password': PASSWORD}), kind='zip')
-step('...not without the password', ask('POST', '/settings/server/', {'action': f'backup_download:{name}'}, headers={'X-Requested-With': 'fetch'}), has='"ok": false')
-step('...restored', ask('POST', '/settings/server/', {'action': f'backup_restore:{name}', 'confirm-password': PASSWORD}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
+# (Since 1.3 the Backups page answers for them, Back up now with nothing changed keeps the newest as a manual one, and
+# an upload is only added to the list, to be restored from its own page; in 1.2 the Server page did, and restored it.)
+OWN = b'id="places"' in ask('GET', '/settings/backups/')[2]
+AT = '/settings/backups/' if OWN else '/settings/server/'
+newest = lambda kind='': (sorted(re.findall(r'geneseeer-\d{8}-\d{6}' + (f'-{kind}' if kind else r'(?:-[a-z]+)*'), ask('GET', '/settings/backups/')[2].decode())) or ['none'])[-1]
+step('a backup taken', ask('POST', AT, {'action': 'backup_take'}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
+name = newest()
+whole = step('...downloaded', ask('POST', AT, {'action': f'backup_download:{name}', 'confirm-password': PASSWORD}), kind='zip')
+step('...not without the password', ask('POST', AT, {'action': f'backup_download:{name}'}, headers={'X-Requested-With': 'fetch'}), has='"ok": false')
+step('...restored', ask('POST', AT, {'action': f'backup_restore:{name}', 'confirm-password': PASSWORD}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
 step('still logged in', ask('GET', '/settings/backups/'), has='</html>')
-step('...uploaded and restored', ask('POST', '/settings/server/', {'action': 'backup_upload', 'confirm-password': PASSWORD}, files={'file': ('backup.zip', whole, 'application/zip')}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
+step('...uploaded' + ('' if OWN else ' and restored'), ask('POST', AT, {'action': 'backup_upload', 'confirm-password': PASSWORD}, files={'file': ('backup.zip', whole, 'application/zip')}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
+if OWN:
+    uploaded = newest('uploaded')
+    step('...listed, with a page of its own', ask('GET', f'/settings/backups/{uploaded}/'), has='Restore')
+    step('...and restored from it', ask('POST', AT, {'action': f'backup_restore:{uploaded}', 'confirm-password': PASSWORD}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
 step('the database checked', ask('POST', '/settings/server/', {'action': 'db_check'}, headers={'X-Requested-With': 'fetch'}), has='"ok": true')
 kept = re.search(r'/downloads/walk-driver\.exe(?=")', ask('GET', '/downloads/?q=walk-driver')[2].decode())
 step('the files came through the restores', ask('GET', kept.group(0) if kept else '/downloads/nothing'), has=driver)

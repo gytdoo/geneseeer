@@ -364,6 +364,18 @@ def tried_from(request, kind, most, seconds):
 _swept = [0.0]
 
 
+def guest_in(request, guest):
+    """Let this browser in as the guest (the login while guests are let in: access.guest), for the login page's Continue
+    as guest and for a link into Downloads followed with no login (links.as_guest): whether it was. Counted for the
+    address and its /64, both ways in together: each guest costs a session to keep, and an address that has brought in
+    as many as it may within the pause (Login.GUESTS) brings in no more until it has passed."""
+    limits = hosting.load()
+    if not tried_from(request, 'guests', limits['throttle_tries'] * Login.GUESTS, limits['throttle_minutes'] * 60)[1]:
+        return False
+    login(request, guest, backend='inventory.logins.Backend')
+    return True
+
+
 def note(request, user):
     """Remember that this login has just used the app. Sessions that have gone quiet are dropped as the record
     grows (looked through once a minute at most), so it stays as small as the number of people about."""
@@ -457,7 +469,7 @@ class Compress(GZipMiddleware):
         if not (kind.startswith('text/') or kind in self.TEXT):
             return response
         # A part of a file goes out as it is: it says which bytes of the file it is, and compressed it would be
-        # those bytes of nothing anyone has. (Until 1.2 a part of a script was sent so. No browser asks for one.)
+        # those bytes of nothing anyone has.
         if response.status_code == 206 or response.has_header('Content-Range'):
             patch_vary_headers(response, ('Accept-Encoding',))
             return response
@@ -582,7 +594,7 @@ class Limits:
     def restoring(request):
         """What a backup sent to a new copy's setup page (welcome) by someone not logged in is let through as: None if it
         is not sent there; else whether the link is good (link_good), which only whoever has this copy's own files can
-        know. Let through, it may be as large as Upload and restore takes from an admin, and it keeps to the time the web
+        know. Let through, it may be as large as Settings → Backups' Upload takes from an admin, and it keeps to the time the web
         server gives it (config/web.py, InTime), as a photo to Set up your account does."""
         found = SETUP_LINK.fullmatch(request.path)
         return link_good(found.group(1)) if found else None
@@ -763,7 +775,7 @@ class Login(LoginView):
     approval is told so (LoginForm), and counted for that login alone: it costs the address nothing, and sent over and
     over it is paused as wrong ones are. The address is asked about before any name is
     counted, so that an address which has used up its tries cannot crowd other counts out by inventing names. Coming in
-    as a guest is counted for the address and its /64 too: each one costs a session to keep."""
+    as a guest is counted for the address and its /64 too: each one costs a session to keep (guest_in)."""
 
     form_class = LoginForm
     FROM_ONE_ADDRESS = 5            # times the tries allowed for one login: what one address may get wrong, all names together (its /64: WIDER times that)
@@ -818,10 +830,8 @@ class Login(LoginView):
             guest = access.guest_button()
             if guest is None:                   # (turned off since the page was opened)
                 return self.refuse(request, 'Guest access is off. Log in with an account.')
-            if not access.is_guest(request.user):       # (a guest who is already in keeps the session they have)
-                if not tried_from(request, 'guests', tries * self.GUESTS, pause)[1]:
-                    return self.too_many(request, minutes)
-                login(request, guest, backend='inventory.logins.Backend')
+            if not access.is_guest(request.user) and not guest_in(request, guest):       # (a guest who is already in keeps the session they have)
+                return self.too_many(request, minutes)
             return HttpResponseRedirect(self.get_success_url())
         name = self._name(request)
         mark = self._known(request, name)
@@ -959,7 +969,7 @@ def welcoming(**shown):
 
 def restored_here(request, word):
     """The setup page's other way: a backup restored in place of making the first admin, an installation moved here
-    from another server. It is restored as Settings → Backups' Upload and restore restores one (backups.restore_sent):
+    from another server. It is taken in as Settings → Backups' Upload takes one, and restored at once (backups.restore_sent):
     the same checks, the data here backed up first, never its server settings, up to the same size. Its accounts are
     then this copy's: once one of them is an admin the link is spent, and whoever sent it is sent to log in with one; a
     backup with no admin leaves the page as it was, and says so. One at a time with making the admin here (backups.alone):

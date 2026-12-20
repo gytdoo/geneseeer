@@ -50,7 +50,7 @@ class SettingsTests(Base):
         ground, upper = Floor.objects.create(building=annex, name='Ground'), Floor.objects.create(building=annex, name='Upper', level=2)
         Drop.objects.create(floor=upper, label='A', x=1, y=1)              # nothing up there but a wall jack
         self.client.force_login(self.it)
-        page = self.client.get('/settings/').content.decode()
+        page = self.client.get('/settings/buildings/').content.decode()
         self.assertIn(f'name="floor{ground.pk}-remove"', page)
         self.assertNotIn(f'name="floor{upper.pk}-remove"', page)
         self.assertNotIn(f'name="b{annex.pk}-remove"', page)
@@ -61,13 +61,13 @@ class SettingsTests(Base):
         hut = Building.objects.create(name='Hut')
         ground, upper = Floor.objects.create(building=hut, name='Ground'), Floor.objects.create(building=hut, name='Upper', level=2)
         self.client.force_login(self.it)
-        page = self.client.get('/settings/').content.decode()                  # (drawn while it has two: each has its Delete)
+        page = self.client.get('/settings/buildings/').content.decode()                  # (drawn while it has two: each has its Delete)
         self.assertEqual([f'name="floor{f.pk}-remove"' in page for f in (ground, upper)], [True, True])
         refused = 'Hut would be left with no floors. A building needs at least one.'
         self.assertEqual(self.said(self.save(**{f'floor{ground.pk}-remove': 'on', f'floor{upper.pk}-remove': 'on'})), refused)
         self.assertEqual(hut.floors.count(), 2)
         self.assertIn('Deleted "Upper" from "Hut"', self.said(self.save(**{f'floor{upper.pk}-remove': 'on'})))         # (one of two goes)
-        self.assertNotIn(f'name="floor{ground.pk}-remove"', self.client.get('/settings/').content.decode())
+        self.assertNotIn(f'name="floor{ground.pk}-remove"', self.client.get('/settings/buildings/').content.decode())
         self.assertEqual(self.said(self.save(**{f'floor{ground.pk}-remove': 'on'})), refused)                          # (sent by the page drawn before)
         self.assertEqual(list(hut.floors.values_list('name', flat=True)), ['Ground'])
 
@@ -93,19 +93,19 @@ class SettingsTests(Base):
         return data
 
     def save(self, **changes):
-        return self.client.post('/settings/', {**self.rows(), **changes}, follow=True)
+        return self.client.post('/settings/buildings/', {**self.rows(), **changes}, follow=True)
 
     def said(self, response):
         return ' '.join(str(m) for m in response.context['messages'])
 
     def test_admins_only_and_django_admin_is_gone(self):
-        self.assertEqual(self.client.get('/settings/').status_code, 302)
+        self.assertEqual(self.client.get('/settings/buildings/').status_code, 302)
         self.client.force_login(self.viewer)
-        self.assertEqual(self.client.get('/settings/').status_code, 403)
-        self.assertEqual(self.client.post('/settings/', {'newbuilding': 'X'}).status_code, 403)
+        self.assertEqual(self.client.get('/settings/buildings/').status_code, 403)
+        self.assertEqual(self.client.post('/settings/buildings/', {'newbuilding': 'X'}).status_code, 403)
         self.assertFalse(Building.objects.filter(name='X').exists())
         self.client.force_login(self.it)
-        page = self.client.get('/settings/')
+        page = self.client.get('/settings/buildings/')
         self.assertContains(page, 'Open on the map')
         self.assertContains(page, '-newfloor" maxlength="50" placeholder="e.g. 2nd floor"')       # (the box that adds a floor to a building, named as a building's first is: 1st floor)
         self.assertContains(page, 'data-track')
@@ -151,7 +151,7 @@ class SettingsTests(Base):
         annex.managers.add(lee)
         annex.manager_accounts.add(self.viewer)
         self.client.force_login(self.it)
-        page = self.client.get('/settings/').content.decode()
+        page = self.client.get('/settings/buildings/').content.decode()
         asked = re.search(rf'<label class="remove" title="Delete this building" data-says="([^"]*)"><input type="checkbox" name="b{annex.pk}-remove"', page)
         self.assertEqual(html.unescape(asked.group(1)), 'Bo Diaz and Ann Lee are based in Annex, and will be in no building. Ann Lee and staff manage the files of Annex.')
         with self.assertLogs('geneseeer.change', 'INFO') as log:
@@ -162,7 +162,7 @@ class SettingsTests(Base):
         # One that nobody is based in, and nobody manages, is deleted with nothing more said, and asked about in no more words.
         shed = Building.objects.create(name='Shed')
         Floor.objects.create(building=shed, name='Ground')
-        self.assertIn(f'<label class="remove" title="Delete this building"><input type="checkbox" name="b{shed.pk}-remove"', self.client.get('/settings/').content.decode())
+        self.assertIn(f'<label class="remove" title="Delete this building"><input type="checkbox" name="b{shed.pk}-remove"', self.client.get('/settings/buildings/').content.decode())
         self.assertEqual(self.said(self.save(**{f'b{shed.pk}-remove': 'on'})), 'Saved. Deleted "Shed".')
         # Who they let go of is read once for the page, however many buildings could be deleted.
         from django.db import connection
@@ -170,7 +170,7 @@ class SettingsTests(Base):
 
         def asked():
             with CaptureQueriesContext(connection) as questions:
-                self.client.get('/settings/')
+                self.client.get('/settings/buildings/')
             return len(questions)
         keeper = lambda name: Person.objects.create(last_name=f'Keeper of the {name}', building=Building.objects.create(name=name))
         keeper('Barn')
@@ -231,7 +231,7 @@ class SettingsTests(Base):
         aide = get_user_model().objects.create_user('aide', password='x')
         self.floor.building.manager_accounts.add(aide)
         self.client.force_login(self.it)
-        page = self.client.get('/settings/users/').content.decode()
+        page = self.client.get('/settings/').content.decode()
         self.assertIn(f'<label class="remove" title="Delete this account" data-says="aide manages the files of Northgate."><input type="checkbox" name="user{aide.pk}-remove"', page)
         self.assertIn(f'<label class="remove" title="Delete this account"><input type="checkbox" name="user{self.viewer.pk}-remove"', page)        # (one that manages none)
         with self.assertLogs('geneseeer.change', 'INFO') as log:
@@ -247,7 +247,7 @@ class SettingsTests(Base):
         Building.objects.filter(pk=building.pk).update(name='North Campus')
         Floor.objects.filter(pk=floor.pk).update(name='Main level')
         DeviceType.objects.filter(pk=self.ap.pk).update(name='Wireless AP', role='computer')
-        said = self.said(self.client.post('/settings/', {
+        said = self.said(self.client.post('/settings/buildings/', {
             f'b{building.pk}-notes': 'Built 1962', f'floor{floor.pk}-level': '2', f'type{self.ap.pk}-color': '#112233',
             f'user{self.viewer.pk}-active': '', 'confirm-password': 'x'}, follow=True))
         self.assertIn('Saved.', said)
@@ -256,7 +256,7 @@ class SettingsTests(Base):
         self.assertEqual((self.ap.name, self.ap.role, self.ap.color), ('Wireless AP', 'computer', '#112233'))
         self.assertEqual((self.viewer.is_active, self.viewer.is_staff), (False, False))
         # A floor's box alone reaches its floor; a role can be set back to none.
-        self.client.post('/settings/', {f'floor{floor.pk}-name': 'Ground', f'type{self.ap.pk}-role': ''})
+        self.client.post('/settings/buildings/', {f'floor{floor.pk}-name': 'Ground', f'type{self.ap.pk}-role': ''})
         self.assertEqual((Floor.objects.get(pk=floor.pk).name, DeviceType.objects.get(pk=self.ap.pk).role), ('Ground', ''))
 
     def test_a_row_of_something_deleted_since_is_not_answered_saved(self):
@@ -272,12 +272,12 @@ class SettingsTests(Base):
         here = self.floor.building
         gone = lambda what: f'{what} you changed was deleted after this page was opened. Reload the page, then make your other changes again.'
         for path, thing, sent, said in (
-                ('/settings/', loft, {f'floor{loft.pk}-name': 'Mezzanine'}, gone('A floor')),
-                ('/settings/', annex, {f'b{annex.pk}-name': 'Annex West', f'b{annex.pk}-newfloor': 'Basement'}, gone('A building')),
-                ('/settings/', None, {f'floor{attic.pk}-level': '3'}, gone('A floor')),                       # (a floor of the building that went)
+                ('/settings/buildings/', loft, {f'floor{loft.pk}-name': 'Mezzanine'}, gone('A floor')),
+                ('/settings/buildings/', annex, {f'b{annex.pk}-name': 'Annex West', f'b{annex.pk}-newfloor': 'Basement'}, gone('A building')),
+                ('/settings/buildings/', None, {f'floor{attic.pk}-level': '3'}, gone('A floor')),                       # (a floor of the building that went)
                 ('/settings/types/', clock, {f'type{clock.pk}-color': '#445566', f'type{clock.pk}-name': 'Clock'}, gone('A device type')),
-                ('/settings/roomtypes/', closet, {f'rtype{closet.pk}-name': 'Storage closet'}, gone('A room type')),
-                ('/settings/users/', aide, {f'user{aide.pk}-role': 'guest'}, gone('An account'))):
+                ('/settings/types/rooms/', closet, {f'rtype{closet.pk}-name': 'Storage closet'}, gone('A room type')),
+                ('/settings/', aide, {f'user{aide.pk}-role': 'guest'}, gone('An account'))):
             if thing is not None:
                 thing.delete()                                                 # (meanwhile, from another browser)
             answer = self.client.post(path, {**sent, f'b{here.pk}-notes': 'A note sent with it'}, headers={'X-Requested-With': 'fetch'}).json()
@@ -285,7 +285,7 @@ class SettingsTests(Base):
         self.assertEqual((Building.objects.get(pk=here.pk).notes, Floor.objects.filter(name='Basement').exists()), ('', False))
         # No row was drawn for the guest's login, which is no account to change here: one sent all the same is not answered Saved.
         guest = access.set_guest(True)
-        answer = self.client.post('/settings/users/', {f'user{guest.pk}-remove': 'on', 'confirm-password': 'x'}, headers={'X-Requested-With': 'fetch'}).json()
+        answer = self.client.post('/settings/', {f'user{guest.pk}-remove': 'on', 'confirm-password': 'x'}, headers={'X-Requested-With': 'fetch'}).json()
         self.assertEqual((answer['ok'], get_user_model().objects.filter(pk=guest.pk).exists()), (False, True))
 
     def test_changing_accounts_takes_the_admins_own_password_and_nothing_else_does(self):
@@ -332,19 +332,19 @@ class SettingsTests(Base):
         self.set_password(self.it, 'patch-panel-48', 'patch-panel-48')
         self.it.refresh_from_db()
         self.assertTrue(self.it.check_password('patch-panel-48'))
-        self.assertEqual(self.client.get('/settings/').status_code, 200)
+        self.assertEqual(self.client.get('/settings/buildings/').status_code, 200)
         # A new password of your own together with something that is refused: nothing is changed, and you are still in.
         refused = self.save(throttle_tries='1', **{'confirm-password': 'patch-panel-48', f'user{self.it.pk}-password1': 'hall-ceiling-9', f'user{self.it.pk}-password2': 'hall-ceiling-9'})
         self.assertIn('3 to 100', self.said(refused))                           # (refused after the accounts were dealt with)
         self.it.refresh_from_db()
         self.assertTrue(self.it.check_password('patch-panel-48'))
-        self.assertEqual(self.client.get('/settings/').status_code, 200)
+        self.assertEqual(self.client.get('/settings/buildings/').status_code, 200)
 
     def test_the_pages_own_save_gets_an_error_back_as_a_message(self):
         self.client.force_login(self.it)
-        r = self.client.post('/settings/', {**self.rows(), 'newbuilding': 'Northgate'}, headers={'X-Requested-With': 'fetch'})
+        r = self.client.post('/settings/buildings/', {**self.rows(), 'newbuilding': 'Northgate'}, headers={'X-Requested-With': 'fetch'})
         self.assertEqual((r.json()['ok'], 'already exists' in r.json()['message']), (False, True))
-        self.assertTrue(self.client.post('/settings/', self.rows(), headers={'X-Requested-With': 'fetch'}).json()['ok'])
+        self.assertTrue(self.client.post('/settings/buildings/', self.rows(), headers={'X-Requested-With': 'fetch'}).json()['ok'])
 
 
 class SettingsListTests(Base):
@@ -362,36 +362,35 @@ class SettingsListTests(Base):
         """Hidden and Notes are columns where a building is hidden or has notes, and while editing, when each is a box.
         What a building opens onto spans the columns there are."""
         self.client.cookies[cookie('editing')] = '0'
-        page = self.client.get('/settings/')
+        page = self.client.get('/settings/buildings/')
         self.assertEqual((page.context['cols'], page.context['columns']), ({'hidden': False, 'notes': False}, 5))
         for gone in ('<td class="one"', '<th>Notes</th>'):          # (no cell for Hidden in any row, and no heading for notes)
             self.assertNotContains(page, gone)
         self.assertContains(page, 'hidden><td colspan="5">')
         Building.objects.filter(pk=self.floor.building_id).update(hidden=True, notes='Built 1964.')
-        page = self.client.get('/settings/')
+        page = self.client.get('/settings/buildings/')
         self.assertEqual((page.context['cols'], page.context['columns']), ({'hidden': True, 'notes': True}, 7))
         for there in ('<span class="tag">Hidden</span>', '<th>Notes</th>', 'hidden><td colspan="7">'):
             self.assertContains(page, there)
         Building.objects.filter(pk=self.floor.building_id).update(hidden=False, notes='')
-        self.assertEqual(self.client.get('/settings/?sort=hidden').context['cols'], {'hidden': True, 'notes': False})          # (put in order by it: its heading says how the list stands)
+        self.assertEqual(self.client.get('/settings/buildings/?sort=hidden').context['cols'], {'hidden': True, 'notes': False})          # (put in order by it: its heading says how the list stands)
         self.client.cookies[cookie('editing')] = '1'
-        self.assertEqual(self.client.get('/settings/').context['columns'], 7)
+        self.assertEqual(self.client.get('/settings/buildings/').context['columns'], 7)
 
     def test_a_buildings_counts_say_what_they_count_and_hidden_is_said_once(self):
         """Found in the 1.2 look: on a phone a building was a card of 233 px, its three counts a line each. A count says
         what it counts (data-unit, in the number it is of), which a card of one column sets after it, the three on one
-        line (core.css): here and in Settings' Files. And Hidden is said once: by its tag when read, by its column or
-        its label while editing, where the box said the word again in every row."""
+        line (core.css). And Hidden is said once: by its tag when read, by its column or its label while editing, where
+        the box said the word again in every row."""
         self.client.cookies[cookie('editing')] = '0'
-        for url in ('/settings/', '/mapfiles/'):
-            cells = re.findall(r'<td class="n" data-label="(Floors|Rooms|Devices)" data-unit="([a-z]+)"[^>]*>([\d,]+)</td>', self.client.get(url).content.decode())
-            self.assertEqual({label for label, _, _ in cells}, {'Floors', 'Rooms', 'Devices'}, url)
-            for label, unit, n in cells:
-                self.assertEqual(unit, label.lower()[:-1] + ('' if n == '1' else 's'), url)
+        cells = re.findall(r'<td class="n" data-label="(Floors|Rooms|Devices)" data-unit="([a-z]+)"[^>]*>([\d,]+)</td>', self.client.get('/settings/buildings/').content.decode())
+        self.assertEqual({label for label, _, _ in cells}, {'Floors', 'Rooms', 'Devices'})
+        for label, unit, n in cells:
+            self.assertEqual(unit, label.lower()[:-1] + ('' if n == '1' else 's'), label)
         Building.objects.filter(pk=self.floor.building_id).update(hidden=True)
-        self.assertContains(self.client.get('/settings/'), '<td class="one" ><span class="tag">Hidden</span></td>')
+        self.assertContains(self.client.get('/settings/buildings/'), '<td class="one" ><span class="tag">Hidden</span></td>')
         self.client.cookies[cookie('editing')] = '1'
-        self.assertRegex(self.client.get('/settings/').content.decode(), r'<td class="one" data-label="Hidden"><label class="check" title="[^"]+"><input type="checkbox" name="b\d+-hidden" checked aria-label="Hide [^"]+"></label></td>')
+        self.assertRegex(self.client.get('/settings/buildings/').content.decode(), r'<td class="one" data-label="Hidden"><label class="check" title="[^"]+"><input type="checkbox" name="b\d+-hidden" checked aria-label="Hide [^"]+"></label></td>')
 
     def test_device_types_are_listed_by_name_and_in_the_order_asked_for(self):
         DeviceType.objects.create(name='iPad Cart', role='cart', default_connection='none')
@@ -402,7 +401,7 @@ class SettingsListTests(Base):
         self.assertEqual(self.listed('/settings/types/?sort=role', 'type'), ['iPad Cart', 'Access Point', 'Switch'])       # Cart, Device, Switch or router
         self.assertEqual(self.listed('/settings/types/?sort=nonsense', 'type'), ['Access Point', 'iPad Cart', 'Switch'])
         page = self.client.get('/settings/types/?sort=-used').content.decode()
-        self.assertIn('<b>3</b> device types', page)
+        self.assertIn('<b>3</b> <span>device types</span>', page)             # (the count: in the switch between the two lists of types)
         self.assertIn('data-set="sort=used"', page)                             # pressed again, the heading turns the order round
         self.assertLess(page.index('name="new-name"'), page.index('<table'))    # Add is over the list, not under it
         self.assertNotIn('-hidden"', page)                                     # who is shown a type is said by their permissions
@@ -411,21 +410,21 @@ class SettingsListTests(Base):
         Room.objects.create(floor=self.floor, name='Front office', kind='office', points=[[30, 0], [40, 0], [40, 10], [30, 10]])
         for at in (50, 70):
             Room.objects.create(floor=self.floor, number=str(at), kind='classroom', points=[[at, 0], [at + 10, 0], [at + 10, 10], [at, 10]])
-        names = self.listed('/settings/roomtypes/', 'rtype')
+        names = self.listed('/settings/types/rooms/', 'rtype')
         self.assertEqual(names, sorted(names, key=str.lower))
         self.assertEqual(len(names), RoomType.objects.count())
-        self.assertEqual(self.listed('/settings/roomtypes/?sort=-used', 'rtype')[:4], ['Classroom', 'Office', 'Common area', 'Exit / entrance'])     # the unused, by name
-        self.assertEqual(self.listed('/settings/roomtypes/?sort=used', 'rtype')[-2:], ['Office', 'Classroom'])
-        self.assertEqual(self.listed('/settings/roomtypes/?sort=role', 'rtype')[0], 'Exit / entrance')              # "Entrance or exit" comes first
-        page = self.client.get('/settings/roomtypes/').content.decode()
+        self.assertEqual(self.listed('/settings/types/rooms/?sort=-used', 'rtype')[:4], ['Classroom', 'Office', 'Common area', 'Exit / entrance'])     # the unused, by name
+        self.assertEqual(self.listed('/settings/types/rooms/?sort=used', 'rtype')[-2:], ['Office', 'Classroom'])
+        self.assertEqual(self.listed('/settings/types/rooms/?sort=role', 'rtype')[0], 'Exit / entrance')              # "Entrance or exit" comes first
+        page = self.client.get('/settings/types/rooms/').content.decode()
         self.assertLess(page.index('name="newroomtype-name"'), page.index('<table'))
-        self.assertNotIn('newroomtype', self.client.get('/settings/').content.decode())                    # (on its own page: not under the buildings)
-        self.assertLess(self.client.get('/settings/').content.decode().index('name="newbuilding"'), self.client.get('/settings/').content.decode().index('<table'))
+        self.assertNotIn('newroomtype', self.client.get('/settings/buildings/').content.decode())                    # (on its own page: not under the buildings)
+        self.assertLess(self.client.get('/settings/buildings/').content.decode().index('name="newbuilding"'), self.client.get('/settings/buildings/').content.decode().index('<table'))
 
     def test_with_edit_off_the_lists_are_text_and_only_an_add_form_takes_anything(self):
         self.client.cookies[cookie('editing')] = '0'
-        for path, name, adds in (('/settings/', 'Northgate', 'newbuilding'), ('/settings/types/', 'Access Point', 'new-name'),
-                                 ('/settings/roomtypes/', 'Classroom', 'newroomtype-name'), ('/settings/users/', 'staff', 'newlogin-username'),
+        for path, name, adds in (('/settings/buildings/', 'Northgate', 'newbuilding'), ('/settings/types/', 'Access Point', 'new-name'),
+                                 ('/settings/types/rooms/', 'Classroom', 'newroomtype-name'), ('/settings/', 'staff', 'newlogin-username'),
                                  ('/settings/appearance/', 'Geneseeer', None)):
             page = self.client.get(path).content.decode()
             self.assertIn(f'<b>{name}</b>', page, path)
@@ -437,23 +436,23 @@ class SettingsListTests(Base):
             self.assertEqual([box.name for box in form.boxes if not (box.adds or box.disabled or box.type == 'hidden')], [], path)       # as text or in a disabled box
         self.assertNotIn('-name" value=', self.client.get('/settings/types/').content.decode())
         self.assertIn('id="icons"', self.client.get('/settings/types/').content.decode())             # (what Add device type picks its icon from)
-        self.assertIn(f'name="b{self.floor.building_id}-newfloor"', self.client.get('/settings/').content.decode())       # a floor, in a building's list of floors
+        self.assertIn(f'name="b{self.floor.building_id}-newfloor"', self.client.get('/settings/buildings/').content.decode())       # a floor, in a building's list of floors
 
     def test_with_edit_off_each_add_saves_what_it_adds_and_nothing_else(self):
         # What an Add form sends with Edit off: its own boxes (and, adding an account, the admin's password).
         self.client.cookies[cookie('editing')] = '0'
         said = lambda path, sent: ' '.join(str(m) for m in self.client.post(path, sent, follow=True).context['messages'])
         with self.assertLogs('geneseeer.change', 'INFO') as log:                # (in the activity log, as any save is)
-            self.assertEqual(said('/settings/', {'newbuilding': 'Annex'}), 'Saved. Added Annex with its first floor. Open it on the map to start drawing.')
+            self.assertEqual(said('/settings/buildings/', {'newbuilding': 'Annex'}), 'Saved. Added Annex with its first floor. Open it on the map to start drawing.')
         self.assertEqual([line.getMessage() for line in log.records], ['it changed settings: Added Annex with its first floor. Open it on the map to start drawing.'])
         building = self.floor.building
-        self.assertEqual(said('/settings/', {f'b{building.pk}-newfloor': 'Upstairs'}), f'Saved. Added Upstairs to {building.name}.')
-        self.assertEqual(said('/settings/roomtypes/', {'newroomtype-name': 'Library', 'newroomtype-role': '', 'newroomtype-color': '#aabbcc'}), 'Saved. Added room type "Library".')
+        self.assertEqual(said('/settings/buildings/', {f'b{building.pk}-newfloor': 'Upstairs'}), f'Saved. Added Upstairs to {building.name}.')
+        self.assertEqual(said('/settings/types/rooms/', {'newroomtype-name': 'Library', 'newroomtype-role': '', 'newroomtype-color': '#aabbcc'}), 'Saved. Added room type "Library".')
         self.assertEqual(said('/settings/types/', {'new-name': 'Door reader', 'new-icon': 'keycard', 'new-color': '#445566', 'new-role': '', 'new-connection': 'wired', 'new-web': ''}),
                          'Saved. Added type "Door reader".')
         new = {'newlogin-username': 'aide', 'newlogin-role': 'email', 'newlogin-password1': 'tape-measure-22', 'newlogin-password2': 'tape-measure-22'}
-        self.assertIn('Enter your password', said('/settings/users/', new))       # (who can log in, Edit on or not)
-        self.assertEqual(said('/settings/users/', {**new, 'confirm-password': 'x'}), 'Saved. Added the account "aide" (Email logins).')
+        self.assertIn('Enter your password', said('/settings/', new))       # (who can log in, Edit on or not)
+        self.assertEqual(said('/settings/', {**new, 'confirm-password': 'x'}), 'Saved. Added the account "aide" (Email logins).')
         self.assertEqual((Building.objects.get(name='Annex').floors.count(), building.floors.filter(name='Upstairs').exists(), RoomType.objects.get(name='Library').color,
                           DeviceType.objects.get(name='Door reader').icon, permissions_of('aide')), (1, True, '#aabbcc', 'keycard', 'email'))
         building.refresh_from_db()
@@ -462,9 +461,9 @@ class SettingsListTests(Base):
     def test_a_login_without_settings_adds_nothing_there(self):
         self.staff_may(people='edit', map='edit', inventory='edit')            # (whatever else it may change)
         self.client.force_login(self.viewer)
-        for path, sent in (('/settings/', {'newbuilding': 'Annex'}), ('/settings/', {f'b{self.floor.building_id}-newfloor': 'Upstairs'}),
-                           ('/settings/roomtypes/', {'newroomtype-name': 'Library'}), ('/settings/types/', {'new-name': 'Door reader'}),
-                           ('/settings/users/', {'newlogin-username': 'aide', 'newlogin-password1': 'tape-measure-22', 'newlogin-password2': 'tape-measure-22', 'confirm-password': 'x'})):
+        for path, sent in (('/settings/buildings/', {'newbuilding': 'Annex'}), ('/settings/buildings/', {f'b{self.floor.building_id}-newfloor': 'Upstairs'}),
+                           ('/settings/types/rooms/', {'newroomtype-name': 'Library'}), ('/settings/types/', {'new-name': 'Door reader'}),
+                           ('/settings/', {'newlogin-username': 'aide', 'newlogin-password1': 'tape-measure-22', 'newlogin-password2': 'tape-measure-22', 'confirm-password': 'x'})):
             for editing in ('0', '1'):
                 self.client.cookies[cookie('editing')] = editing
                 self.assertEqual(self.client.post(path, sent).status_code, 403, path)
@@ -475,15 +474,15 @@ class SettingsListTests(Base):
         User = get_user_model()
         User.objects.create_user('aide', password='x', is_staff=True)
         names = lambda path: re.findall(r'name="user\d+-username" value="([^"]+)"', self.client.get(path).content.decode().split('id="accounts"')[0])     # (with Edit on: each name is its box)
-        self.assertEqual(names('/settings/users/'), ['aide', 'it', 'staff'])
-        self.assertEqual(names('/settings/users/?sort=-name'), ['staff', 'it', 'aide'])
-        self.assertEqual(names('/settings/users/?sort=role'), ['aide', 'it', 'staff'])                     # admins, then staff
+        self.assertEqual(names('/settings/'), ['aide', 'it', 'staff'])
+        self.assertEqual(names('/settings/?sort=-name'), ['staff', 'it', 'aide'])
+        self.assertEqual(names('/settings/?sort=role'), ['aide', 'it', 'staff'])                     # admins, then staff
         self.client.login(username='it', password='x')                         # (a real login, so that there is a last one)
-        self.assertEqual(names('/settings/users/?sort=-login')[0], 'it')       # those who never have come last
-        self.assertNotIn('confirm-password', self.client.get('/settings/users/').content.decode())     # no box for it: it is asked for
+        self.assertEqual(names('/settings/?sort=-login')[0], 'it')       # those who never have come last
+        self.assertNotIn('confirm-password', self.client.get('/settings/').content.decode())     # no box for it: it is asked for
         # The page's Save is answered "password", and the page asks for it in its dialog and sends the save again with it.
         new = {'newlogin-username': 'sub', 'newlogin-role': 'email', 'newlogin-password1': 'tape-measure-22', 'newlogin-password2': 'tape-measure-22'}
-        post = lambda typed: self.client.post('/settings/users/', {**new, 'confirm-password': typed}, headers={'X-Requested-With': 'fetch'}).json()
+        post = lambda typed: self.client.post('/settings/', {**new, 'confirm-password': typed}, headers={'X-Requested-With': 'fetch'}).json()
         self.assertEqual(post(''), {'ok': False, 'password': True, 'message': 'Enter your password to save these changes to who can log in.'})
         self.assertEqual(post('wrong'), {'ok': False, 'password': True, 'message': 'Incorrect password. Nothing was saved. Try again.'})
         self.assertFalse(User.objects.filter(username='sub').exists())
@@ -501,22 +500,22 @@ class AllOrNothingTests(Base):
     def test_a_wrong_building_keeps_the_hosting_file_from_changing_too(self):
         from config import hosting
         Building.objects.create(name='Annex')
-        r = self.client.post('/settings/', {'throttle_tries': '9', f'b{self.floor.building_id}-name': 'annex'}, follow=True)
+        r = self.client.post('/settings/buildings/', {'throttle_tries': '9', f'b{self.floor.building_id}-name': 'annex'}, follow=True)
         self.assertContains(r, 'already exists')
         self.assertEqual(hosting.load()['throttle_tries'], 8)
-        self.client.post('/settings/', {'throttle_tries': '9', 'confirm-password': 'x'})         # (login security: with the admin's password)
+        self.client.post('/settings/buildings/', {'throttle_tries': '9', 'confirm-password': 'x'})         # (login security: with the admin's password)
         self.assertEqual(hosting.load()['throttle_tries'], 9)
 
     def test_the_email_domain_is_saved_with_access_and_a_wrong_one_saves_nothing(self):
         from config import hosting
         saved = lambda: (hosting.load()['email_domain'], hosting.load()['throttle_tries'])
-        self.client.post('/settings/users/', {'email_domain': 'schools.example.org', 'throttle_tries': '5', 'confirm-password': 'x'})
+        self.client.post('/settings/', {'email_domain': 'schools.example.org', 'throttle_tries': '5', 'confirm-password': 'x'})
         self.assertEqual(saved(), ('schools.example.org', 5))
-        r = self.client.post('/settings/users/', {'email_domain': 'not a domain', 'throttle_tries': '6', 'confirm-password': 'x'}, follow=True)
+        r = self.client.post('/settings/', {'email_domain': 'not a domain', 'throttle_tries': '6', 'confirm-password': 'x'}, follow=True)
         self.assertContains(r, 'Not saved')
         self.assertEqual(saved(), ('schools.example.org', 5))
-        self.assertContains(self.client.get('/settings/users/'), 'name="email_domain" value="schools.example.org"')
-        self.client.post('/settings/users/', {'email_domain': ''})                              # and it can be taken away again
+        self.assertContains(self.client.get('/settings/'), 'name="email_domain" value="schools.example.org"')
+        self.client.post('/settings/', {'email_domain': ''})                              # and it can be taken away again
         self.assertEqual(saved(), ('', 5))
 
     def test_a_device_change_refused_at_its_last_step_changes_nothing(self):
@@ -528,9 +527,8 @@ class AllOrNothingTests(Base):
 
     def test_an_upload_that_is_not_a_backup_is_refused_and_not_kept(self):
         from inventory import backups
-        r = self.client.post('/settings/server/', {'action': 'backup_upload', 'confirm-password': 'x', 'file': SimpleUploadedFile('x.sqlite3', b'not a database')}, follow=True)
-        self.assertContains(r, 'Failed.')
-        self.assertContains(r, 'This file is not a Geneseeer backup.')          # (not "not a database": it was sent as a backup)
+        r = self.client.post('/settings/backups/', {'action': 'backup_upload', 'file': SimpleUploadedFile('x.sqlite3', b'not a database')}, follow=True)
+        self.assertEqual([(m.level_tag, str(m)) for m in r.context['messages']], [('error', 'This file is not a Geneseeer backup.')])          # (not "not a database": it was sent as a backup)
         self.assertEqual([b for b in backups.listing() if 'uploaded' in b['name']], [])
         self.assertEqual(Building.objects.get().name, 'Northgate')
 
@@ -576,7 +574,7 @@ class HelpTests(Base):
         account's menu leads there (drawn only there: frame.css). Not on the map, whose help is in its sheet."""
         way = '<a class="if-narrow" href="#help" data-help>'
         self.client.force_login(self.it)
-        for url in ('/inventory/', '/people/', '/downloads/', '/settings/', '/settings/server/'):
+        for url in ('/inventory/', '/people/', '/downloads/', '/settings/buildings/', '/settings/server/'):
             self.assertContains(self.client.get(url), way, 1)
         self.assertNotContains(self.client.get('/'), way)
 
@@ -584,12 +582,12 @@ class HelpTests(Base):
         self.client.force_login(self.it)
         for said, opened in (('open', True), ('', False), ('closed', False), ('Open', False), ('nonsense', False)):
             self.client.cookies[cookie('help')] = said
-            for url in ('/settings/users/', '/settings/server/', '/inventory/', '/people/'):
+            for url in ('/settings/', '/settings/server/', '/inventory/', '/people/'):
                 self.assertEqual(self.helps(url)[0], [' open data-kept' if opened else ''], (said, url))
 
 
 class UsersTests(Base):
-    """Settings → Users: the accounts, each a row that opens onto its permissions; then email logins and guest access,
+    """Settings → Users & permissions: the accounts, each a row that opens onto its permissions; then email logins and guest access,
     each turned on in its row, which opens onto the permissions they share. One window for all of them
     (permissions.window): a login's has its role to choose (Admin, Email logins, Guest or Custom), a preset's has
     Reset to default in that place."""
@@ -599,10 +597,10 @@ class UsersTests(Base):
         self.client.force_login(self.it)
 
     def page(self):
-        return self.client.get('/settings/users/').content.decode()
+        return self.client.get('/settings/').content.decode()
 
     def save(self, **sent):
-        return self.client.post('/settings/users/', {**sent, 'confirm-password': 'x'}, headers={'X-Requested-With': 'fetch'}).json()
+        return self.client.post('/settings/', {**sent, 'confirm-password': 'x'}, headers={'X-Requested-With': 'fetch'}).json()
 
     def role(self):
         from inventory.models import Role
@@ -618,7 +616,7 @@ class UsersTests(Base):
         self.assertEqual(page.count('data-reset='), 2)                                  # the two presets' Reset to default
         for kind in ('admin', 'email', 'guest', 'custom'):                              # a login's choice of role
             self.assertIn(f'name="user{self.viewer.pk}-role" value="{kind}"', page)
-        self.assertNotIn('/settings/users/roles/', page)                                # no list of roles, no page for one
+        self.assertNotIn('/settings/roles/', page)                                # no list of roles, no page for one
         # One's own account: its permissions are shown, and changed by another admin.
         mine = page[page.index(f'id="perms{self.it.pk}"'):]
         mine = mine[:mine.index('</tbody>')]
@@ -697,6 +695,53 @@ class UsersTests(Base):
         self.client.force_login(access.set_guest(True))
         self.assertEqual(self.client.get('/settings/types/').status_code, 403)
 
+    def test_guests_given_nothing_are_not_let_in_so_guest_access_is_off(self):
+        from inventory import access
+        told = lambda **sent: ' '.join(str(m) for m in self.client.post('/settings/', {**sent, 'confirm-password': 'x'}, follow=True).context['messages'])
+        # Turned on with nothing given, it stays off, and says what to do.
+        said = told(guest='on', **{'guest-p-map': ''})
+        self.assertEqual((access.guest_enabled(), 'Guest access stays off: guests are given nothing to open.' in said), (False, True))
+        # Given something, it is on; everything taken away again, it is off, the switch untouched.
+        told(guest='on', **{'guest-p-map': 'view'})
+        self.assertTrue(access.guest_enabled())
+        said = told(**{'guest-p-map': ''})
+        self.assertEqual((access.guest_enabled(), 'Guest access is off: guests are given nothing to open now.' in said), (False, True))
+        self.client.logout()
+        self.assertNotContains(self.client.get('/accounts/login/'), 'Continue as guest')
+
+    def test_guests_are_never_given_manage_nor_sizes(self):
+        from inventory.models import Role
+        page = self.page()
+        self.assertNotIn('name="guest-p-file_each"', page)
+        self.assertNotIn('name="guest-p-files_all"', page)
+        self.assertNotIn('name="guest-p-downloads" value="edit"', page)
+        self.assertNotIn('name="guest-p-device_files" value="edit"', page)
+        self.assertEqual(len(re.findall(r'<div class="perm" data-uploads hidden>', page)), 2)          # (an admin's two: its are the Admin upload limits)
+        self.assertIn(f'name="user{self.viewer.pk}-p-files_all"', page)                  # (a login's own window has them: it may manage a building's files)
+        # A login given the Guest preset adds no files either: its sizes are not shown.
+        from inventory.models import Account
+        Account.objects.filter(user=self.viewer).update(role=Role.objects.get(key='guest'))
+        size = re.search(rf'<div class="perm" data-uploads( hidden)?>\s*<b id="user{self.viewer.pk}-p-file_each-said">', self.page())
+        self.assertEqual(size and size.group(1), ' hidden')
+        said = self.save(**{'guest-p-downloads': 'edit'})
+        self.assertEqual((said['ok'], 'choose one of the options' in said['message']), (False, True))
+        Role.objects.filter(key='guest').update(downloads='edit')                         # (as a copy might hold it: shown and taken as Download)
+        self.assertIn('name="guest-p-downloads" value="view" data-perm="downloads" checked', self.page())
+
+    def test_exports_waits_for_a_list_and_my_files_is_counted_in_access(self):
+        from inventory.models import Role
+        v = f'user{self.viewer.pk}-'
+        exports = lambda: re.search(rf'<div class="perm" data-needs="inventory people"( hidden)?>\s*<label class="check"><input type="checkbox" name="{v}p-exports"', self.page()).group(1)
+        self.save(**{f'{v}role': 'custom', f'{v}p-inventory': '', f'{v}p-people': '', f'{v}p-map': '', f'{v}p-downloads': '', f'{v}p-own_files': 'on'})
+        self.assertEqual(exports(), ' hidden')                                          # (no list to export)
+        row = self.page().split(f'aria-controls="perms{self.viewer.pk}"')[1].split('</tr>')[0]
+        self.assertIn('<span class="tag">My files</span>', row)                          # (not "Nothing": it opens its own files)
+        Role.objects.filter(accounts__user=self.viewer).update(people='view')
+        self.assertIsNone(exports())
+        # Nor is a size of 0 GB taken: a login that may add files may add one.
+        said = self.save(**{f'{v}p-file_each': '0'})
+        self.assertEqual((said['ok'], 'enter a number of GB, 1 to' in said['message']), (False, True))
+
     def test_with_edit_off_the_windows_are_shown_and_not_changed(self):
         self.client.cookies[cookie('editing')] = '0'
         page = self.page()
@@ -707,33 +752,27 @@ class UsersTests(Base):
 
 
 class SettingsAsTheyReadTests(Base):
-    """Settings as they read: the buildings to export in order of name, a device type's role called as its column is, and
+    """Settings as they read: a building exported from its own row, a device type's role called as its column is, and
     File access said as each stands, Edit off."""
 
     def setUp(self):
         super().setUp()
         self.client.force_login(self.it)
 
-    def test_the_buildings_to_export_are_in_order_of_name_as_their_heading_says(self):
+    def test_a_building_is_exported_from_its_own_row_edit_on_or_off(self):
+        """The map files are Buildings' (1.3; a section of their own before, Files, with a second list of the same
+        buildings): each building's row has its Export, which needs no Edit, in the order the list is in."""
         for name in ('Zeta Hall', 'Annex 10', 'Annex 9'):
             Building.objects.create(name=name)
-        page = self.client.get('/mapfiles/')
-        self.assertEqual([b.name for b in page.context['buildings']], ['Annex 9', 'Annex 10', 'Northgate', 'Zeta Hall'])
-        self.assertContains(page, '<th aria-sort="ascending"><a href="#" role="button" class="sort" title="Sort by name">Name</a></th>')
-
-    def test_a_list_that_is_all_on_its_page_has_the_sort_menu_of_its_own_headings(self):
-        """Files' buildings and the backups are sorted on the page, by their headings: each has the Sort menu in its bar
-        too, as the lists the server sorts have (a phone draws a list as cards, which have no headings). Each choice is
-        a heading of the list the menu names, and the menu says the order the server drew the rows in."""
-        for address, table, by, arrow in (('/mapfiles/', 'exports', 'Name', '↑'), ('/settings/backups/', 'backuplist', 'Taken', '↓')):
-            drawn = self.client.get(address).content.decode()
-            menu = re.search(rf'<details class="menu sorts" data-sorts="{table}">.*?</details>', drawn, re.S).group(0)
-            self.assertIn(f'<span>Sort<span data-said>: {by}</span></span>', menu)
-            self.assertIn(f'data-by="{by}" aria-current="true" title="Sort by {by.lower()}">{by}<span class="dir" aria-hidden="true">{arrow}</span></a>', menu)
-            self.assertLess(drawn.index('<header class="listbar">'), drawn.index(menu))
-            if address == '/mapfiles/':          # (the list is there: each choice is one of its headings)
-                headings = re.findall(r'class="sort" title="Sort by [^"]*">([^<]+)</a></th>', re.search(rf'<table class="list stack" id="{table}">.*?</thead>', drawn, re.S).group(0))
-                self.assertEqual(re.findall(r'data-by="([^"]+)"', menu), headings)
+        want = ['Annex 9', 'Annex 10', 'Northgate', 'Zeta Hall']
+        for mode in ('0', '1'):
+            self.client.cookies[cookie('editing')] = mode
+            page = self.client.get('/settings/buildings/')
+            self.assertEqual([b.name for b in page.context['rows']], want)
+            exports = re.findall(r'<a class="btn small icon" href="/mapfiles/(\d+)/export/" title="Export ([^"]+) as a map file" aria-label="Export ([^"]+) as a map file">', page.content.decode())
+            self.assertEqual(exports, [(str(Building.objects.get(name=name).pk), name, name) for name in want], mode)
+        sent = self.client.get(f'/mapfiles/{Building.objects.get(name="Annex 9").pk}/export/')
+        self.assertEqual((sent.status_code, sent['Content-Disposition']), (200, 'attachment; filename="annex-9-map.json"'))
 
     def test_only_what_waits_for_a_restart_says_when_it_applies(self):
         """Found in the 1.2 look: "Applies immediately" stood in three places (a card's head, a setting's note, a page's
@@ -743,9 +782,9 @@ class SettingsAsTheyReadTests(Base):
         stage = lambda address: ' '.join(self.client.get(address).content.decode().split('<main')[1].split())
         for mode in ('0', '1'):
             self.client.cookies[cookie('editing')] = mode
-            for address in ('/settings/', '/settings/types/', '/settings/appearance/', '/settings/backups/', '/mapfiles/'):
+            for address in ('/settings/buildings/', '/settings/types/', '/settings/types/rooms/', '/settings/appearance/', '/settings/backups/'):
                 self.assertNotIn('Applies', stage(address), address)
-            users = stage('/settings/users/')
+            users = stage('/settings/')
             self.assertEqual(users.count('Applies'), 1)
             self.assertIn('How long a browser stays logged in. <span class="tag warn">Applies after restart</span></small>', users)
             server = stage('/settings/server/')
@@ -755,25 +794,27 @@ class SettingsAsTheyReadTests(Base):
 
     def test_the_panels_note_says_what_edit_is_for_on_each_section(self):
         """While Edit is off nothing that only Edit can use is drawn, so the panel's note says what Edit is for there:
-        on a list, to change or delete; on Backups, to restore or delete one, or change the settings; on Files, to
-        replace a building; and a button that is waited for has the words in its place."""
+        on a list, to change or delete; on Backups, to restore or delete one, or change the settings; on Buildings,
+        whose map files are imported and exported without it, also to replace one with a file's; and a button that is
+        waited for has the words in its place."""
         self.client.cookies[cookie('editing')] = '0'
         turn = '<button type="button" class="link" data-edit-on>Turn on Edit</button>'
         note = lambda address: ' '.join(self.client.get(address).content.decode().split('data-fixture="notice">')[1].split('</p>')[0].split())
-        for address, said in (('/settings/', f'You can still add. {turn} to change or delete.'), ('/settings/users/', f'You can still add. {turn} to change or delete.'),
+        for address, said in (('/settings/', f'You can still add. {turn} to change or delete.'), ('/settings/types/', f'You can still add. {turn} to change or delete.'),
+                              ('/settings/types/rooms/', f'You can still add. {turn} to change or delete.'),
+                              ('/settings/buildings/', f'You can still add, import and export. {turn} to change, delete or replace.'),
                               ('/settings/appearance/', f'Settings are read-only. {turn} to make changes.'), ('/settings/server/', f'Settings are read-only. {turn} to change them.'),
-                              ('/settings/backups/', f'You can still back up and download. {turn} to restore, delete or change settings.'),
-                              ('/mapfiles/', f"You can still export and import. {turn} to replace a building with a file's.")):
+                              ('/settings/backups/', f'You can still back up and download. {turn} to restore, delete or change settings.')):
             self.assertIn(f'<b>Editing is off.</b> {said}</span>', note(address), address)
         # Logging everyone else out is Edit's too, and is for when someone else is logged in: drawn then, never grayed.
-        self.assertNotContains(self.client.get('/settings/users/'), 'form="signout"')
+        self.assertNotContains(self.client.get('/settings/'), 'form="signout"')
         self.client.cookies[cookie('editing')] = '1'
-        self.assertNotContains(self.client.get('/settings/users/'), 'form="signout"')         # (nobody else is logged in)
+        self.assertNotContains(self.client.get('/settings/'), 'form="signout"')         # (nobody else is logged in)
         from django.test import Client
         other = Client()
         other.force_login(self.it)
         other.get('/people/')
-        users = self.client.get('/settings/users/')
+        users = self.client.get('/settings/')
         self.assertEqual(users.context['sessions'], 2)
         self.assertContains(users, '<button type="submit" form="signout" title="Everyone except you must log in again. Use this after changing a password."')
 
@@ -784,8 +825,9 @@ class SettingsAsTheyReadTests(Base):
         import re
 
         from inventory import access
-        for address, (_, _, name, about) in zip(('/settings/', '/settings/roomtypes/', '/settings/types/', '/settings/users/', '/settings/appearance/', '/mapfiles/',
-                                                 '/settings/backups/', '/settings/server/', '/settings/activity/'), access.SETTINGS):
+        addresses = ('/settings/', '/settings/buildings/', '/settings/types/', '/settings/appearance/', '/settings/backups/', '/settings/server/', '/settings/activity/')
+        self.assertEqual(len(addresses), len(access.SETTINGS))
+        for address, (_, _, name, about) in zip(addresses, access.SETTINGS):
             page = self.client.get(address).content.decode()
             panel = page[page.index('<div class="panel"'):page.index('<div class="foot"')]
             self.assertEqual(len(re.findall(r'<nav aria-label="Settings sections">\s*<div class="levels" data-compact>', panel)), 1, address)
@@ -793,20 +835,76 @@ class SettingsAsTheyReadTests(Base):
                 self.assertNotIn(gone, panel, address)
             sections = panel[panel.index('<nav aria-label="Settings sections">'):panel.index('</nav>')]
             head = sections[sections.index('<div class="head'):].split('<a class="layer pick')[0]
-            for there in (f'<h2>{name}</h2>', f'<p class="sub">{about}</p>', '<span class="chev">'):          # (the chevron: what says a phone's heading is pressed)
+            for there in (f'<h2>{html.escape(name)}</h2>', f'<p class="sub">{about}</p>', '<span class="chev">'):          # (the chevron: what says a phone's heading is pressed)
                 self.assertIn(there, head, address)
             self.assertEqual(sections.count('<a class="layer pick'), len(access.SETTINGS) - 1, address)          # (the others, each a choice about it)
 
+    def test_settings_opens_on_users_and_permissions_the_first_of_seven_sections(self):
+        """1.3: nine sections were seven (Files went into Buildings and Inventory, the two lists of types became one
+        section), with the one opened most first: Settings itself, the address its links go to, is Users &
+        permissions."""
+        from inventory import access
+        self.assertEqual([name for _, _, name, _ in access.SETTINGS], ['Users & permissions', 'Buildings', 'Types', 'Appearance', 'Backups', 'Server', 'Activity'])
+        page = self.client.get('/settings/')
+        self.assertEqual(page.context['section'], 'users')
+        drawn = page.content.decode()
+        self.assertIn('<title>Users &amp; permissions – Settings – ', drawn)
+        self.assertIn('id="fileaccess"', drawn)                      # (what the section holds: the accounts, and who a file's link lets in)
+        stack = page.context['settings_stack']
+        self.assertEqual(([c['name'] for c in stack['before']], stack['head']['name'], [c['name'] for c in stack['after']]),
+                         ([], 'Users & permissions', ['Buildings', 'Types', 'Appearance', 'Backups', 'Server', 'Activity']))
+        bar = self.client.get('/people/').content.decode().split('<main')[0]
+        self.assertEqual(sorted(set(re.findall(r'href="(/settings/[^"]*)"', bar))), ['/settings/'])          # (the bar's Settings, and the account menu's on a phone)
+
+    def test_every_page_the_empty_maps_welcome_leads_to_is_there(self):
+        """The welcome on a new copy's empty map (map.js) leads on to Settings by its pages' addresses, written there
+        as they are: each is a page an admin is given, the catalog's import on Inventory among them."""
+        from pathlib import Path
+
+        import inventory
+        script = (Path(inventory.__file__).parent / 'static' / 'inventory' / 'map.js').read_text()
+        led_to = sorted(set(re.findall(r"next\('(/[a-z/]+)'", script)) | set(re.findall(r'<a href="(/settings/[a-z/]*)"', script)))
+        self.assertEqual(led_to, ['/inventory/', '/settings/', '/settings/appearance/', '/settings/backups/', '/settings/buildings/', '/settings/server/', '/settings/types/'])
+        for address in led_to:
+            self.assertEqual(self.client.get(address).status_code, 200, address)
+        self.assertIn('Import a catalog<input type="file" name="file" form="catalogin"', self.client.get('/inventory/').content.decode())
+
+    def test_the_two_lists_of_types_are_one_section_with_a_switch_that_counts_each(self):
+        """Device types and room types are one section, Types: each list's bar begins with the switch between the two,
+        which says how many there are of each (the count every list's bar begins with), the one open marked."""
+        RoomType.objects.all().delete()
+        for name in ('Classroom', 'Office'):
+            RoomType.objects.create(name=name, color='#aabbcc')
+        DeviceType.objects.create(name='iPad Cart', role='cart', default_connection='none')
+        counted = (DeviceType.objects.count(), 2)
+        for address, open_one in (('/settings/types/', 0), ('/settings/types/rooms/', 1)):
+            page = self.client.get(address)
+            drawn = ' '.join(page.content.decode().split())
+            bar = drawn[drawn.index('<header class="listbar">'):]
+            bar = bar[:bar.index('</header>')]
+            switch = re.search(r'<div class="viewswitch which" role="group" aria-label="Types of">(.*?)</div>', bar).group(1)
+            choices = re.findall(r'<a href="([^"]+)" ?(aria-current="true")?><b>(\d+)</b> <span>([a-z ]+)</span></a>', switch)
+            self.assertEqual(choices, [('/settings/types/', 'aria-current="true"' if open_one == 0 else '', str(counted[0]), 'device types'),
+                                       ('/settings/types/rooms/', 'aria-current="true"' if open_one == 1 else '', str(counted[1]), 'room types')], address)
+            self.assertLess(bar.index('viewswitch which'), bar.index('class="tools"'), address)          # (where a list's count stands: before its tools)
+            self.assertNotIn('<p class="count">', bar, address)                                           # (said once: the switch is the count)
+            self.assertEqual(page.context['settings_stack']['head']['name'], 'Types', address)          # (either list: the one section in the panel)
+            self.assertIn('<title>Types – Settings – ', drawn, address)
+        RoomType.objects.filter(name='Office').delete()
+        self.assertIn('<b>1</b> <span>room type</span>', ' '.join(self.client.get('/settings/types/').content.decode().split()))
+
     def test_a_device_types_role_is_called_as_its_column_is(self):
-        self.assertIn(('role', 'Behaves as'), self.client.get('/settings/types/').context['sorts'])
-        self.assertContains(self.client.get('/settings/types/'), 'Icons, colors, behavior')
+        page = self.client.get('/settings/types/')
+        self.assertIn(('role', 'Behaves as'), page.context['sorts'])
+        self.assertRegex(page.content.decode(), r'<th class="quarter"[^>]*><a [^>]*title="Sort by behaves as"[^>]*>Behaves as')
+        self.assertNotRegex(' '.join(page.content.decode().split('<main')[1].split()), r'>\s*Role\b')          # (and no heading or label there calls it a role)
 
     def test_file_access_is_a_line_to_a_collection_read_and_edited(self):
         """Found in the 1.2 look: the card was drawn as a permissions window is, and its choices looked ready to be pressed
         with Edit off. It is read as the page's other settings are: the one mark of who a link lets in, as Downloads has
         it; with Edit on, the choice, and the network beside it."""
         from config import hosting
-        card = lambda: ' '.join(re.search(r'<section class="card" id="fileaccess".*?</section>', self.client.get('/settings/users/').content.decode(), re.S)[0].split())
+        card = lambda: ' '.join(re.search(r'<section class="card" id="fileaccess".*?</section>', self.client.get('/settings/').content.decode(), re.S)[0].split())
         self.client.cookies[cookie('editing')] = '0'
         hosting.save({'inside_gear': True})
         marks = re.findall(r'<div class="line"><span id="[a-z_]+-said">([^<]+)</span><div> <p>.*?<span class="tag reach".*?<span>([^<]+)</span></span> ?</p>', card())

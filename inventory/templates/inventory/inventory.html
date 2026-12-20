@@ -10,6 +10,7 @@
   <input type="hidden" name="view" value="{% if view == 'list' %}list{% endif %}"><input type="hidden" name="show" value="{{ g.show }}">
   <input type="hidden" name="sort" value="{{ g.sort }}"><input type="hidden" name="rows" value="{{ g.rows }}"><input type="hidden" name="switch" value="{{ switch.pk|default:'' }}">
 </form>
+{% if admin %}<form method="post" action="{% url 'map_files' %}" enctype="multipart/form-data" id="catalogin" hidden>{% csrf_token %}<input type="hidden" name="catalog" value="1"></form>{% endif %}
 {# While editing, the page is one form: models are changed on their cards, devices and held lines in their rows, and Add is part of it. #}
 {% if editing or editable %}<form method="post" enctype="multipart/form-data" data-track autocomplete="off">{% csrf_token %}
 {% include 'inventory/_itemlists.html' %}{# (The names Assigned to offers are asked for the first time it is used, names.js: neither the page nor a list drawn again in place carries them.) #}
@@ -40,6 +41,7 @@
   <dt>The panel</dt><dd>All buildings, or one, at the top. A type filters the list to that type, and its line leads back; opened for all buildings, it lists the buildings that have it. <b>Location</b> filters to what is on the map, in carts, with people or in storage.</dd>
   <dt>Unused models</dt><dd>In Cards, also shows the catalog's models with none recorded, and their kinds among Types, at zero.</dd>
   <dt>Search</dt><dd>The search box at the top of the page. <i>See all in</i> <b>Inventory</b>, at the foot of what it finds, lists every match here, notes, specs and rooms included.</dd>
+  {% if admin %}<dt>Catalog file</dt><dd>Every model with its picture, as one file (.zip), to move them to another installation of Geneseeer. Export: the download button, <b>Catalog file</b>. Import: <b>Add model</b>, then <b>Import a catalog</b>; it only adds the models that are missing. A catalog file in the data folder's <code>start/</code> folder is imported on a new installation's first run.</dd>{% endif %}
   {% if exports %}<dt>Export</dt><dd>The download button beside the view switch saves what is shown, a row for each item: Excel, CSV or PDF. A long list takes a while to make: until it begins to download, its choice in the menu says <i>Making the file…</i></dd>{% endif %}
   {% if editable %}<dt>Edit</dt><dd>With Edit on, rename a model on its card, and change a device or a held item (in a cart, in storage or carried) in its row; the trash icon deletes a held item's row. <b>Add model</b> adds a new model to the catalog. A device is moved on the map.</dd>{% endif %}
 </dl>{% endhelp %}
@@ -51,14 +53,14 @@
     <p class="count"><b>{{ total|num }}</b> item{{ total|pluralize }}{% if where %} <span class="tag">{% for p in places %}{% if p.key == where %}{{ p.label }}{% endif %}{% endfor %}</span>{% endif %}
       {% if g.show == 'all' %}<span class="tag">Unused models</span>{% endif %}{% include 'inventory/_qchip.html' %}
       {% if filtered %}<a class="clear" href="{% narrowed q='' where='' show='' rows='' %}" data-set="q=" data-clears="where show rows" data-keep>Clear filters</a>{% endif %}</p>
-    {% include 'inventory/_listtools.html' with usual='cards' as_cards='Grouped by model, with pictures' as_list='One row per item' what='The items listed here, one row each:' add='inventory/_addmodel.html' adding='Add model' %}
+    {% include 'inventory/_listtools.html' with usual='cards' as_cards='Grouped by model, with pictures' as_list='One row per item' what='The items listed here, one row each:' catalog_file=admin add='inventory/_addmodel.html' adding='Add model' %}
   </header>
 
   {% if view == 'cards' and not sections or view != 'cards' and not rows %}
   <div class="empty">{% icon 'box' %}{% if filtered %}<b>No matches</b><span><a href="{% narrowed q='' where='' show='' rows='' %}" data-set="q=" data-clears="where show rows" data-keep>Clear filters</a> to see everything.</span>{% else %}<b>Nothing recorded yet</b>
     <span>Devices placed on the map are listed here, along with what carts and storage hold and what people carry.{% if catalog %}
     The catalog has {{ catalog|num }} model{{ catalog|pluralize }} with none recorded: <a href="{% narrowed show='all' view='' rows='' %}" data-set="show=all" data-clears="view rows" data-keep>Unused models</a> shows {{ catalog|pluralize:"it,them" }}.{% endif %}{% if editable %}
-    Models come from the catalog: add one with Add model{% if admin %}, or import a catalog file in <a href="{% url 'map_files' %}">Settings → Files</a>{% endif %}.{% endif %}</span>{% endif %}</div>
+    Models come from the catalog: add one with Add model{% if admin %}, or many at once with Import a catalog there{% endif %}.{% endif %}</span>{% endif %}</div>
   {% elif view == 'cards' %}
   {% for sec in sections %}
   <section class="kind" style="--tint:{{ sec.color }}"{% if g.kind %} aria-label="{{ sec.kind }}"{% endif %}>

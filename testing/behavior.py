@@ -11,8 +11,8 @@ all of it did. The map has a check of its own: maptools.py.
 It types into the first person's role and saves it, then puts back what was there, and changes nothing else (where
 it presses Add or Save on a form, what would be sent is caught on its way and looked at instead): run it against a
 copy for trying things, not one that is in use. The copy needs a building with two floors, a few hundred devices,
-a few people (one with a device assigned), a room type that no room has, a backup, and the design reference
-(/design/). A browser must be listening first: see browser.py.
+a few people (one with a device assigned), a room type that no room has, a backup, a file in Downloads, and the
+design reference (/design/). A browser must be listening first: see browser.py.
 
 The automated tests read what the server sends; the crawl (crawl.py) looks at the pages; this presses things.
 """
@@ -195,7 +195,7 @@ def main():
         q("document.querySelector('.pop:popover-open')?.hidePopover(); document.getElementById('undobtn').click()")
         page.wait(0.5)
         check('...Undo puts the badge back', q(f"{badge}.innerHTML"), was)
-        page.go('/settings/roomtypes/')
+        page.go('/settings/types/rooms/')
         swatch = "document.querySelector('table.list.editing td .what > input[type=color]')"
         check('a room type has no column for its color: its swatch, before its name, is the box that changes it', q(f"{swatch} !== null && document.querySelectorAll('table.list.editing > thead th').length"), 4)
         q(f"(() => {{ const box = {swatch}; box.value = '#123456'; box.dispatchEvent(new Event('input', {{bubbles: true}})); }})()")
@@ -233,13 +233,13 @@ def main():
         check('...and Undo takes the added line away again', q(f"{rows}.children.length === {there} && document.getElementById('savebtn').disabled"))
 
         # ---- a list sorted on the page is not a page that was changed
-        page.go('/settings/')
+        page.go('/settings/buildings/')
         floors = "[...document.querySelectorAll('#results tr.under table')].find((t) => t.tBodies[0].rows.length > 1)"
         if q(floors + ' !== undefined'):
             under = floors + ".closest('tr.under')"
             q(f"{under}.previousElementSibling.querySelector('a.opens').click()")
             check('a row opens what is under it (a building, its floors)', q(f"!{under}.hidden && {under}.previousElementSibling.querySelector('a.opens').getAttribute('aria-expanded')"), 'true')
-            page.go('/settings/')
+            page.go('/settings/buildings/')
             check('...and it is still open when the page is drawn again', q(f"!{under}.hidden"))
             order = lambda: q(f"[...{floors}.tBodies[0].rows].map((r) => r.querySelector('input')?.value).join('|')")
             before = order()
@@ -253,7 +253,7 @@ def main():
         else:
             check('a building with two floors to sort (the copy has none)', False)
         page.editing(False)
-        page.go('/settings/')
+        page.go('/settings/buildings/')
         q("document.querySelector('#results tr.under th .sort').click()")
         check('with Edit off, a list still sorts', q("document.querySelector('#results tr.under th[aria-sort]') !== null"))
         # (A floor's Add form comes after the building's in the page: Enter would press Add building, to a browser.)
@@ -273,7 +273,7 @@ def main():
 
         # ---- a save that takes the admin's own password: asked for in the dialog, and sent along with the save
         page.editing(True)
-        page.go('/settings/users/')
+        page.go('/settings/')
         q(ASKED)
         q("document.querySelector('details.menu.add > summary').click()")
         for box, text in (('newlogin-username', 'only-a-check'), ('newlogin-password1', 'Only-a-check-26'), ('newlogin-password2', 'Only-a-check-26')):
@@ -479,7 +479,7 @@ def main():
 
         # ---- marked for deletion: Save asks first, unless what is taken off is kept
         page.editing(True)
-        page.go('/settings/roomtypes/')
+        page.go('/settings/types/rooms/')
         mark = "document.querySelector('table.list label.remove input')"
         if q(mark + ' !== null'):
             q(CATCH.format(name=json.dumps(q(mark + '.name'))))
@@ -551,7 +551,7 @@ def main():
 
         stands = ("""(() => { const table = document.querySelector('#results table.list'); const at = (els, side) => els.map((el) => [el.textContent.trim().slice(0, 20), Math.round(el.getBoundingClientRect()[side])]);
           return JSON.stringify({ columns: at([...table.tHead.rows[0].cells], 'left'), rows: at(window.UI.rowsIn(table), 'top').map(([, top]) => top) }); })()""")
-        for path, what in (('/settings/users/', 'Users'), ('/settings/types/', 'Device types'), ('/settings/roomtypes/', 'Room types')):
+        for path, what in (('/settings/', 'Users & permissions'), ('/settings/types/', 'Device types'), ('/settings/types/rooms/', 'Room types')):
             page.go(path, settle=0.6)
             was = json.loads(q(stands))
             switched()
@@ -625,6 +625,23 @@ def main():
             check('a tag in Downloads to rename (none was found)', False)
         page.editing(False)
 
+        # ---- Downloads: a link copied says what it does by the button that copied it, and the note goes by itself
+        page.go('/downloads/', settle=0.8)
+        copies = "document.querySelector('.stage button.copies[data-link]')"
+        if q(copies + ' !== null'):
+            # (The clipboard is the browser's own, and kept from a page nobody pressed: what would be put on it is kept instead.)
+            q("Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: (text) => { window.copiedText = text; return Promise.resolve(); }}})")
+            q(copies + '.click()')
+            page.wait(0.4)
+            said = json.loads(q(f"""(() => {{ const note = document.querySelector('.copiednote'), at = {copies}.getBoundingClientRect(), box = note?.getBoundingClientRect();
+                return JSON.stringify(note ? [note.textContent.startsWith('Link copied.'), Math.min(Math.abs(box.top - at.bottom), Math.abs(at.top - box.bottom)) < 12, box.left >= 0 && box.right <= innerWidth,
+                    (window.copiedText || '').startsWith(location.origin + '/downloads/'), (document.getElementById('editnote')?.textContent || '').includes('Link copied')] : null); }})()"""))
+            check('a link copied is the whole address, and what it does is said by its button, inside the window, not under the bar', said, [True, True, True, True, False])
+            page.wait(4)
+            check('...in a note that goes by itself', q("document.querySelector('.copiednote') === null"))
+        else:
+            check('a file or a folder in Downloads to copy the link of (none was found)', False)
+
         # ---- left alone, a page is still
         # A page nobody is touching asks nothing of the browser. One that keeps drawing itself (a movement that never
         # ends, something measured that changes what is measured) makes everything on it stutter and runs a laptop's
@@ -634,7 +651,7 @@ def main():
         worked = page.work
         for editing in (False, True) if worked() is not None else ():
             page.editing(editing)
-            for path in ('/', '/inventory/', '/inventory/?view=list', '/people/', '/settings/', '/settings/types/', '/settings/server/'):
+            for path in ('/', '/inventory/', '/inventory/?view=list', '/people/', '/settings/buildings/', '/settings/types/', '/settings/server/'):
                 page.go(path, settle=2.5 if path == '/' else 1.2)
                 did = []                    # (the quietest of three seconds: pictures may still be arriving in the first)
                 for _ in range(3):

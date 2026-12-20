@@ -697,7 +697,7 @@ def import_confirmed(request, kept, token, editing):
 
             from . import backups
             try:
-                backups.take('before-import')
+                kept_in, new, _ = backups.taking('before-import')
             except (sqlite3.Error, OSError) as e:            # (no room on the disk, as a rule: nothing is changed without its way back)
                 security.log.error('The data could not be backed up before an import of %s (%s), so nothing was imported.', kept.name, e)
                 messages.error(request, f'The data could not be backed up first ({type(e).__name__}: {str(e)[:200]}), so nothing was imported. '
@@ -715,7 +715,8 @@ def import_confirmed(request, kept, token, editing):
         did = ([f'Imported {kept.name}{" in part" if stopped else ""}.'] + ([f'Added {contacts.some(added)}.'] if added else []) + ([changed_note(changed)] if changed else [])
                + people.moved_said(moves) + [f'{what}: {contacts.some(whom)}.' for what, whom in meanwhile.items()]
                + ([f'The photo of {contacts.some(unread)} could not be read, and was left out.'] if unread else [])
-               + (['A backup was taken before the import.'] if backed else []))
+               + ([('A backup was taken before the import.' if new else
+                    f'The data as it was is kept as the backup of {backups.said_when(kept_in)} (nothing had changed since it).')] if backed else []))
         security.changes.info('%s changed %s: %s', request.user.username, 'people', ' '.join(did + ([f'It stopped there: {stopped}'] if stopped else [])))
         messages.success(request, ' '.join(['Saved.', *did]))
         if stopped:
@@ -746,7 +747,7 @@ def reset_password(request, pk):
             raise ValidationError(f'{person.name} has not set up their account yet: there is no password to reset.')
         if account.waiting is not None:             # (Deny takes it away, and what they entered with it)
             raise ValidationError(f'{person.name}\'s account is waiting for approval: approve or deny it.')
-        if account.user.is_staff or account.role.settings:
+        if account.user.is_staff or (account.role.settings and account.role.key is None):          # (a preset's is never Settings: access.is_admin)
             raise ValidationError(f'{person.name}\'s login has Settings, an admin\'s powers: nobody can set it up again by its address alone. '
                                   'Take Settings off their login first, and give it back once they have set up their account.')
         managed = list(person.manages.order_by('name').values_list('name', flat=True))
@@ -756,7 +757,7 @@ def reset_password(request, pk):
                                   'Take them off as a manager first, and add them back once they have set up their account.')
         if logins.own_permissions(account) and not logins.approval():         # (nor permissions of its own, while nobody approves who sets it up)
             raise ValidationError(f'{person.name}\'s login has Custom permissions: nobody can set it up again by its address alone. '
-                                  'Turn on New accounts wait for approval first (Settings → Users), or give them a preset until they have set up their account.')
+                                  'Turn on New accounts wait for approval first (Settings → Users & permissions), or give them a preset until they have set up their account.')
     except ValidationError as e:
         return JsonResponse({'ok': False, 'message': ' '.join(e.messages)})
     logins.reset(account.user)

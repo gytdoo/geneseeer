@@ -188,19 +188,21 @@ def linked_port(up, besides):
     return which_switch(list(there.exclude(switch__floor__building=besides).select_related('switch')[:20]), up.get('ip'), up.get('mac'))
 
 
-def load_building(data, replace=False):
+def load_building(data, replace=False, pk=None, move_people=True):
     """Create the building in the file. Raises ValueError with a readable reason on any problem.
 
     Nothing is changed unless the whole file loads. With replace=True an existing
     building of the same name is deleted first, along with everything in it. What the file asked for that could
     not be done (a cable to a building that is not here) is said, in words, in the building's left_out. The people
     it bases in the building are based in it here, but for those based in another building here, whom only a
-    Replace moves (a building new here leaves them where they are, and says so).
+    Replace moves (a building new here leaves them where they are, and says so), and not one with move_people=False
+    (a building put back from a backup: nothing else changes). pk: the id a building new here is given (one put back
+    on the map again: the same one as before; the caller sees that no other has it).
     """
     check_format(data)
     try:
         with pictures.only_if_saved(), transaction.atomic():
-            return _load(data, replace)
+            return _load(data, replace, pk, move_people)
     except ValidationError as e:
         raise ValueError('; '.join(e.messages)) from e
     except (KeyError, TypeError, AttributeError, IntegrityError, DataError, ArithmeticError, RecursionError, SuspiciousOperation) as e:
@@ -208,7 +210,7 @@ def load_building(data, replace=False):
         raise ValueError('The file is damaged or incomplete, and could not be loaded. Nothing was changed.') from e
 
 
-def _load(data, replace):
+def _load(data, replace, pk=None, move_people=True):
     name, floors = data['building']['name'], data['floors']
     if not isinstance(name, str):
         raise ValueError('The building in the file has no name.')
@@ -242,6 +244,7 @@ def _load(data, replace):
                                                                           'switch_port__switch__ip', 'switch_port__switch__mac')]
         directory = downloads.held_apart(existing)          # (its files are not in the map file: the building in their place keeps them)
         based = list(existing.people.values_list('pk', flat=True))          # (and the people based in it are based in it still, where the file gives them rooms or not)
+        kept_pk = existing.pk               # (the building in its place is the same one: its address, and what the backups compare it by)
         existing.delete()
     # The file's own (the copy it was made on is this one) names things by their ids here too: a type renamed in
     # Settings since is still that type, and of several people of one name, the one it means. From another copy, its
@@ -277,7 +280,7 @@ def _load(data, replace):
     # (Replaced, the building keeps who may see it here: its directory, which the file does not hold, is shown to
     # no more logins than it was.)
     hidden = data['building'].get('hidden') is True             # (as the file has it: shown, unless it says hidden)
-    building = Building(name=name, notes=data['building'].get('notes', ''), hidden=existing.hidden if existing else hidden)
+    building = Building(pk=kept_pk if existing else pk, name=name, notes=data['building'].get('notes', ''), hidden=existing.hidden if existing else hidden)
     building.replacing = existing.name if existing else None             # (put back under the name it had: see Building.clean)
     building.full_clean()
     building.save()
@@ -293,8 +296,10 @@ def _load(data, replace):
     # A building new here (loaded, not replaced) moves nobody based in another building here: whoever the file names
     # may be someone else of that name, and nothing was backed up first. Their places in its rooms are left out, and
     # said (unplaced: who, where they are based, the rooms). A Replace, backed up first, puts the building back as its
-    # file has it: someone based in another here moves to it.
+    # file has it: someone based in another here moves to it. A building put back from a backup (move_people=False)
+    # moves nobody either: another building is no part of it.
     new, unplaced = existing is None, {}
+    stay = new or not move_people           # (whether someone based in another building here stays there)
     guessed = set()                 # names several people here share, that the file could not tell apart (said once each)
     made = {}                       # the people this load made, by the file's id for each: one id, one person
     added = []                      # and the names of all it made (a Replace says whom it added to People)
@@ -430,7 +435,7 @@ def _load(data, replace):
             here = []
             for who in filter(None, map(person, r.get('occupants', []))):          # (each based in this building now, or left out: see new)
                 was = who.building if who.building_id not in (None, building.pk) else None
-                if was is not None and new:
+                if was is not None and stay:
                     unplaced.setdefault(who.pk, (who, was, []))[2].append(room.label)
                     continue
                 gone = people.move(who, building)
@@ -493,7 +498,7 @@ def _load(data, replace):
         if who is None or who.building_id == building.pk:
             continue
         was = who.building if who.building_id is not None else None
-        if was is not None and new:
+        if was is not None and stay:
             if who.pk not in unplaced:          # (said once: of the rooms they were not placed in, above)
                 building.left_out.append(f'{who.name} is based in {was.name} here, so was not based in {building.name}: change their building in People if this is them.')
             continue

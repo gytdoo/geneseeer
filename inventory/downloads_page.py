@@ -17,9 +17,9 @@ size where it stands among them (a login is shown no sign of one it does not hav
 What is open is the heading, with the others at its level about it, and what is a level down listed under the stack:
 a collection's models, devices, buildings, people, accounts. Folders go with the files: the stage lists the folders of
 what is open before its files, in the same list, and a folder opened is the heading alone, the folders over it lines
-above it. Under the stack, the tags the files of what is open carry, in it or in any folder under it, filter the list:
-one chosen lists the files here that carry it, and the folders that hold one, however deep, each with how many; it
-stays chosen as a folder is opened. A file opened (its name pressed) is the deepest level: its own name and what is
+above it. Under the stack, the tags carried in what is open, by a file or a folder in it or in any folder under it:
+one chosen lists every file and folder there that carries it, however deep, each saying where it is (as a Mac's Finder
+lists a tag's: what carries it, and nothing for what it holds). A file opened (its name pressed) is the deepest level: its own name and what is
 known of it in the panel, the other files of its folder listed under it, and what is in it on the stage (previews.py).
 A tag chosen and a file opened are of the address they are chosen at (?tag=, ?file=): the live list (form[data-live],
 ui.js) holds only what is not a place (the search, the order, how many rows, the tag, the file, and in Users the
@@ -41,6 +41,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.http import Http404, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.encoding import escape_uri_path
 from django.views.decorators.http import require_http_methods
 
 from . import access, downloads, icons, links, logins, paths, people, previews, security, stack
@@ -84,7 +85,7 @@ class Light:
 
     @property
     def ending(self):
-        return split_name(self.filename)[1].upper()[:5]
+        return split_name(self.filename)[1].upper()
 
 
 # What each list can be sorted by (see pages.ordered), and what its Sort menu calls them. A name with a - in front
@@ -349,9 +350,9 @@ class Page:
         return [Light(row) for row in Download.objects.filter(self.place.files(), self.sight.files_q, folder=self.folder).values_list(*LIGHT)]
 
     def level_files(self):
-        """The files the stage lists for what is open: a folder's own (with a tag, those of them that carry it; with a
-        search, every one in it and under it that matches), a model's with its devices', a collection's at its front."""
-        deep = bool(self.g.get('q'))
+        """The files the stage lists for what is open: a folder's own (with a tag or a search, every one in it and under
+        it that carries the tag, that matches), a model's with its devices', a collection's at its front."""
+        deep = bool(self.g.get('q') or self.tag)
         if self.spot.level == 'models':
             files = downloads.of_gear(self.see).filter(self.sight.files_q)
         elif self.spot.level == 'nomodel':
@@ -390,9 +391,9 @@ class Page:
 
     def level_folders(self, sort):
         """The folders the stage lists for what is open, before its files: those in it, each with how many files are
-        in it and under it and how large they are. With a tag: those of them that carry it (what was found: opened
-        plainly, as a Mac's Finder opens one), and those that hold a file or a folder carrying it, however deep, each
-        saying what ("1 file and 1 folder tagged Forms": opened with the tag kept). With a search: every folder in it
+        in it and under it and how large they are. With a tag: every folder in it and under it that carries the tag
+        itself, each saying where it is (opened plainly, as a Mac's Finder opens one); one that only holds what carries
+        it is not listed: its files are, in the same list. With a search: every folder in it
         and under it whose name, or a tag it carries, has each word searched for, each saying where it is. Each leads to
         its address, the order kept. While editing each is changed in its row: its name, its tags, the folder it is in,
         deleting it (with what is in it, as its own level says first)."""
@@ -405,26 +406,16 @@ class Page:
             found = [tree.folders[pk] for pk in tree.under(at) - {at, None} if all(any(w in said for said in words_of(tree.folders[pk])) for w in typed)]
         else:
             found = list(tree.kids.get(at, ()))
-        carry, files_in, folders_in, matched = set(), {}, {}, {}
-        if self.tag:
-            carry = {pk for pk, o in tree.folders.items() if any(t.pk == self.tag.pk for t in o.tags.all())}
-            tagged = self.every.filter(tags=self.tag).order_by().values_list('folder_id').annotate(n=Count('pk'), size=Sum('size'))
-            files_in = tree.summed({pk: n for pk, n, _ in tagged})
-            folders_in = tree.summed(dict.fromkeys(carry, 1))          # (a folder carrying it among them: for one that does not, those under it)
-            # (How large what it holds of them is: the files carrying it, and all that is in a folder carrying it, each once.)
-            covered, own = set().union(*(tree.under(pk) for pk in carry)), {pk: size or 0 for pk, _, size in tagged}
-            matched = tree.summed({pk: tree.own_size.get(pk, 0) if pk in covered else own.get(pk, 0) for pk in {*own, *covered}})
-            found = [o for o in found if o.pk in carry or files_in.get(o.pk) or folders_in.get(o.pk)]
+        if self.tag:            # (those that carry it, wherever under what is open; with a search too, those of what was found)
+            carries = lambda o: any(t.pk == self.tag.pk for t in o.tags.all())
+            found = [o for o in (found if typed else (tree.folders[pk] for pk in tree.under(at) - {at, None})) if carries(o)]
         for o in found:
-            plain = not self.tag or o.pk in carry
             o.link = paths.folder_path(o, self.known)          # (its address: its link, Copy link's)
-            o.url = to(o.link, self.g, *(() if plain else ('tag',)), 'sort')
-            # (Its size is that of what its line counts: all that is in it; with a tag, for one that only holds what carries
-            # it, the size of those. Sort by size goes by it.)
-            o.size, o.holds = tree.size.get(o.pk, 0) if plain else matched.get(o.pk, 0), tree.total.get(o.pk, 0)
-            o.held = files_said(o.holds) if plain else f'{contents(files_in.get(o.pk, 0), folders_in.get(o.pk, 0))} tagged {self.tag.name}'
+            o.url = to(paths.folder_path(o, self.known), self.g, 'sort')
+            o.size, o.holds = tree.size.get(o.pk, 0), tree.total.get(o.pk, 0)          # (all that is in it: Sort by size goes by it)
+            o.held = files_said(o.holds)
             o.box, o.path = tree.said(o.parent_id), tree.said(o.pk)         # (the folder it is in, as its In box writes it; its own place, which nothing of it goes into)
-            if typed and o.box:
+            if o.box and (typed or self.tag and o.parent_id != at):          # (where it is; with a tag alone, one in what is open needs none said)
                 o.held = f'In {o.box} · {o.held}'
             if self.editing:            # (one no deeper than room, so that it, and every folder in it, stays ten deep at most)
                 o.room = DEPTH - tree.height(o.pk)
@@ -1211,7 +1202,7 @@ def as_manager(thing, login=None, on=True):
             stands = ('Not set up yet', f'{thing.name} has not set up their account yet, and cannot while they manage these files: '
                                         'take them off, and add them back once they have.')
         elif login.account.waiting is not None:          # (set up, but not theirs to use until an admin approves it: logins.py)
-            stands = ('Waiting for approval', f"{thing.name}'s account is waiting for approval (Settings → Users): they can manage these files once it is approved.")
+            stands = ('Waiting for approval', f"{thing.name}'s account is waiting for approval (Settings → Users & permissions): they can manage these files once it is approved.")
         elif not login.is_active:
             stands = ('Disabled', f"{thing.name}'s login is disabled: they manage these files once it is enabled.")
         else:
@@ -1252,13 +1243,18 @@ def managed_by(request, b, did):
         raise ValidationError('Someone added as a manager is no longer here. Look at the page again, then save.')
     if them and not logins.on():
         raise ValidationError(f'Email logins are off, so {listed_names([x.name for x in them])} could not log in to manage these files. '
-                              'Add a local account, or turn email logins on in Settings → Users.')
+                              'Add a local account, or turn email logins on in Settings → Users & permissions.')
     held = logins_of(them)
     admins = admins_among([held.get(x.pk) for x in them]) + admins_among(accounts)
     if admins:
         named = [next((x.name for x in them if held.get(x.pk) == u), u.username) for u in admins]
         raise ValidationError(f'{listed_names(named)} {"is an admin" if len(named) == 1 else "are admins"}, and already '
                               f'{"manages" if len(named) == 1 else "manage"} every building\'s files.')
+    guests = [u for u in [*(held.get(x.pk) for x in them), *accounts] if u is not None and access.guestlike(u)]
+    if guests:                              # (anyone can be the guest: one given its permissions manages no files, downloads.managed)
+        named = [next((x.name for x in them if held.get(x.pk) == u), u.username) for u in guests]
+        raise ValidationError(f'{listed_names(named)} {"has" if len(named) == 1 else "have"} the Guest permissions, which manage no files: '
+                              'give them other permissions first (Settings → Users & permissions).')
     them = [x for x in them if not b.managers.filter(pk=x.pk).exists()]
     accounts = [x for x in accounts if not b.manager_accounts.filter(pk=x.pk).exists()]
     waiting = [x for x in them if held.get(x.pk) is None or not held[x.pk].has_usable_password()]
@@ -1268,7 +1264,7 @@ def managed_by(request, b, did):
     unapproved = [x for x in them if held[x.pk].account.waiting is not None]
     if unapproved:                          # (nor those waiting for approval: anyone may have set theirs up)
         raise ValidationError(f'{listed_names(names_apart(unapproved), each=True)} {"is" if len(unapproved) == 1 else "are"} waiting for approval '
-                              '(Settings → Users): add them once approved.')
+                              '(Settings → Users & permissions): add them once approved.')
     b.managers.add(*them)
     b.manager_accounts.add(*accounts)
     added = names_apart([*them, *accounts])
@@ -1430,33 +1426,46 @@ def preview(request, f):
 
 # ---------- the page ----------
 
-@links.by_link
-def downloads_page(request, rest=''):
-    """Downloads at an address (rest: what follows /downloads/): a file's bare address downloads it, a folder's (with
-    its slash) opens the page there. A login that may not have what is there is told there is nothing there (but for
-    a file its link gives anyone: links.by_link, which sends anyone not logged in to log in, as every page does, unless
-    a file's link gives them the file)."""
-    user = request.user
-    if not downloads.opens(user):
-        return forbidden(request, 'downloads')
+def stands(request, user, rest, known):
+    """What an address of Downloads (rest: what follows /downloads/) is to a login that has Downloads: (where it is sent
+    instead, None) for Downloads itself asked by a login without General, which is its first collection, and for a
+    thing asked for at another address than its one; or (None, the spot there: paths.resolve). Http404 where there is
+    nothing there for it. Asked of the request's own login by the page, and of the guest for someone not logged in
+    (links.as_guest), who is so told what a guest would be and no more; nothing is written, and nobody is let in."""
     if not rest and request.method in ('GET', 'HEAD') and 'general' not in downloads.collections(user):       # (Downloads itself, to a login without General: its first collection)
-        return redirect(downloads.first_page(user))
-    known = paths.Known()
+        return downloads.first_page(user), None
     # (A place this login may not have is not there for it, and is found not to be as soon as one that is missing:
-    # before any of its folders is looked for.)
-    spot = paths.resolve(rest, known, may=lambda place, deeper: downloads.sees(user, place), among=lambda kind: downloads.seen(user, kind))
-    if not opened(spot, user):
-        raise Http404
-    # (An admins-only file or folder is not there for a login but an admin: said before its address is put right, which
-    # would tell whoever tries names that there is one.)
+    # before any of its folders is looked for. So is a file or a folder that is not there for it, an admins-only one
+    # for any but an admin: where the way to it ends, as at a missing one, and before its address is put right, which
+    # would tell whoever tries names that there is one. What is there for it is read first, whatever the address.)
     seeing = links.sight(user)
-    if spot.file is not None and not seeing.shows(spot.file) or spot.folder is not None and spot.folder.pk in seeing.hidden_folders:
+    hidden = seeing.hidden_folders
+    spot = paths.resolve(rest, known, may=lambda place, deeper: downloads.sees(user, place), among=lambda kind: downloads.seen(user, kind),
+                         there=lambda x: seeing.shows(x) if isinstance(x, Download) else x.pk not in hidden)
+    if not opened(spot, user):
         raise Http404
     there = paths.canonical(spot, known)                # (each thing has its one address: asked for at another, it is sent on to it)
     if asked(request) != [unquote(part) for part in there.split('/')]:
         if request.method not in ('GET', 'HEAD'):
             raise Http404
-        return redirect(there + (f'?{request.META["QUERY_STRING"]}' if request.META.get('QUERY_STRING') else ''))
+        return there + (f'?{request.META["QUERY_STRING"]}' if request.META.get('QUERY_STRING') else ''), None
+    return None, spot
+
+
+@links.by_link
+def downloads_page(request, rest=''):
+    """Downloads at an address (rest: what follows /downloads/): a file's bare address downloads it, a folder's (with
+    its slash) opens the page there. A login that may not have what is there is told there is nothing there (but for
+    a file its link gives anyone: links.by_link, which sends anyone not logged in to log in, as every page does, unless
+    a link gives them the file, or lets them in as a guest)."""
+    user = request.user
+    if not downloads.opens(user):
+        return forbidden(request, 'downloads')
+    known = paths.Known()
+    elsewhere, spot = stands(request, user, rest, known)
+    if elsewhere:
+        return redirect(elsewhere)
+    seeing = links.sight(user)
     if spot.file is not None:           # (what its access gives this login, which may see it: links.given)
         return links.given(request, spot.file, sees=True)
     if spot.folder is not None and not seeing.available(spot.folder) and request.method in ('GET', 'HEAD'):
@@ -1485,7 +1494,7 @@ def downloads_page(request, rest=''):
             if f.uploader_id in unnamed:
                 f.added_by = ''
     downloads.listed(shown, known, g)        # (each its own address, and its own level, where its name leads)
-    deep = bool(g.get('q')) and page.tree is not None
+    deep = bool(g.get('q') or page.tag) and page.tree is not None
     whose = folders_said(rows) if spot.level == 'buildings' else {}           # (Buildings' front: every building's files, from any of their folders)
     # (What each file is for: a column of the list while it holds the files of more than one thing. At a model's own
     # level that is where a device of it has a file of its own: the model's are said to be for every one of them by
@@ -1494,7 +1503,7 @@ def downloads_page(request, rest=''):
     for_column = (page.view == 'device' and level != 'device' and (own or not of_model)) or (page.view == 'people' and spot.level == 'people') or spot.level == 'buildings'
     for f in shown:                     # (where each is: under its name when the list is of several folders, a search's; in its Folder box while editing)
         f.folder_box = page.tree.said(f.folder_id) if page.tree is not None and f.folder_id else ''
-        f.folder_said = f.folder_box if deep else whose.get(f.folder_id, '')
+        f.folder_said = ('' if page.tag and not g.get('q') and f.folder_id == (page.folder.pk if page.folder else None) else f.folder_box) if deep else whose.get(f.folder_id, '')          # (with a tag alone, one in what is open needs no place said)
         # (Each row is changed where it stands while editing, where this login may change it: on Buildings' front, a
         # building it manages; the others are only read, as they are with Edit off.)
         f.boxes = editing and (spot.level != 'buildings' or access.is_admin(user) or f.building_id in downloads.managed(user))
@@ -1550,6 +1559,12 @@ def downloads_page(request, rest=''):
         if folder.warns:            # (its name, changed at its heading, says so too)
             levels['head'] = {**levels['head'], 'warns': folder.warns}
         levels['head'] = {**levels['head'], 'reach': folder.marked}           # (its mark under its name, where it is not as the folder it is in)
+    if level != 'file' and not editing:             # (the heading's link: of what is open, a building or a tag chosen there with it; a folder's is the folder's own Copy link)
+        kept = {key: g[key] for key in ('building', 'tag', 'tagged') if g.get(key)}
+        # (Whose files they are: such a page opens for them and the admins alone, which the button says as it copies.)
+        said = ('Only you and the admins can open it.' if page.view == 'mine' else '' if page.view != 'people'
+                else 'Only the admins can open it.' if spot.place is None else 'Only they and the admins can open it.')
+        levels['head'] = {**levels['head'], 'link_to': escape_uri_path(request.path) + (f'?{urlencode(kept)}' if kept else ''), 'link_folder': level == 'folder', 'link_said': said}
     response = render(request, 'inventory/downloads.html', {
         # (The list: its folders, then its files, paged as one: how many of each there are, and of both, and those drawn.)
         'folder_rows': folder_rows, 'rows': rows, 'folders_found': folders_found, 'found': found, 'listed': folders_found + found, 'drawn': folder_rows + rows,
@@ -1681,14 +1696,14 @@ def finding(request, them, accounts, told):
 @require_http_methods(['GET'])
 def api_managers(request):
     """Who an admin could add to a building's managers, as Add a manager is typed in (finding): anyone in People while
-    email logins are on, and the local accounts; never an admin. Each as its chip will say it (as_manager)."""
+    email logins are on, and the local accounts; never an admin, nor a login given the Guest preset (anyone can be the guest). Each as its chip will say it (as_manager)."""
     on = logins.on()
-    them = people.shown_to(request.user).exclude(Q(login__user__is_staff=True) | Q(login__role__settings=True)) if on else None
+    them = people.shown_to(request.user).exclude(Q(login__user__is_staff=True) | Q(login__role__settings=True) | Q(login__role__key=access.GUEST)) if on else None
 
     def told(persons, accounts):
         held = logins_of(persons.values())
         return {**{f'p{pk}': as_manager(p, held.get(pk), on) for pk, p in persons.items()}, **{f'a{pk}': as_manager(a) for pk, a in accounts.items()}}
-    return finding(request, them, paths.local_accounts().exclude(Q(is_staff=True) | Q(account__role__settings=True)), told)
+    return finding(request, them, paths.local_accounts().exclude(Q(is_staff=True) | Q(account__role__settings=True) | Q(account__role__key=access.GUEST)), told)
 
 
 @api(reads=access.is_admin)

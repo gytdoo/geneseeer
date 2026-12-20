@@ -316,8 +316,13 @@ class BackupTests(TransactionTestCase):
         return out.getvalue()
 
     def upload(self, data):
-        return self.client.post('/settings/backups/', {'action': 'backup_upload', 'confirm-password': 'x', 'file': SimpleUploadedFile('from-a-colleague.zip', data)},
-                                follow=True)
+        """A backup file uploaded on Settings → Backups and, where it is taken in, restored from there (since 1.3 Upload adds
+        it to the list, and its own Restore puts it in place). Returns the last response."""
+        r = self.client.post('/settings/backups/', {'action': 'backup_upload', 'file': SimpleUploadedFile('from-a-colleague.zip', data)}, follow=True)
+        if 'Backup added from' not in messages(r):          # (refused as it was taken in: nothing to restore)
+            return r
+        up = next(b for b in self.backups.listing() if b['kind'] == 'uploaded' and b['note'] == 'from-a-colleague.zip')
+        return self.client.post('/settings/backups/', {'action': f'backup_restore:{up["name"]}', 'confirm-password': 'x'}, follow=True)
 
     def test_a_restored_backup_brings_no_database_triggers_with_it(self):
         # backups.check looks at the schema's other objects too: a trigger in an uploaded (or planted) backup's
@@ -405,8 +410,8 @@ class BackupTests(TransactionTestCase):
         kept.parent.mkdir(parents=True, exist_ok=True)
         kept.write_bytes(b'the picture kept here')
         brought = self.backups.take_in([data.getvalue()])
-        self.assertEqual(sorted(p.relative_to(brought).as_posix() for p in brought.rglob('*') if p.is_file()),
-                         ['backup.json', 'db.sqlite3', 'media/models/link-abcdefg.png'])
+        self.assertEqual(sorted(p.relative_to(brought).as_posix() for p in brought.rglob('*') if p.is_file() and p.parent.name != 'maps'),
+                         ['backup.json', 'contents.json.gz', 'db.sqlite3', 'media/models/link-abcdefg.png', 'models.json.gz'])         # (and its buildings' map files, made here)
         self.assertFalse((brought / 'media/models/link-abcdefg.png').is_symlink())
         self.assertEqual(list(target.iterdir()), [])
         self.assertEqual(sorted(p.name for p in hosting.DATA.rglob('escaped*')), [])
@@ -419,7 +424,7 @@ class BackupTests(TransactionTestCase):
         taken = self.backups.take('manual')
         theirs = {**hosting.load(), 'proxy': '10.9.9.9', 'update_source': 'https://elsewhere.example/geneseeer', 'backup_places': ['/srv/theirs'], 'site_name': 'Elsewhere'}
         r = self.upload(self.zipped(taken / 'db.sqlite3', **{'hosting.json': json.dumps(theirs)}))
-        self.assertIn('Restored from the uploaded file', messages(r))
+        self.assertIn('Restored the uploaded backup of', messages(r))
         self.assertEqual((hosting.load()['proxy'], hosting.load()['update_source'], hosting.load()['backup_places']), ('', hosting.FIELDS['update_source'][0], []))     # (this machine's, as a new copy has them)
         self.assertEqual(hosting.load()['site_name'], 'Elsewhere')              # (its own settings come with its data: the place's, not the machine's)
         uploaded = next(b for b in self.backups.listing() if b['why'] == 'Uploaded')

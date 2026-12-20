@@ -4538,7 +4538,7 @@
       <dt>Opening and copying</dt><dd>A web page opens in a new tab; SSH, a share or mail opens in the program this computer has for it. Each link has a copy button.
         A password is never kept in a link.</dd>
       <dt>Several</dt><dd>One line per link, each named to tell them apart.</dd>
-      <dt>None</dt><dd>A new device starts with its type's link (Settings → Device types). Clear the line if the device has none.</dd></dl>` : '');
+      <dt>None</dt><dd>A new device starts with its type's link (Settings → Types). Clear the line if the device has none.</dd></dl>` : '');
   // Everything the panel shows is put into it here, as the stack moves (stack.js, restack): what is the same layer
   // before and after keeps its place by changing size rather than by being swapped; what is new slides in under it.
   // top: what is shown is something else (not the same thing again), so the panel is read from its top: scrolled
@@ -5680,7 +5680,7 @@
   // name, its mark where its access is not its place's: links.mark; one kept in the network, listed while the reader is
   // outside it, is muted, its mark saying so, with no arrow: away.)
   const reachTag = (m) => `<span class="tag reach"${m.open ? ' data-open' : ''}${m.away ? ' data-away' : ''} title="${esc(m.does)}">${ui(m.icon)}<span>${esc(m.said)}</span></span>`;
-  const fileRow = (f) => `<li${f.away ? ' class="away"' : ''}><a class="filemark" href="${esc(f.page)}" title="Open ${esc(f.filename)}" tabindex="-1" aria-hidden="true">${f.thumb ? `<img src="${esc(f.thumb)}" alt="" loading="lazy">` : ''}${f.ending ? esc(f.ending) : ui('file')}</a>
+  const fileRow = (f) => `<li${f.away ? ' class="away"' : ''}><a class="filemark" href="${esc(f.page)}" title="Open ${esc(f.filename)}" tabindex="-1" aria-hidden="true">${f.thumb ? `<img src="${esc(f.thumb)}" alt="" loading="lazy">` : ''}${ui(f.icon || 'file')}</a>
       <span class="grow"><a href="${esc(f.page)}">${esc(f.filename)}</a><small>${esc(f.size_said)}${f.notes ? ` · ${esc(f.notes)}` : ''}</small>${
         f.away ? reachTag(f.away) : f.mark ? reachTag(f.mark) : ''}</span>
       ${f.away ? '' : `<a class="btn icon" href="${esc(f.take)}" title="Download ${esc(f.filename)} (${esc(f.size_said)})" aria-label="Download ${esc(f.filename)}">${ui('download')}</a>`}
@@ -7468,7 +7468,7 @@
       <form id="firstbuilding" class="facts"><div class="fact"><span>Your first building</span>
         <div class="row"><input type="text" name="newbuilding" maxlength="100" required placeholder="Its name, e.g. Main Office" aria-label="Building name">
           <button type="submit" class="primary">${ui('plus')} Add</button></div>
-        <div class="via">It starts with one floor. More floors and more buildings are added in <a href="/settings/">Settings</a>.</div></div></form>
+        <div class="via">It starts with one floor. More floors and more buildings are added in <a href="/settings/buildings/">Settings</a>.</div></div></form>
       <h3>Then, on its map</h3>
       <div class="helpbody"><dl>
         <dt>Draw the rooms</dt><dd>With Edit on (the pencil, top right), use <b>Draw a room</b>, the second edit button. To trace over a satellite picture or a floor plan,
@@ -7477,10 +7477,10 @@
       </dl></div>
       <h3>At any time</h3>
       <ul class="linklist">${next('/settings/appearance/', 'palette', 'Name, logo and colors')}
-        ${next('/settings/roomtypes/', 'door', 'Room types')}
-        ${next('/settings/types/', 'shapes', 'Device types')}
-        ${next('/mapfiles/', 'file', 'Import map and catalog files')}
-        ${next('/settings/users/', 'key', 'Users and permissions')}
+        ${next('/settings/types/', 'shapes', 'Device and room types')}
+        ${next('/settings/buildings/', 'building', 'Import a building from a map file')}
+        ${next('/inventory/', 'box', 'Import models from a catalog file')}
+        ${next('/settings/', 'key', 'Users and permissions')}
         ${next('/settings/backups/', 'clock', 'Backups')}
         ${next('/settings/server/', 'server2', 'Server address and HTTPS')}</ul>`;
     $('firstbuilding').addEventListener('submit', async (e) => {

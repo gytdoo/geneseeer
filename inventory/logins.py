@@ -1,5 +1,5 @@
 """Email logins: everyone in People with an email address of their own may log in with it, once an admin turns
-email logins on (Settings → Users). Local accounts are untouched: this is a second way in, beside them.
+email logins on (Settings → Users & permissions). Local accounts are untouched: this is a second way in, beside them.
 
 A person's login is a Django user whose username is their address (in small letters, as it is typed at the login
 page), with an Account tied to the person and the built-in role Email logins, unless an admin gives them another
@@ -20,11 +20,11 @@ anyone's unless an admin gives them more. An admin who resets a forgotten passwo
 it up again the same way.
 
 Nothing proves that whoever types an address is its person: there is no email to send them. So an admin may have new
-accounts wait for approval (Settings → Users, on as a copy starts: approval). Set up while it is on, a login is given
-the password chosen (so that nobody else sets it up meanwhile) and waits (Account.waiting): it lets nobody in, and what
-its person changed is held with it, out of People (hold), until an admin approves it, which writes that into People
-(approve), or denies it, which takes the password away again and lets go of what they entered (deny). What waits keeps
-waiting whatever the switch says later: turned off, it approves nobody.
+accounts wait for approval (Settings → Users & permissions, on as a copy starts: approval). Set up while it is on, a
+login is given the password chosen (so that nobody else sets it up meanwhile) and waits (Account.waiting): it lets
+nobody in, and what its person changed is held with it, out of People (hold), until an admin approves it, which writes
+that into People (approve), or denies it, which takes the password away again and lets go of what they entered (deny).
+What waits keeps waiting whatever the switch says later: turned off, it approves nobody.
 """
 import threading
 import time
@@ -57,8 +57,9 @@ def on():
 
 
 def approval():
-    """Whether an email login set up from now on waits for an admin's approval (Settings → Users: New accounts wait for
-    approval). One that waits already goes on waiting whatever this says: turned off, it approves nobody."""
+    """Whether an email login set up from now on waits for an admin's approval (Settings → Users & permissions: New
+    accounts wait for approval). One that waits already goes on waiting whatever this says: turned off, it approves
+    nobody."""
     return bool(hosting.load()['email_approval'])
 
 
@@ -275,7 +276,7 @@ def claimable(address):
     # (Not in People, disabled, or with an admin's powers or a building's files to manage, which go to nobody who merely
     # knows the address; nor with permissions of its own, unless an admin approves whoever set it up: said alike, so
     # that nobody learns which addresses are which.)
-    if (account is None or not account.user.is_active or account.user.is_staff or account.role.settings or account.person.manages.exists()
+    if (account is None or not account.user.is_active or account.user.is_staff or (account.role.settings and account.role.key is None) or account.person.manages.exists()
             or (own_permissions(account) and not approval())):
         return None, f'An account cannot be set up for {address} here. Check the address, or ask your IT staff.'
     return account, ''
@@ -355,7 +356,7 @@ def powers_held(account):
     claimable and Reset password have it): Settings, an admin's powers, on its login, or a building's files to manage
     (a merge carries them over). In words for the admin, saying which and what to do; '' if neither."""
     person = account.person
-    if account.user.is_staff or (account.role_id and account.role.settings):
+    if account.user.is_staff or (account.role_id and account.role.settings and account.role.key is None):          # (a preset's is never Settings: access.is_admin)
         return (f"{person.name}'s login has Settings, an admin's powers, which approving would hand to whoever set it up. "
                 'Take Settings off their login (their page), then approve.')
     managed = list(person.manages.order_by('name').values_list('name', flat=True))
@@ -497,7 +498,7 @@ def state(person, photos=True):
     admin = [('admin', 'Admin', values)] if kind == 'admin' else []       # (offered to none: an admin is a local account; shown for one made so by hand)
     waits = {'token': token(account), 'since': account.waiting, 'from': account.waiting_from, 'changes': changes(account, photos), 'trouble': why_not(account)} if account.waiting else None
     return {'address': user.username, 'role': dict(access.ROLES)[kind], 'stands': stands, 'last': user.last_login, 'powers': powers, 'manages': manages, 'own': own, 'waits': waits, 'approval': approval(),
-            'window': permissions.window(f'login{person.pk}-p-', values, role=kind, choices=[*admin, *presets, ('custom', 'Custom', values)], presets_where='Settings → Users')}
+            'window': permissions.window(f'login{person.pk}-p-', values, role=kind, choices=[*admin, *presets, ('custom', 'Custom', values)], presets_where='Settings → Users & permissions')}
 
 
 def why_none(person):
@@ -506,7 +507,7 @@ def why_none(person):
     address = (person.email or (usual_email(person.first_name, person.last_name, domain) if domain else '')).strip().lower()
     said = 'Their address' if person.email else 'Their default address'
     if not address:
-        return ('They have no email address. Enter one, or set the email domain in Settings → Users.' if not domain
+        return ('They have no email address. Enter one, or set the email domain in Settings → Users & permissions.' if not domain
                 else 'Their default address needs a first and a last name. Enter both, or enter an address.')
     if not usable_name(address):
         return f'{said} cannot be a username (too long, or starting with ~). Enter another.'

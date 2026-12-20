@@ -67,7 +67,7 @@ class NewCopyTests(Base):
         self.assertIn('The first admin account, "avery", was created with the setup link', '\n'.join(said.output))
         # In, on a copy with nothing in it: the map says where to begin.
         self.assertEqual(self.client.get('/').context['config']['floors'], [])
-        self.assertEqual(self.client.get('/settings/').status_code, 200)
+        self.assertEqual(self.client.get('/settings/buildings/').status_code, 200)
         # The link has done its work: it leads nowhere now, for anyone.
         self.assertEqual((hosting.awaiting_setup(), hosting.setup_file().exists()), ('', False))
         self.client.logout()
@@ -129,7 +129,7 @@ class NewCopyTests(Base):
         self.assertEqual(User.objects.get().username, 'office')
         self.client.logout()
         self.assertRedirects(self.client.post('/accounts/login/', {'username': 'o\ufb03ce', 'password': 'a-long-enough-one'}), '/')
-        added = self.client.post('/settings/users/', {'newlogin-username': 'bo\uff53s', 'newlogin-password1': 'another-long-one',
+        added = self.client.post('/settings/', {'newlogin-username': 'bo\uff53s', 'newlogin-password1': 'another-long-one',
                                                        'newlogin-password2': 'another-long-one', 'confirm-password': 'a-long-enough-one'}, headers={'X-Requested-With': 'fetch'})
         self.assertEqual((added.json()['ok'], User.objects.filter(username='boss').exists()), (True, True))
 
@@ -164,7 +164,7 @@ OUR_LOG = '2026-11-21 09:00:00 [server] Geneseeer is running. http://localhost:8
 
 class RestoreOnSetupTests(TransactionTestCase):
     """A new copy restored from a backup on its setup page, in place of making its first admin: an installation moved
-    here from another server, by browser. Restored as Settings → Backups' Upload and restore restores one (the same
+    here from another server, by browser. Taken in as Settings → Backups' Upload takes one, and restored at once (the same
     checks, the data here backed up first, never its server settings, the same size), and guarded as the page's own
     form is: by its link alone, while there is no admin. (A restore cannot be made inside a test's transaction.)"""
 
@@ -176,7 +176,7 @@ class RestoreOnSetupTests(TransactionTestCase):
         # in Downloads (more than a form's worth: a backup always is), its name and policy, and its logs.
         self.driver_bytes = os.urandom(1_200_000)
         self.driver = downloads.take(SimpleUploadedFile('driver.exe', self.driver_bytes), self.it)
-        hosting.save({'site_name': 'Moved School', 'throttle_tries': 9, 'backup_holds': ['pictures', 'settings', 'log']})
+        hosting.save({'site_name': 'Moved School', 'throttle_tries': 9, 'backup_left_out': []})
         (hosting.DATA / 'geneseeer.log').write_text(THEIR_LOG)
         (hosting.DATA / 'downloads.log').write_text(THEIR_DOWNLOADS)
         taken = backups.take('manual')
@@ -234,7 +234,7 @@ class RestoreOnSetupTests(TransactionTestCase):
     def test_a_backup_restored_there_is_this_copy_now_and_its_admin_logs_in(self):
         page = self.client.get(self.link)
         self.assertContains(page, 'Moving from another server?')
-        self.assertContains(page, 'Its buildings, people, files and accounts come back, with its name, look and Users settings, and you log in with an account from it.')
+        self.assertContains(page, 'Its buildings, people, files and accounts come back, with its name, look and Users &amp; permissions settings, and you log in with an account from it.')
         self.assertContains(page, 'name="backup"')
         arrived = []
         with self.assertLogs('geneseeer', 'INFO') as logged:
@@ -262,7 +262,7 @@ class RestoreOnSetupTests(TransactionTestCase):
         self.assertContains(self.client.get('/accounts/login/'), 'Log in with an account from the backup.')
 
     def test_only_its_link_while_there_is_no_admin_takes_a_backup(self):
-        wrong = (f'/welcome/{self.word[:-1]}/', f'/welcome/{self.word}x/', f'/welcome/x{self.word[1:]}/')
+        wrong = (f'/welcome/{self.word[:-1]}/', f'/welcome/{self.word}x/', f'/welcome/{"y" if self.word[0] == "x" else "x"}{self.word[1:]}/')         # (its first letter another: never the link itself)
         # A backup (more than a form's worth, as a backup always is) is turned away before any of it is read, but by the
         # link; and what is let through to the page is answered as the link is.
         for link in wrong:
@@ -272,7 +272,7 @@ class RestoreOnSetupTests(TransactionTestCase):
         self.assertEqual((get_user_model().objects.count(), Building.objects.count()), (0, 0))
         mb = 1024 * 1024
         self.assertEqual([self.sent(path, 2 * mb) for path in (self.link, *wrong, '/welcome//', '/accounts/login/')], [200, 413, 413, 413, 413, 413])
-        self.assertEqual((self.sent(self.link, 250 * mb), self.sent(self.link, 261 * mb)), (200, 413))           # (as large as Upload and restore takes)
+        self.assertEqual((self.sent(self.link, 250 * mb), self.sent(self.link, 261 * mb)), (200, 413))           # (as large as Settings → Backups' Upload takes)
         # The form's token, as the page's own form has it.
         self.assertEqual(Client(enforce_csrf_checks=True).post(self.link, {'step': 'restore', 'backup': SimpleUploadedFile('theirs.zip', self.zipped)}).status_code, 403)
         # Once there is an admin (made with the command, say), the link takes nothing.
@@ -343,7 +343,7 @@ class RestoreOnSetupTests(TransactionTestCase):
 
     def test_a_backup_from_a_newer_version_or_none_at_all_is_refused_and_nothing_changes(self):
         newer = self.changed("insert into django_migrations (app, name, applied) values ('inventory', '0002_from_later', '2027-01-01')")
-        for sent, said in ((newer, 'This backup is from a newer version of Geneseeer than this one. Update first, then restore it.'),
+        for sent, said in ((newer, 'This backup is from a version of Geneseeer this one cannot read: a newer one (update first, then restore it), or a test version from before 1.0.'),
                            (b'PK not really', 'This file is not a Geneseeer backup.')):
             r = self.restore(sent)
             self.assertContains(r, said)
@@ -435,8 +435,8 @@ class RestoreOnSetupTests(TransactionTestCase):
         import argparse
         get_user_model().objects.create_user('boss', password='x', is_staff=True)
         self.client.login(username='boss', password='x')
-        r = self.client.post('/settings/backups/', {'action': 'backup_upload', 'confirm-password': 'x', 'file': SimpleUploadedFile('theirs.zip', self.zipped)}, follow=True)
-        self.assertIn('Restored from the uploaded file', ' '.join(str(m) for m in r.context['messages']))
+        from .test_server import uploaded_and_restored
+        self.assertIn('Restored the uploaded backup of', uploaded_and_restored(self.client, 'theirs.zip', self.zipped)[1])
         self.assertEqual((sorted(path.name for path in hosting.DATA.glob('*.log*')), (hosting.DATA / 'geneseeer.log').read_text()), (['geneseeer.log'], OUR_LOG))
         zipped = Path(tempfile.mkdtemp()) / 'theirs.zip'            # (and now with "it", the backup's admin, here: from the command)
         self.addCleanup(shutil.rmtree, zipped.parent, ignore_errors=True)

@@ -125,8 +125,9 @@ nothing can be (an email login's map), so the bar never shifts.
 - Editing happens in place: with Edit on, a page shows the same content in the same layout, as fields. This applies to
   the map's side panel, the Inventory and People lists and cards, and person and model pages. Edit is for changing and
   deleting what is there: **adding** to a list needs no Edit (placing on the map does). Add person, Add model, a person's **Add equipment**, **Add files**
-  wherever files are kept, and every Add in Settings (a building, a floor, a room type, a device type, an account, a
-  backup location; importing a new building or a catalog file) are offered to whoever may add there, Edit on or not.
+  wherever files are kept, every Add in Settings (a building, a floor, a room type, a device type, an account, a
+  backup location, Back up now and Upload; importing a new building), and importing a catalog file on Inventory, are
+  offered to whoever may add there, Edit on or not.
   (What is added to a model's own record, its links and supplies, is editing that record.)
 - What marks a thing is pressed to change it. A color is changed in its swatch; a photo, a model's picture or the logo
   is clicked to choose another (the one chosen shows at once, and the × at its corner takes it off); a device type's
@@ -146,7 +147,8 @@ nothing can be (an email login's map), so the bar never shifts.
 - Leaving a page with unsaved changes asks whether to save, discard or keep editing.
 - Anything drastic asks first, in the app's own dialog: deleting something (on the map, or rows marked for deletion when
   a page is saved, saying what goes with each), merging one entry into another, undoing more than one typed change,
-  restoring or deleting a backup, shutting the server down, logging out every other session.
+  restoring or deleting a backup, putting part of one back, removing a deleted file from the backups, shutting the
+  server down, logging out every other session.
 - A page or panel left open while someone else edits the same thing does not put their work back to how it was. A list
   sends only what was changed in it, and so does what Downloads has open at its own level (a file, a folder, a tag); a
   change to a row that someone else deleted meanwhile is refused, and says so. Where one thing is saved whole (an item

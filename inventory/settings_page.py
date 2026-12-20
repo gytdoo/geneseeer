@@ -20,7 +20,7 @@ from django.views.decorators.http import require_POST
 
 from config import hosting
 
-from . import access, appearance, cables, links, logins, permissions, security
+from . import access, appearance, cables, links, logins, mapfile_page, permissions, security
 from .downloads_page import listed_names
 from .pages import LIMIT, Refused, admins_only, box, by_text, changed_note, columns, count, discard, how_many, ordered, posted, save_from, save_hosted, shares, sorting, still_there, text
 from .models import CONNECTIONS, WEB, Account, Building, Device, DeviceType, Download, Drop, Floor, Folder, Person, Product, Role, Room, RoomType, kept_lines
@@ -43,7 +43,7 @@ def typed_number(request, key, default):
 
 # The page sends what was changed on it and nothing else (ui.js), and only that is written: a Settings page left
 # open in one tab does not put back, with its next Save, what was changed since from another. (The pages that
-# show the whole of one thing and send all of it, a person's, a model's, the Server and Backups tabs, are drawn
+# show the whole of one thing and send all of it, a person's, a model's, the Server and Backups pages, are drawn
 # with a mark of how it stood instead, and a save from a page drawn before a change is refused: pages.seen.)
 # A row of something deleted since the page was drawn (a building, a floor, a type, an account) is refused, as in
 # every list (pages.still_there): "Saved" for a change that went nowhere would not be true.
@@ -351,13 +351,6 @@ def save_accounts(request, did):
         raise ValidationError('There must be at least one enabled Admin account.')
     if named:                                   # (an account's name may be, or have been, an email login's address)
         logins.soon()                           # (once saved: tried again if the database is busy, and never taken for the save failing)
-    if 'guest' in request.POST:
-        on = bool(request.POST['guest'])
-        if on != access.guest_enabled():
-            sure()                              # (it changes who can get in, like an account)
-            access.set_guest(on)
-            did.append('Guest access is on: the login page now has a "Continue as guest" button.' if on
-                       else 'Guest access is off. Anyone browsing as a guest has been logged out.')
     for key, label in ((access.EMAIL, 'Email logins'), (access.GUEST, 'Guest')):           # each preset's own window
         changed = permissions.sent(request, f'{key}-p-')
         if changed:
@@ -365,12 +358,27 @@ def save_accounts(request, did):
             before = permissions.values_of(preset)
             after = permissions.over(before, changed)
             said = permissions.changes(before, after)
-            if said:
-                if access.kind(request.user) == key:          # (one's own permissions, like one's own account's, are changed by another admin)
-                    raise ValidationError(f'You have the {label} permissions yourself, so another admin must change them.')
+            if said:                                # (by an admin of its own: a preset never has Settings, access.is_admin)
                 sure()
                 permissions.put(preset, after)
                 did.append(f'Changed the {label} permissions: {", ".join(said)}.')
+    # Guest access, after the Guest permissions: guests given nothing to open are not let in (access.guest_button), so
+    # guest access is not left on for them, turned on or not; it is off until they are given something.
+    if 'guest' in request.POST:
+        on = bool(request.POST['guest'])
+        if on != access.guest_enabled():
+            sure()                              # (it changes who can get in, like an account)
+            access.set_guest(on)
+            if not on:
+                did.append('Guest access is off. Anyone browsing as a guest has been logged out.')
+            elif access.guest_button() is None:
+                access.set_guest(False)
+                did.append('Guest access stays off: guests are given nothing to open. Tick Enabled again, choose what guests may do in the window under it, and save.')
+            else:
+                did.append('Guest access is on: the login page now has a "Continue as guest" button, and a public folder\'s link opens for anyone where guests have Downloads.')
+    if access.guest_enabled() and access.guest_button() is None:
+        access.set_guest(False)
+        did.append('Guest access is off: guests are given nothing to open now.')
 
 
 # Fields on these pages that live in the hosting file, each named in the form by its key there.
@@ -501,7 +509,7 @@ def buildings_shown(request):
     # pages.columns. How many columns that makes: what a building opens onto spans them all.)
     shown, editing = listed(request, buildings, BUILDING_SORTS, BUILDING_MENU), access.editing(request)
     cols = columns(shown['rows'], shown['sort'], hidden=lambda b: editing or b.hidden, notes=lambda b: editing or b.notes)
-    return {**shown, 'cols': cols, 'shares': shares(cols, name='third', notes=''), 'columns': 5 + cols['hidden'] + cols['notes']}
+    return {**shown, 'cols': cols, 'shares': shares(cols, name='third', notes=''), 'columns': 5 + cols['hidden'] + cols['notes'], **mapfile_page.looked_at(request)}
 
 
 def room_types_shown(request):
@@ -509,11 +517,12 @@ def room_types_shown(request):
     types = list(RoomType.objects.all())
     for t in types:
         t.n = used.get(t.key, 0)
-    return {**listed(request, types, ROOM_TYPE_SORTS, ROOM_TYPE_MENU), 'room_roles': RoomType.ROLES}
+    return {**listed(request, types, ROOM_TYPE_SORTS, ROOM_TYPE_MENU), 'room_roles': RoomType.ROLES, 'n_device_types': DeviceType.objects.count(), 'n_room_types': len(types)}
 
 
 def types_shown(request):
     return {**listed(request, DeviceType.objects.annotate(n=Count('devices')), TYPE_SORTS, TYPE_MENU),
+            'n_device_types': DeviceType.objects.count(), 'n_room_types': RoomType.objects.count(),
             'n_jacks': Drop.objects.exclude(x=None).count(), 'icons': DeviceType.ICONS, 'roles': DeviceType.ROLES, 'connections': CONNECTIONS, 'webs': WEB}
 
 
@@ -522,19 +531,20 @@ def local():
     return ~Q(username=access.GUEST) & (Q(account__isnull=True) | Q(account__person__isnull=True))
 
 
-def summary(values):
-    """What a set of permissions opens, as the tags of its row: ['Map · View', ...], and whether it has Settings."""
+def summary(values, preset=False):
+    """What a set of permissions opens, as the tags of its row: ['Map · View', ..., 'My files'], and whether it has
+    Settings (a preset never has: access.is_admin)."""
     opens = [f'{label} · {dict(permissions.CHOICES[part])[values[part]]}' for part, label in Role.PARTS.items() if values[part]]
-    return {'opens': opens, 'settings': values['settings']}
+    return {'opens': opens + (['My files'] if values['own_files'] else []), 'settings': values['settings'] and not preset}
 
 
 def waiting_shown(photos=True):
-    """Settings → Users' Waiting for approval: each email login that waits (logins.waiting), with the name they entered,
-    the address they log in with once approved, what they changed beside People as it now stands (logins.changes),
-    whether approving hands over permissions of its own (custom: logins.own_permissions), and why Approve cannot give
-    it them now, where it cannot: the address they chose is someone else's since, or they have none left (Approve says
-    the same: logins.approve). photos: whether People's photos are drawn (access.may_be_sent: for an admin who opens
-    People; one without is shown initials, never a picture it would be refused)."""
+    """Waiting for approval, on Settings → Users & permissions: each email login that waits (logins.waiting), with the
+    name they entered, the address they log in with once approved, what they changed beside People as it now stands
+    (logins.changes), whether approving hands over permissions of its own (custom: logins.own_permissions), and why
+    Approve cannot give it them now, where it cannot: the address they chose is someone else's since, or they have none
+    left (Approve says the same: logins.approve). photos: whether People's photos are drawn (access.may_be_sent: for an
+    admin who opens People; one without is shown initials, never a picture it would be refused)."""
     rows = list(logins.waiting())
     for w in rows:
         parked = w.user.username.startswith(logins.PARKED)          # (left with no address meanwhile: logins.sync)
@@ -573,7 +583,7 @@ def users_shown(request):
             'approve_all': ','.join(w.token for w in waiting),          # (Approve all: exactly those drawn; those it cannot approve, it says why)
             'email_window': permissions.window(f'{access.EMAIL}-p-', presets[access.EMAIL], reset=permissions.defaults(access.EMAIL)),
             'guest_window': permissions.window(f'{access.GUEST}-p-', presets[access.GUEST], reset=permissions.defaults(access.GUEST)),
-            'email_summary': summary(presets[access.EMAIL]), 'guest_summary': summary(presets[access.GUEST]),
+            'email_summary': summary(presets[access.EMAIL], preset=True), 'guest_summary': summary(presets[access.GUEST], preset=True),
             'active': security.active(), 'people_active': security.people(security.active()), 'sessions': Session.objects.filter(expire_date__gt=timezone.now()).count(),
             'session_waits': saved['session_days'] != hosting.RUNNING['session_days'], 'session_running': hosting.RUNNING['session_days'],
             **links.settings_rows(request)}           # (who each collection's files are for by default)
@@ -586,12 +596,12 @@ def look_shown(request):
 
 
 # section: (the name of its address, what it shows)
-SECTIONS = {'buildings': ('settings', buildings_shown), 'roomtypes': ('settings_room_types', room_types_shown), 'types': ('settings_types', types_shown),
-            'users': ('settings_users', users_shown), 'appearance': ('settings_appearance', look_shown)}
+SECTIONS = {'buildings': ('settings_buildings', buildings_shown), 'roomtypes': ('settings_room_types', room_types_shown), 'types': ('settings_types', types_shown),
+            'users': ('settings', users_shown), 'appearance': ('settings_appearance', look_shown)}
 
 
 @admins_only
-def settings_page(request, section='buildings'):
+def settings_page(request, section='users'):
     here, shown = SECTIONS[section]
     if request.method == 'POST':
         return save_from(request, save_all, here, 'settings')
@@ -604,8 +614,8 @@ TOKEN = re.compile(r'[0-9]{1,11}\.[0-9a-f]{16}')          # an account as Approv
 @admins_only
 @require_POST
 def approvals(request):
-    """Approve and Deny, from Settings → Users' Waiting for approval or a person's Login card: approve=<tokens>, every one
-    that Approve all's list drew, comma-separated, or one; deny=<token>. Each is an account as the page drew it
+    """Approve and Deny, from Waiting for approval (Settings → Users & permissions) or a person's Login card:
+    approve=<tokens>, every one that Approve all's list drew, comma-separated, or one; deny=<token>. Each is an account as the page drew it
     (logins.token): only those very requests are acted on, so that one that began waiting after the page was drawn, or
     changed since (set up again after a Deny, renamed, merged), stays waiting, and is said. What someone changed as they
     set up their account goes into People and they are let in, or it is let go of and their password taken away

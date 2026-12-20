@@ -508,11 +508,11 @@ def main():
             page.go('/downloads/buildings/')
             if press("Downloads: Buildings, a tag at its panel's foot chosen, %s", '.side a.pick[data-layer^="tagged:"]', 0):
                 press('Downloads: Buildings, the tag let go of, %s', '.side .levels > a.layer[data-step]:not(.pick)')
-        if '/settings/' in pages:
-            page.go('/settings/')
+        if '/settings/buildings/' in pages:
+            page.go('/settings/buildings/')
             press('Settings: a section around the heading, %s', '.side .levels a.pick', 0)
             press('Settings: another section, %s', '.side .levels a.pick', 3)
-            press('Settings: back to Buildings, %s', '.side .levels a.pick[href="/settings/"]')
+            press('Settings: back to Buildings, %s', '.side .levels a.pick[href="/settings/buildings/"]')
             press('Settings: sorted by a heading, %s', 'th a.sort', 0)
             if press('Settings: a building opened to its floors, %s', 'a.opens', 0):
                 press('Settings: ...and shut again, %s', 'a.opens', 0)

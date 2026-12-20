@@ -180,14 +180,16 @@ class Spot:
         self.place, self.folder, self.file, self.level, self.slashed = place, folder, file, level, slashed
 
 
-def resolve(rest, known, may=None, among=None):
+def resolve(rest, known, may=None, among=None, there=None):
     """What the address after /downloads/ names (rest: as the browser asked for it, decoded), or Http404 for nothing.
     Who may have it is for the page to say: to a login that may not, it is not there either, and it is found not to be
     as one that is missing is, asking the same of the database: among(kind), the things of a kind the login may have
     (downloads.seen), which the thing an address names is looked for among, in one question whether it is there or
     not; may(place, deeper), General's, before any of its folders is looked for (deeper: the address goes on
-    into it)."""
+    into it); there(a file or a folder found on the way), whether it is there for the login as far as its access
+    goes (links.Sight), asked without the database: one that is not ends the way where a missing one would."""
     may = may or (lambda place, deeper: True)
+    there = there or (lambda x: True)
     among = among or (lambda kind: {'building': Building.objects, 'person': Person.objects, 'account': local_accounts(), 'model': Product.objects, 'device': Device.objects}[kind].all())
     slashed = rest == '' or rest.endswith('/')
     parts = [unicodedata.normalize('NFC', p) for p in (rest[:-1] if rest.endswith('/') else rest).split('/')] if rest else []
@@ -197,7 +199,7 @@ def resolve(rest, known, may=None, among=None):
     if first not in RESERVED:
         if not may(Place('general'), bool(parts)):
             raise Http404
-        return within(Place('general'), parts, slashed)
+        return within(Place('general'), parts, slashed, there)
     word, parts = first, parts[1:]
     if not parts:
         if word in ('accounts', 'devices'):          # (no level of their own: each account and each device is reached from its collection)
@@ -213,29 +215,31 @@ def resolve(rest, known, may=None, among=None):
     thing = found.filter(pk=pk if pk is not None else 0).first()         # (asked even of a name that is nobody's: hidden and missing alike)
     if thing is None:
         raise Http404
-    return within(Place(kind, thing), parts[1:], slashed)
+    return within(Place(kind, thing), parts[1:], slashed, there)
 
 
-def within(place, parts, slashed):
+def within(place, parts, slashed, there=lambda x: True):
     """What the rest of an address names in a place: its folders, down to the last part, which is a file (unslashed)
-    or a folder; a model's and a device's have no folders, only files."""
+    or a folder; a model's and a device's have no folders, only files. One that is not there for the login (there:
+    resolve) is as one that is missing: the way ends at it, with the question a missing one is asked and no more."""
+    had = lambda x: x if x is not None and there(x) else None
     folder = None
     if not place.has_folders:
         if len(parts) > 1 or (parts and slashed):
             raise Http404
         if parts:
-            return Spot(place, file=named_file(place, None, parts[0]) or nothing(), slashed=False)
+            return Spot(place, file=had(named_file(place, None, parts[0])) or nothing(), slashed=False)
         return Spot(place, slashed=slashed)
     if not parts:
         return Spot(place, slashed=slashed)
     for n, part in enumerate(parts):
         if n == len(parts) - 1 and not slashed:
-            found = named_file(place, folder, part)
+            found = had(named_file(place, folder, part))
             if found is not None:
                 return Spot(place, folder, file=found, slashed=False)
-            folder = named_folder(place, folder, part) or nothing()
+            folder = had(named_folder(place, folder, part)) or nothing()
             return Spot(place, folder, slashed=False)          # (a folder asked for without its slash: sent on to it)
-        folder = named_folder(place, folder, part) or nothing()
+        folder = had(named_folder(place, folder, part)) or nothing()
     return Spot(place, folder, slashed=True)
 
 

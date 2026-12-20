@@ -32,7 +32,7 @@ import time
 import uuid
 import zipfile
 from collections import Counter
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from django.core.exceptions import ValidationError
 from django.core.files.storage import default_storage
@@ -135,6 +135,32 @@ def save_to(out):
         info.compress_type = zipfile.ZIP_DEFLATED
         with z.open(info, 'w', force_zip64=True) as member:
             shutil.copyfileobj(listed, member, 1 << 20)
+
+
+def save_list_to(listed, pictures, out):
+    """Write a models list as a backup keeps it (backup_contents.models_list: each entry as save_to writes it, with the
+    name its picture was kept under, 'kept_as') to an open file as a catalog file, with the pictures in the folder given
+    (the backup's media/). A picture it does not have, the model travels without."""
+    with zipfile.ZipFile(out, 'w') as z:
+        entries = []
+        for entry in listed if isinstance(listed, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            entry = dict(entry)
+            kept = PurePosixPath(str(entry.pop('kept_as', None) or ''))
+            if entry.get('picture'):
+                # (a model's picture, by the name it is kept under among the backup's pictures, and nothing else: no other
+                # folder, no way out of the backup, no link to something outside it. An uploaded backup's list is anyone's.)
+                source = Path(pictures, *kept.parts)
+                if (len(kept.parts) == 2 and kept.parts[0] == 'models' and kept.name == entry['picture'] and kept.name not in ('.', '..')
+                        and source.is_file() and not source.is_symlink() and source.resolve().is_relative_to(Path(pictures).resolve())):
+                    z.write(source, f'pictures/{entry["picture"]}')
+                else:
+                    entry.pop('picture')
+            entries.append(entry)
+        info = zipfile.ZipInfo(LIST, date_time=time.localtime()[:6])
+        info.compress_type = zipfile.ZIP_DEFLATED
+        z.writestr(info, json.dumps(entries, separators=(',', ':')))
 
 
 def bring_in(file, told=None):

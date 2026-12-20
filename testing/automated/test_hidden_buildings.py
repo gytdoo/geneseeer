@@ -3,6 +3,7 @@ password), and a login's permissions show it the hidden ones or not (Role.hidden
 everything in it and the people based in it (as based in none) are invisible to a login without the permission,
 everywhere; with it, and to the admins, all of it is shown; the guest never sees one, whatever its permissions say."""
 import json
+from urllib.parse import quote
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -48,8 +49,10 @@ class World(PeopleBase):
         return r.status_code, body.decode('utf-8', 'replace')
 
     def told(self, address, *marks):
-        """Which of the logins are told any of these marks at this address: (without, given, guest)."""
-        return tuple(any(mark in self.text(user, address)[1] for mark in marks) for user in (self.without, self.given, self.guest))
+        """Which of the logins are told any of these marks at this address: (without, given, guest). (The address
+        itself, which a guest's Log in holds to come back to, is what was asked and tells nothing: left out.)"""
+        back = f'/accounts/login/?next={quote(address, safe="/")}'
+        return tuple(any(mark in self.text(user, address)[1].replace(back, '') for mark in marks) for user in (self.without, self.given, self.guest))
 
 
 class EverywhereTests(World):
@@ -94,11 +97,12 @@ class EverywhereTests(World):
 
     def test_settings_is_shown_every_building_everywhere(self):
         """Settings is an admin's power: a login with it, Hidden buildings or not, is shown the hidden ones wherever an
-        admin is (Settings → Buildings, map files, Downloads, the bar's search, the map)."""
+        admin is (Settings → Buildings, where each has its map file, Downloads, the bar's search, the map)."""
         _, keeper = self.role('Keeper', settings=True, **self.WHAT)            # (Settings, without Hidden buildings)
         self.assertEqual(access.visible_to(keeper), [False, True])
-        for address in ('/settings/', '/mapfiles/', '/downloads/buildings/', '/api/search/?q=Annexbldg', '/inventory/?view=list'):
+        for address in ('/settings/buildings/', '/downloads/buildings/', '/api/search/?q=Annexbldg', '/inventory/?view=list'):
             self.assertIn('Annexbldg', self.text(keeper, address)[1], address)
+        self.assertIn(f'href="{reverse("map_export", args=[self.annex.pk])}" title="Export Annexbldg as a map file"', self.text(keeper, '/settings/buildings/')[1])
         self.assertEqual([self.text(keeper, address)[0] for address in (reverse('map_export', args=[self.annex.pk]), f'/api/floors/{self.vault.pk}/')], [200, 200])
 
     def test_the_guest_preset_never_shows_a_hidden_building_nor_gives_settings_whoever_has_it(self):
@@ -110,7 +114,7 @@ class EverywhereTests(World):
         Account.objects.create(user=local, role=Role.objects.get(key='guest'))
         for user in (self.guest, local):
             self.assertEqual((access.visible_to(user), access.is_admin(user)), ([False], False), user.username)
-            self.assertEqual([self.text(user, address)[0] for address in (f'/api/floors/{self.vault.pk}/', '/settings/')], [404, 403], user.username)
+            self.assertEqual([self.text(user, address)[0] for address in (f'/api/floors/{self.vault.pk}/', '/settings/buildings/')], [404, 403], user.username)
 
 
 class WhatItIsNotShownTests(World):
@@ -173,7 +177,7 @@ class MapFileTests(Base):
         b.delete()
         self.assertTrue(mapfile.load_building(data).hidden)
         self.client.force_login(self.it)
-        page = self.client.post('/mapfiles/', {'look': '1', 'file': SimpleUploadedFile('vault-map.json', json.dumps(old).encode())})
+        page = self.client.post('/mapfiles/', {'look': '1', 'file': SimpleUploadedFile('vault-map.json', json.dumps(old).encode())}, follow=True)
         self.assertContains(page, 'made by an older version of Geneseeer')
 
 
@@ -210,9 +214,9 @@ class WindowTests(Base):
         return f'name="{prefix}hidden_buildings"' in page
 
     def test_a_logins_window_has_the_box_and_the_guests_has_none(self):
-        self.assertEqual((self.rows('/settings/users/', f'user{self.viewer.pk}-p-'), self.rows('/settings/users/', 'email-p-'), self.rows('/settings/users/', 'guest-p-')),
+        self.assertEqual((self.rows('/settings/', f'user{self.viewer.pk}-p-'), self.rows('/settings/', 'email-p-'), self.rows('/settings/', 'guest-p-')),
                          (True, True, False))
-        page = self.client.get('/settings/users/').content.decode()
+        page = self.client.get('/settings/').content.decode()
         self.assertIn('Hidden buildings', page)
         self.assertIn('Buildings set to hidden on Settings → Buildings. A login with Settings sees them anyway.', page)
         self.assertEqual([f'name="guest-p-{field}"' in page for field in ('settings', 'own_files', 'hidden_buildings')], [False] * 3)          # (none of what anyone could then have)
@@ -224,7 +228,7 @@ class WindowTests(Base):
     def test_a_save_gives_a_login_the_permission_and_never_the_guest(self):
         self.client.force_login(self.it)
         with self.assertLogs('geneseeer.change', 'INFO') as logged:
-            said = self.client.post('/settings/users/', {f'user{self.viewer.pk}-role': 'custom', f'user{self.viewer.pk}-p-hidden_buildings': 'on',
+            said = self.client.post('/settings/', {f'user{self.viewer.pk}-role': 'custom', f'user{self.viewer.pk}-p-hidden_buildings': 'on',
                                                          'guest-p-hidden_buildings': 'on', 'confirm-password': 'x'}, follow=True)
         self.assertIn('Hidden buildings No → Yes', ' '.join(str(m) for m in said.context['messages']))
         self.assertIn('Hidden buildings No → Yes', ' '.join(logged.output))
@@ -239,15 +243,15 @@ class HidingTests(Base):
     def test_hiding_and_showing_a_building_takes_the_password(self):
         self.client.force_login(self.it)
         b = self.floor.building
-        said = self.client.post('/settings/', {f'b{b.pk}-hidden': 'on'}, **FETCH).json()
+        said = self.client.post('/settings/buildings/', {f'b{b.pk}-hidden': 'on'}, **FETCH).json()
         self.assertEqual((said['ok'], said.get('password'), Building.objects.get(pk=b.pk).hidden), (False, True, False))
-        said = self.client.post('/settings/', {f'b{b.pk}-hidden': 'on', 'confirm-password': 'x'}, **FETCH).json()
+        said = self.client.post('/settings/buildings/', {f'b{b.pk}-hidden': 'on', 'confirm-password': 'x'}, **FETCH).json()
         self.assertEqual((said['ok'], Building.objects.get(pk=b.pk).hidden), (True, True))
-        said = self.client.post('/settings/', {f'b{b.pk}-hidden': ''}, **FETCH).json()          # (cleared: shown again, which takes it too)
+        said = self.client.post('/settings/buildings/', {f'b{b.pk}-hidden': ''}, **FETCH).json()          # (cleared: shown again, which takes it too)
         self.assertEqual((said.get('password'), Building.objects.get(pk=b.pk).hidden), (True, True))
-        said = self.client.post('/settings/', {f'b{b.pk}-hidden': '', 'confirm-password': 'x'}, **FETCH).json()
+        said = self.client.post('/settings/buildings/', {f'b{b.pk}-hidden': '', 'confirm-password': 'x'}, **FETCH).json()
         self.assertEqual((said['ok'], Building.objects.get(pk=b.pk).hidden), (True, False))
-        said = self.client.post('/settings/', {f'b{b.pk}-notes': 'Two wings'}, **FETCH).json()          # (anything else of it: no password)
+        said = self.client.post('/settings/buildings/', {f'b{b.pk}-notes': 'Two wings'}, **FETCH).json()          # (anything else of it: no password)
         self.assertEqual((said['ok'], Building.objects.get(pk=b.pk).notes), (True, 'Two wings'))
 
     def test_the_list_says_which_are_hidden_and_sorts_by_it(self):
@@ -255,12 +259,12 @@ class HidingTests(Base):
         Building.objects.create(name='Library')
         self.client.force_login(self.it)
         self.client.cookies[cookie('editing')] = '0'
-        page = self.client.get('/settings/').content.decode()
+        page = self.client.get('/settings/buildings/').content.decode()
         self.assertEqual(page.count('<span class="tag">Hidden</span>'), 1)
         self.assertNotIn('Visibility', page)
         names = lambda address: [b.name for b in self.client.get(address).context['rows']]
-        self.assertEqual(names('/settings/?sort=hidden'), ['Annex', 'Library', 'Northgate'])         # (the hidden ones first, then by name)
+        self.assertEqual(names('/settings/buildings/?sort=hidden'), ['Annex', 'Library', 'Northgate'])         # (the hidden ones first, then by name)
         self.client.cookies[cookie('editing')] = '1'
-        page = self.client.get('/settings/').content.decode()
+        page = self.client.get('/settings/buildings/').content.decode()
         self.assertEqual(page.count('-hidden" checked'), 1)
         self.assertEqual(page.count('-hidden"'), 3)

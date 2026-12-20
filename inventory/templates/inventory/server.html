@@ -1,23 +1,11 @@
 {% extends 'inventory/base.html' %}
 {% load assets %}
-{% block title %}{% if section == 'backups' %}Backups{% else %}Server{% endif %} – Settings – {% endblock %}
+{% block title %}Server – Settings – {% endblock %}
 {% block panelname %}Settings{% endblock %}
 {% block panel %}{% include 'inventory/_settingspanel.html' %}{% endblock %}
 {# The section's help, in the panel's foot as every page's is. #}
-{% block foot %}{% help %}{% if section == 'backups' %}
-      <p>Snapshots of this server's data, taken on a schedule or manually and stored in one or more locations.</p>
-      <dl>
-        <dt>What one holds</dt><dd>A folder laid out like the data folder: <code>db.sqlite3</code>, <code>media/</code>, <code>files/</code>, <code>hosting.json</code>, the activity log (<code>geneseeer.log</code>, <code>downloads.log</code>), and <code>backup.json</code> (when and why it was taken). All of it by default: uncheck what to leave out under Contents. Copied into an empty data folder, it starts a new server.</dd>
-        <dt>Space</dt><dd>Unchanged pictures and files are shared between backups, so they take little extra space. Some network shares cannot share them; Activity says so. The activity log is copied into each backup: up to about 10 MB.</dd>
-        <dt>Locations</dt><dd><b>Add location</b> adds one, Edit on or not, with your password, and copies every backup to it. An unreachable location is skipped and brought up to date next time.</dd>
-        <dt>Restoring</dt><dd>Replaces the database, the name and look, the Users settings and the time zone, and adds missing pictures and files. Server settings (port, names, HTTPS, update address) only if you choose, and never one that would cut this server off from how it is reached now; Listen on, Proxy address and backup settings never, nor the activity log: this server's goes on. Everyone else is logged out, and you too unless your account and password are the same in the backup.</dd>
-        <dt>Sealed</dt><dd>Every backup this server makes is sealed with its secret key. One in another location without the seal (<b>Not sealed</b>: made elsewhere, or changed since) is never restored with its settings. A file whose contents no longer match its recorded SHA-256 is not restored.</dd>
-        <dt>Downloading</dt><dd>Only from inside the network, with your password: a backup holds every file, the ones in the network only among them.</dd>
-        <dt>Large backups</dt><dd>Over 250 MB: copy the file to the server and run <code>./geneseeer restore FILE</code>.</dd>
-        <dt>Moving</dt><dd>To move to another server, download a backup here and drop it on the new server's setup page.</dd>
-        <dt>Privacy</dt><dd>A backup holds the accounts, with their passwords hashed, and by default the activity log: who logged in, from where, and the names typed at failed logins. It holds no login sessions or secret key, so it logs nobody in. Keep it private anyway.</dd>
-      </dl>
-{% else %}<p>How Geneseeer runs on this server. A setting marked <span class="tag warn">Applies after restart</span> takes effect when the server next starts; every other setting takes effect as it is saved. A restart takes a few seconds, and no work is lost.</p>
+{% block foot %}{% help %}
+<p>How Geneseeer runs on this server. A setting marked <span class="tag warn">Applies after restart</span> takes effect when the server next starts; every other setting takes effect as it is saved. A restart takes a few seconds, and no work is lost.</p>
     <dl><dt>Address for links</dt><dd>For links sent out of the network, such as <code>https://maps.example.org</code>. Where the server listens stays as it is. Changing it asks for your password.</dd></dl>
     <h3>HTTPS setup</h3>
       <p><b>First:</b> choose the name people will use, under your organization's own domain so a trusted certificate can be issued for it.
@@ -67,9 +55,9 @@ sudo install -o {{ account }} -m 600 key.pem /etc/geneseeer/key.pem</pre></li>
     reverse_proxy 127.0.0.1:{{ behind }}
 }</pre>
       <p><b>HTTPS only</b> tells browsers to use HTTPS for this name, on every port, for a year; turned off again, it takes up to a year to reach every browser.</p>
-      <p><b>To check:</b> open this page at the HTTPS address. The tag beside HTTPS should read <i>In use</i>, and Settings → Users → <i>Active in the last 15 minutes</i> should show your own address.
+      <p><b>To check:</b> open this page at the HTTPS address. The tag beside HTTPS should read <i>In use</i>, and Settings → Users &amp; permissions → <i>Active in the last 15 minutes</i> should show your own address.
         If it shows the proxy's address instead, the proxy is not passing on <code>X-Forwarded-For</code>, and every visitor shares one address and one limit on failed logins.</p>
-      <p><b>In the network only</b> (a file's link kept to the network: Settings → Users, File access) knows a visitor only by this: the proxy entered here, sending <code>X-Forwarded-For</code>. A request with a proxy's headers from any other address counts as from outside (a web filter that adds them inside the network too: its users are then shut out of such files); a proxy that sends no forwarding headers at all makes every visitor look like this server, inside.</p>
+      <p><b>In the network only</b> (a file's link kept to the network: Settings → Users &amp; permissions, File access) knows a visitor only by this: the proxy entered here, sending <code>X-Forwarded-For</code>. A request with a proxy's headers from any other address counts as from outside (a web filter that adds them inside the network too: its users are then shut out of such files); a proxy that sends no forwarding headers at all makes every visitor look like this server, inside.</p>
     <h3>Updates</h3>
       <p>An update replaces only the program; the data stays in the data folder. If the new version stores data differently, the data is backed up first (<b>Before update</b>).</p>
       <ol>
@@ -85,7 +73,7 @@ sudo install -o {{ account }} -m 600 key.pem /etc/geneseeer/key.pem</pre></li>
       </dl>
     <h3>Command line</h3>
       <p>On the server, the <code>geneseeer</code> command does what this page's buttons do: <code>status</code>, <code>restart</code>, <code>stop</code>, <code>backup</code>, <code>restore</code>, <code>service</code>. If a setting makes this page unreachable, fix the settings file (its path is under Health) in a text editor and restart.</p>
-{% endif %}{% endhelp %}
+{% endhelp %}
 {% endblock %}
 {% block messages %}{% include 'inventory/_messages.html' with failed='Failed.' %}{% endblock %}
 {% block stage %}
@@ -95,7 +83,6 @@ sudo install -o {{ account }} -m 600 key.pem /etc/geneseeer/key.pem</pre></li>
     no file is public by its collection's default, and no old backups are deleted. Saving any setting on this page writes a fresh file; the unreadable one is kept beside it.</p>{% endif %}
   {% if unfinished %}<p class="notice bad"><strong>The restore of {{ unfinished }} did not finish.</strong> The server stopped while it was under way: its data is in place,
     but its pictures, files and settings may not be. Restore it again on Settings → Backups.</p>{% endif %}
-  {% if section == 'server' %}
   {# The page's bar: how the server stands (where another page has its count), and Restart and Shut down. (What only Edit can use, here and below, is drawn with Edit on: Restart, Shut down, Update. Off, the panel's note says what Edit is for, and where one is called for, the words stand in its place.) #}
   <header class="listbar"><p class="count">{% if mode == 'dev' %}<b>Developer mode</b> local only{% else %}<b>Running</b> {% if mode == 'server' %}up {{ up }}{% else %}started manually{% endif %}{% endif %}</p>
     {% if mode and editing %}<div class="tools"><button type="submit" form="actions" name="action" value="restart" title="A restart takes a few seconds, and no work is lost">{% icon 'rotate' %} Restart</button>
@@ -116,7 +103,7 @@ sudo install -o {{ account }} -m 600 key.pem /etc/geneseeer/key.pem</pre></li>
     <div class="tiles wide">
       <div><span>Version</span> <b>{{ version }}</b><small>{% if frozen %}Standalone binary{% if build %}, build {{ build }}{% endif %}{% else %}Running from source{% endif %}</small><small><a href="#updates">Updates</a></small></div>
       <div><span>Contents</span> <b>{% for c in counts %}<span class="keep">{{ c }}{% if not forloop.last %},{% endif %}</span> {% endfor %}</b><small>{{ db_size }} database</small></div>
-      <div><span>Active</span> <b>{{ people_active }} {{ people_active|pluralize:"person,people" }}</b><small>in the last 15 minutes</small><small><a href="{% url 'settings_users' %}#sessions">Active sessions</a></small></div>
+      <div><span>Active</span> <b>{{ people_active }} {{ people_active|pluralize:"person,people" }}</b><small>in the last 15 minutes</small><small><a href="{% url 'settings' %}#sessions">Active sessions</a></small></div>
     </div>
     <h3>Addresses</h3>
     <p class="chips">{% for a in addresses %}<a class="btn small mono" href="{{ a }}">{{ a }}</a>{% endfor %}</p>
@@ -125,39 +112,10 @@ sudo install -o {{ account }} -m 600 key.pem /etc/geneseeer/key.pem</pre></li>
       The network settings below apply when it is started with plain <code>./geneseeer</code>.</p>{% endif %}
   </section>
 
-  {% endif %}
-  {% if section == 'backups' %}
-  {# The page's bar: how many backups there are, and the newest; Back up now, and the order of the list, which is all on the page. Then the list of them, then how they are taken. #}
-  <section class="listing" id="taken">
-    <header class="listbar"><p class="count"><b>{{ backups|length }}</b> backup{{ backups|length|pluralize }}{% if backups %} · newest {{ backups.0.when|date:"M j, Y, g:i A" }}{% endif %}</p>
-      <div class="tools"><button type="submit" form="actions" name="action" value="backup_take" class="primary">{% icon 'clock' %} Back up now</button>
-        {% sortmenu 'backuplist' 'Taken:descending' 'Type' 'Contents' 'Size' 'Locations' %}</div></header>
-    {% if backups %}
-    <div class="tablewrap"><table class="list stack" id="backuplist">
-      <thead><tr>{% sorter 'Taken' 'fifth' way='descending' %}{% sorter 'Type' 'tenth' %}{% sorter 'Contents' %}{% sorter 'Size' 'n' %}{% sorter 'Locations' 'eighth' %}<th class="end kept three"><span class="sr">Actions</span></th></tr></thead>
-      <tbody>
-      {% for b in backups %}
-      <tr><td class="when" data-value="{{ b.when|date:'c' }}"><b>{{ b.when|date:"M j, Y, g:i A" }}</b></td><td class="quiet" data-label="Type"><span><span class="keep">{{ b.why }}</span>{% if b.unsealed %} <span class="tag warn" title="It does not carry this server's seal: it was made elsewhere, or by a version before seals, or changed after it was made.">Not sealed</span>{% endif %}{% if b.earlier %} <span class="tag warn" title="This version cannot restore it. Restore it with {{ b.earlier }}, then update to 1.0.">From an earlier beta</span> (restore it with {{ b.earlier }}){% endif %}</span></td><td class="quiet" data-label="Contents">{{ b.holds|join:", " }}</td>
-        <td class="n quiet" data-label="Size" data-value="{{ b.bytes }}">{{ b.size }}</td>
-        <td data-label="Locations"><div class="chips">{% for place in b.where %}<span class="tag" title="{{ place }}">{{ place }}</span>{% endfor %}</div></td>
-        {# (Read, a backup is downloaded; Restore and Delete stand beside that with Edit on: the three on one line, whatever the window.) #}
-        <td class="end"><div class="actions short"><button type="submit" form="actions" name="action" value="backup_download:{{ b.name }}" class="small" {% if away %}disabled title="{{ away }}"{% else %}title="Download this backup as a single .zip file"{% endif %} aria-label="Download this backup"
-            data-ask-title="Download this backup?" data-ask-ok="Download" data-ask-password data-ask="The file holds every account with its (hashed) password, the pictures and the files in Downloads, device configurations among them{% if b.log %}, and the activity log: who logged in, from where, and the names typed at failed logins{% endif %}. Keep it somewhere private.">{% icon 'download' %} <span>Download</span></button>
-          {% if editing %}{% if not b.earlier %}<button type="submit" form="actions" name="action" value="backup_restore:{{ b.name }}" class="small" title="Replace the current data with this backup. The current data is backed up first."
-            {% if b.own %}data-ask-also="with_settings" data-ask-also-said="Also restore its server settings (port, names, HTTPS, update address)" {% endif %}data-ask-title="Restore this backup?" data-ask-password data-ask="{% if not b.own %}This backup is not sealed by this server: restore it only if you know where it came from. Its server settings are not restored. {% endif %}The current data and settings are replaced by those in the backup from {{ b.when|date:'M j, Y, g:i A' }}{% if b.own %} (its server settings only if you choose so here){% endif %}. They are backed up first, so this can be undone. Everyone else is logged out, and you too unless your account and password are the same in the backup.">{% icon 'rotate' %} Restore</button>{% endif %}
-          <button type="submit" form="actions" name="action" value="backup_delete:{{ b.name }}" class="danger small icon" title="Delete from all locations" aria-label="Delete this backup from all locations"
-            data-ask-title="Delete this backup?" data-ask-ok="Delete" data-ask-password data-ask="The backup from {{ b.when|date:'M j, Y, g:i A' }} is deleted from every backup location. This cannot be undone.">{% icon 'trash' %}</button>{% endif %}</div></td></tr>
-      {% endfor %}
-      </tbody>
-    </table></div>
-    {% else %}<div class="empty">{% icon 'clock' %}<b>No backups yet</b><span>Back up now takes the first one.</span></div>{% endif %}
-  </section>
-  {% endif %}
   {# The tab's settings, saved whole. While Edit is off they are only read (each part in a disabled fieldset), and Add location alone takes anything: with what the tab's Save sends then, it adds that location and changes nothing else. #}
   <form method="post" id="serverform" data-track autocomplete="off">
   {% csrf_token %}
   <input type="hidden" name="action" value="settings_save"><input type="hidden" name="seen" value="{{ seen }}">
-  {% if section == 'server' %}
   <fieldset class="flow" {% if not editing %}disabled{% endif %}>
   <section class="card" id="network">
     <header><h2>{% icon 'net' %} Network</h2></header>
@@ -223,57 +181,7 @@ sudo install -o {{ account }} -m 600 key.pem /etc/geneseeer/key.pem</pre></li>
     </div>
   </section>
   </fieldset>
-  {% endif %}
-
-  {% if section == 'backups' %}
-  <section class="card" id="backups">
-    <header><h2>{% icon 'clock' %} Backup settings</h2></header>
-    <input type="hidden" name="places-shown" value="1">
-    <fieldset class="flow" {% if not editing %}disabled{% endif %}><input type="hidden" name="holds-shown" value="1">
-      <div class="lines wide">
-        <div class="line"><span>Contents</span><div>
-          <label class="check"><input type="checkbox" checked disabled> <span><b>Database</b> (always included): buildings, rooms, devices, wiring, people, models, accounts and roles</span></label>
-          {% for key, label, on in holds %}<label class="check"><input type="checkbox" name="holds" value="{{ key }}" {% if on %}checked{% endif %}> <span><b>{{ label }}</b>{% if key == 'pictures' %}: tracing images, model pictures, photos, and the files in Downloads{% elif key == 'settings' %}: name and look, Users settings, time zone, server and backup settings{% else %}: logins, changes and server events{% endif %}</span></label>{% endfor %}</div></div>
-        <div class="line"><span>Schedule</span><div><p>Every {% if editing %}<input type="number" name="backup_hours" value="{{ fields.backup_hours.saved }}" min="1" max="720" class="inline" aria-label="Hours between backups">{% else %}<b>{{ fields.backup_hours.saved }}</b>{% endif %} hours, keeping <span class="keep">the newest
-          {% if editing %}<input type="number" name="backup_keep" value="{{ fields.backup_keep.saved }}" min="1" max="1000" class="inline" aria-label="Scheduled backups to keep">{% else %}<b>{{ fields.backup_keep.saved }}</b>{% endif %}</span></p>
-          <small>Older scheduled backups are deleted automatically. Manual, uploaded and pre-restore backups are kept until you delete them.</small>
-          {% if mode != 'server' %}<small class="waits">Scheduled backups run under <code>./geneseeer</code>, not in developer mode.</small>{% endif %}</div></div>
-      </div></fieldset>
-    <div class="listing" id="places">
-      <header class="listbar"><h3>Locations <em>{{ places|length }}</em></h3>
-        <div class="tools"><details class="menu add"><summary class="small">{% icon 'plus' %} Add location</summary>
-          <div class="pop form"><h3>Add a backup location</h3>
-            <label>Folder <input type="text" name="place-new" maxlength="300" placeholder="e.g. /mnt/backups/geneseeer" aria-label="New backup location"></label>
-            <p class="hint">Any folder this server can write to, such as another disk or a mounted network share. Every backup is copied to every location.</p>
-            <button type="submit" class="primary">{% icon 'plus' %} Add location</button></div></details></div></header>
-      <div class="tablewrap"><table class="list stack">
-        <thead><tr>{% sorter 'Folder' %}{% sorter 'Backups' 'fifth' %}<th class="end kept"><span class="sr">Actions</span></th></tr></thead>
-        <tbody>
-          {% for p in places %}<tr class="removable">
-            <td><div class="what">{% icon 'disk' %}<div><code>{{ p.path|breakable }}</code>{% if p.own %} <span class="tag">This server (always)</span>{% endif %}</div></div></td>
-            <td class="one" data-label="Backups" data-value="{{ p.n|default:0 }}">{% if p.reachable %}<span class="quiet"><span class="keep">{{ p.n }} backup{{ p.n|pluralize }}</span>{% if p.free %} · <span class="keep">{{ p.free }} free</span>{% endif %}</span>{% else %}<span class="tag warn">Unreachable</span>{% endif %}</td>
-            <td class="end">{% if not p.own and editing %}<label class="remove" data-keeps title="Stop backing up to this location. Existing backups there are kept."><input type="checkbox" name="place-remove" value="{{ p.path }}" aria-label="Remove {{ p.path }}">{% icon 'trash' %} <span>Remove</span></label>{% endif %}</td>
-          </tr>{% endfor %}
-        </tbody>
-      </table></div>
-    </div>
-  </section>
-  {% endif %}
   </form>
-
-  {% if section == 'backups' %}
-  <form method="post" enctype="multipart/form-data" class="card">
-      {% csrf_token %}<header><h2>{% icon 'upload' %} Restore from a file</h2></header>
-      <p class="hint">A backup .zip downloaded earlier, from this installation or another. The current data is backed up first, so the restore can be undone from the list above.</p>
-      {% if editing %}<div class="actions"><label class="filepick">{% icon 'file' %} Choose a backup file<input type="file" name="file" accept=".zip,.sqlite3" required data-most="262144000"
-          data-most-said="This file is larger than 250 MB. Copy it to the server and run: ./geneseeer restore FILE"></label>
-        <button type="submit" name="action" value="backup_upload" data-ask-title="Restore from this file?" data-ask-password
-          data-ask="The current data and settings are replaced by those in the file, but for the server settings. They are backed up first, so this can be undone. Everyone else is logged out, and you too unless your account and password are the same in the file.">{% icon 'upload' %} Upload and restore</button></div>
-      {% else %}<p class="hint"><button type="button" class="link" data-edit-on>Turn on Edit</button> to restore from a file.</p>{% endif %}
-  </form>
-  {% endif %}
-
-  {% if section == 'server' %}
   <section class="card" id="updates">
     <header><h2>{% icon 'upload' %} Updates</h2></header>
     <div class="tiles wide">
@@ -313,8 +221,9 @@ sudo install -o {{ account }} -m 600 key.pem /etc/geneseeer/key.pem</pre></li>
     <div class="tiles wide">
       <div class="{% if disk.low %}warn{% else %}good{% endif %}"><span>Disk space</span> <b>{{ disk.free }} free</b>
         <small>{% if disk.low %}Low: backups and uploads may fail{% else %}of {{ disk.total }}{% endif %}</small></div>
-      <div class="{% if not newest_backup or backups_overdue or places_away %}warn{% endif %}"><span>Newest backup</span> <b>{{ newest_backup|default:"None yet" }}</b>
-        {% if backups_overdue %}<small>Overdue: scheduled backups are failing. See Activity.</small>{% endif %}
+      <div class="{% if not newest_backup or backups_overdue or backups_damaged or places_away %}warn{% endif %}"><span>Newest backup</span> <b>{{ newest_backup|default:"None yet" }}</b>
+        {% if backups_overdue %}<small>Overdue: scheduled backups are failing. See Activity.</small>{% elif newest_until %}<small>Nothing has changed since then, as of {{ newest_until }}.</small>{% endif %}
+        {% if backups_damaged %}<small>{{ backups_damaged }} backup{{ backups_damaged|pluralize }} damaged: Backups repairs {{ backups_damaged|pluralize:"it,them" }}.</small>{% endif %}
         {% if places_away %}<small>{{ places_away|length }} backup location{{ places_away|length|pluralize }} unreachable: nothing is copied there.</small>{% endif %}
         <small><a href="{% url 'settings_backups' %}">Backups</a></small></div>
       <div class="{% if starts_itself %}good{% endif %}"><span>System service</span>
@@ -329,5 +238,4 @@ sudo install -o {{ account }} -m 600 key.pem /etc/geneseeer/key.pem</pre></li>
       <a class="goto" href="{% url 'activity' %}">Activity log {% icon 'arrow' %}</a>
     </div>
   </section>
-  {% endif %}
 {% endblock %}

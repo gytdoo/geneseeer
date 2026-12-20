@@ -5,20 +5,23 @@ else of the app. Its name, as a stack of one level, under a line back up to the 
 with them too (up; of anything else over the folder, nothing), then what is a level down, as far as its link lets them in: its
 folders, each its own page, and its files: a name opens what a browser opens by itself, and saves the rest, as its address
 does; the arrow saves it. One with a password of its own wears the mark of it,
-and asks for it.{% endcomment %}
+and asks for it. Over it all, whose it is, and Log in for someone with no login here, or a guest, which comes back to the folder as
+Downloads has it for their account (its_page); a guest is logged out first, as the bar's Log in does.{% endcomment %}
 {% block title %}{{ folder.name }} – {% endblock %}
 {% block bar %}{% endblock %}
 {% block content %}
 <main class="center wide" id="stage" tabindex="-1">
   <section class="card flow">
-    <h1 class="loginbrand">{% logo %}<span class="wordmark">{% site_name %}</span></h1>
+    <header class="sharehead"><h1>{% logo %}<span class="wordmark">{% site_name %}</span></h1>
+      {% if guest %}<form method="post" action="{% url 'logout' %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'login' %}?next={{ its_page|urlencode }}"><button type="submit" class="small">{% icon 'key' %} Log in</button></form>
+      {% elif not request.user.is_authenticated %}<a class="btn small" href="{% url 'login' %}?next={{ its_page|urlencode }}">{% icon 'key' %} Log in</a>{% endif %}</header>
     <div class="levels">{% if up %}<a class="layer" href="{{ up.url }}" title="Back to {{ up.name }}"><span class="tile-icon">{% icon 'folder' %}</span><span class="grow"><b>{{ up.name }}</b></span><span class="up">{% icon 'chevron' %}</span></a>{% endif %}
       <div class="head"><span class="tile-icon">{% icon 'folder' %}</span>
       <div class="grow"><h2>{{ folder.name }}</h2><p class="sub">{% if folders %}{{ folders|length }} folder{{ folders|length|pluralize }}{% if files %} · {% endif %}{% endif %}{% if files %}{{ files|length }} file{{ files|length|pluralize }}{% endif %}{% if not folders and not files %}Nothing here yet{% endif %}</p></div></div></div>
     {% if folders %}<div class="levels" role="group" aria-label="Folders">{% for o in folders %}
       <a class="layer pick" href="{{ o.url }}"><span class="tile-icon">{% icon 'folder' %}</span><span class="grow"><b>{{ o.name }}</b></span>{% if o.asks %}{% include 'inventory/_reach.html' with r=key_mark %}{% endif %}</a>{% endfor %}</div>{% endif %}
     {% if files %}<ul class="filelist">{% for f in files %}<li><a class="filemark" href="{{ f.url }}" title="Open {{ f.filename }}" tabindex="-1" aria-hidden="true">{% include 'inventory/_filemark.html' %}</a>
-      <span class="grow"><a href="{{ f.url }}">{{ f.filename|breakable }}</a><small>{{ f.size|filesizeformat }}</small>{% if f.asks %}{% include 'inventory/_reach.html' with r=key_mark %}{% endif %}</span>
+      <span class="grow"><a href="{{ f.url }}">{{ f.filename|breakable }}</a><small>{{ f.size|filesizeformat }} · {{ f.added|date:"M j, Y" }}</small>{% if f.asks %}{% include 'inventory/_reach.html' with r=key_mark %}{% endif %}</span>
       {% if not f.asks %}<a class="btn icon" href="{{ f.url }}?as=save" title="Download {{ f.filename }} ({{ f.size|filesizeformat }})" aria-label="Download {{ f.filename }}">{% icon 'download' %}</a>{% endif %}</li>{% endfor %}</ul>{% endif %}
   </section>
 </main>

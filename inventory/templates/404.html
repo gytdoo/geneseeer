@@ -1,7 +1,9 @@
 {% extends 'inventory/base.html' %}
 {% load assets %}
 {% comment %}The answer for an address of nothing; and, to a login that is shown a file or a folder kept in the network, asked for from
-outside it (away: its name), why it is not there (links.given).{% endcomment %}
+outside it (away: its name), why it is not there (links.given). To a guest, what is not there may be something for an account
+(whoever follows a public folder's link with no login is a guest from then on: links.as_guest): the page offers to log in, and
+the login page comes back here.{% endcomment %}
 {% block title %}{% if away %}{{ away }}{% else %}Page not found{% endif %} – {% endblock %}
 {% block content %}
 <main class="center" id="stage" tabindex="-1">
@@ -9,9 +11,11 @@ outside it (away: its name), why it is not there (links.given).{% endcomment %}
     {% if away %}<div class="head neutral"><div class="tile-icon">{% icon 'ban' %}</div><div class="grow"><h1>Not available here</h1></div></div>
     <p><b>{{ away }}</b> is available inside the network only. Open it again from a computer in the network.</p>
     {% else %}<div class="head neutral"><div class="tile-icon">{% icon 'search' %}</div><div class="grow"><h1>Page not found</h1></div></div>
-    <p>There is nothing at this address. What it pointed to may have been deleted or moved.</p>{% endif %}
+    <p>{% if guest %}There is nothing at this address for a guest. It may need an account, or have been deleted or moved.{% else %}There is nothing at this address. What it pointed to may have been deleted or moved.{% endif %}</p>{% endif %}
     {# (Back where this login starts: the map, or its files, People or Inventory, for one without the map.) #}
-    {% if start %}<p><a class="btn primary" href="{{ start.url }}">{% icon start.icon %} Back to {{ start.label }}</a></p>
+    {% if guest and not away %}<form method="post" action="{% url 'logout' %}" class="actions">{% csrf_token %}<input type="hidden" name="next" value="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">
+      <button type="submit" class="primary">{% icon 'key' %} Log in</button>{% if start %}<a class="btn" href="{{ start.url }}">{% icon start.icon %} Back to {{ start.label }}</a>{% endif %}</form>
+    {% elif start %}<p><a class="btn primary" href="{{ start.url }}">{% icon start.icon %} Back to {{ start.label }}</a></p>
     {% elif not user.is_authenticated %}<p><a class="btn primary" href="{% url 'map' %}">{% icon 'map' %} Back to the map</a></p>{% endif %}
   </section>
 </main>

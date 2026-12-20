@@ -27,7 +27,7 @@ class ApprovalBase(LoginsBase):
 
     def users(self, **fields):
         self.client.force_login(self.it)
-        r = self.client.post('/settings/users/', fields, follow=True)
+        r = self.client.post('/settings/', fields, follow=True)
         return ' '.join(str(m) for m in r.context['messages'])
 
     def account_of(self, person):
@@ -38,16 +38,16 @@ class ApprovalBase(LoginsBase):
         page drew it). What it answered."""
         self.client.force_login(self.it)
         with self.captureOnCommitCallbacks(execute=True):           # (their login renamed, and a photo let go of, as it goes through)
-            return self.client.post('/settings/users/approvals/', {**fields, **({'confirm-password': password} if password else {})}, headers=self.fetch).json()
+            return self.client.post('/settings/approvals/', {**fields, **({'confirm-password': password} if password else {})}, headers=self.fetch).json()
 
     def token(self, person):
         """What a page drawn now sends to approve or deny their account."""
         return logins.token(self.account_of(person))
 
     def approve_all(self):
-        """What Approve all sends, as Settings → Users draws it now ('' where there is no such button)."""
+        """What Approve all sends, as Settings → Users & permissions draws it now ('' where there is no such button)."""
         self.client.force_login(self.it)
-        found = re.search(r'name="approve" value="([^"]*)" class="primary"', self.client.get('/settings/users/').content.decode())
+        found = re.search(r'name="approve" value="([^"]*)" class="primary"', self.client.get('/settings/').content.decode())
         return found.group(1) if found else ''
 
     def waits(self, person, **changed):
@@ -60,7 +60,7 @@ class ApprovalBase(LoginsBase):
 class SwitchTests(ApprovalBase):
     def test_on_as_a_copy_starts_with_nothing_else_on(self):
         """As a copy starts, with nothing saved: new accounts wait for approval, and email logins are off, so nobody can
-        set one up yet. The login page offers none and says nothing of approval; Settings → Users says how each stands."""
+        set one up yet. The login page offers none and says nothing of approval; Settings → Users & permissions says how each stands."""
         self.assertEqual((hosting.FIELDS['email_approval'][0], hosting.FIELDS['email_logins'][0]), (True, False))
         hosting.file().unlink()
         self.assertEqual((hosting.load()['email_approval'], hosting.load()['email_logins'], logins.approval(), logins.on()), (True, False, True, False))
@@ -71,7 +71,7 @@ class SwitchTests(ApprovalBase):
         self.assertNotIn('approves it', page)
         self.client.force_login(self.it)
         self.client.cookies[cookie('editing')] = ''
-        users = self.client.get('/settings/users/').content.decode()
+        users = self.client.get('/settings/').content.decode()
         self.assertIn('<span class="tag off">Disabled</span>', users.split('<tr class="under" id="permsemail"')[0].rsplit('<tr', 1)[1])        # (the Email logins row)
         self.assertIn('<span class="permflag on">', users.split('id="permsemail"')[1])
         self.assertIn('New accounts wait for approval</span><span class="sr">: yes</span>', users)
@@ -81,7 +81,7 @@ class SwitchTests(ApprovalBase):
         self.assertFalse(hosting.load()['email_approval'])
         self.client.force_login(self.it)
         self.client.cookies[cookie('editing')] = '1'
-        page = self.client.get('/settings/users/').content.decode()
+        page = self.client.get('/settings/').content.decode()
         self.assertIn('name="email_approval"', page.split('id="permsemail"')[1])           # (in the Email logins row's window)
         self.assertIn('Enter your password', self.users(email_approval='on'))
         self.assertFalse(hosting.load()['email_approval'])
@@ -168,7 +168,7 @@ class SettingUpTests(ApprovalBase):
         self.assertEqual(self.client.get(f'/media/{held}').status_code, 404)                     # People, but not Settings
         self.client.force_login(self.it)
         self.assertEqual(self.client.get(f'/media/{held}').status_code, 200)
-        page = self.client.get('/settings/users/').content.decode()
+        page = self.client.get('/settings/').content.decode()
         self.assertIn(f'src="/media/{held}"', page.split('id="waiting"')[1])
 
     def test_empty_boxes_hold_nothing_and_the_photo_people_has_stays(self):
@@ -296,10 +296,10 @@ class ApproveTests(ApprovalBase):
             logins.sync()
         one = self.waits(self.bob, first='Robert')
         self.client.force_login(self.it)
-        self.assertNotContains(self.client.get('/settings/users/'), 'Approve all')          # (one: its own Approve)
+        self.assertNotContains(self.client.get('/settings/'), 'Approve all')          # (one: its own Approve)
         two = self.waits(cal)
         self.client.force_login(self.it)
-        page = self.client.get('/settings/users/')
+        page = self.client.get('/settings/')
         self.assertContains(page, 'Approve all</button>')
         self.assertEqual([w.pk for w in page.context['waiting']], [one.pk, two.pk])           # (the longest waiting first)
         said = self.decide(approve=self.approve_all())
@@ -307,7 +307,7 @@ class ApproveTests(ApprovalBase):
         self.assertFalse(Account.objects.exclude(waiting=None).exists())
         self.bob.refresh_from_db()
         self.assertEqual(self.bob.first_name, 'Robert')
-        self.assertNotContains(self.client.get('/settings/users/'), 'id="waiting"')            # (the list goes once nobody waits)
+        self.assertNotContains(self.client.get('/settings/'), 'id="waiting"')            # (the list goes once nobody waits)
 
     def test_approve_all_approves_exactly_those_the_page_drew(self):
         cal = Person.objects.create(first_name='Cal', last_name='Ruiz')           # cruiz@school.example
@@ -323,7 +323,7 @@ class ApproveTests(ApprovalBase):
         self.assertEqual((self.account_of(self.bob).waiting, self.account_of(cal).waiting), (None, None))
         self.assertIsNotNone(self.account_of(dee).waiting)          # (never seen: she waits, for the admin to see)
         self.client.force_login(self.it)
-        self.assertEqual([w.person for w in self.client.get('/settings/users/').context['waiting']], [dee])
+        self.assertEqual([w.person for w in self.client.get('/settings/').context['waiting']], [dee])
 
     def test_no_press_acts_on_a_request_set_up_again_since_the_page_was_drawn(self):
         self.waits(self.bob, first='Robert')
@@ -383,9 +383,9 @@ class ApproveTests(ApprovalBase):
         self.assertEqual((said['ok'], 'Incorrect password' in said['message']), (False, True))
         self.staff_may(people='edit')
         self.client.force_login(self.viewer)
-        self.assertEqual(self.client.post('/settings/users/approvals/', {'approve': self.token(self.bob), 'confirm-password': 'x'}).status_code, 403)
+        self.assertEqual(self.client.post('/settings/approvals/', {'approve': self.token(self.bob), 'confirm-password': 'x'}).status_code, 403)
         self.client.force_login(self.it)
-        self.assertEqual(self.client.get('/settings/users/approvals/').status_code, 405)
+        self.assertEqual(self.client.get('/settings/approvals/').status_code, 405)
         for sent in ('nobody', str(account.pk), f'{account.pk}.xyz', 'all', ''):          # (an account by its id alone, or anything else, is no request drawn)
             said = self.decide(approve=sent)
             self.assertEqual((said['ok'], said['message']), (False, 'Nothing to approve or deny was sent. Reload the page, then try again.'), sent)
@@ -393,7 +393,7 @@ class ApproveTests(ApprovalBase):
         self.assertEqual(said['ok'], False, said)
         self.assertIn('Nobody is waiting for approval there now', self.decide(approve=f'{self.viewer.pk}.{"0" * 16}')['message'])
         self.assertIsNotNone(self.account_of(self.bob).waiting)
-        self.assertEqual(self.client.post('/settings/users/approvals/', {'approve': self.token(self.bob), 'confirm-password': 'x'},
+        self.assertEqual(self.client.post('/settings/approvals/', {'approve': self.token(self.bob), 'confirm-password': 'x'},
                                           headers=self.fetch).json()['ok'], True)       # (and with it, in)
 
     def test_an_address_taken_meanwhile_is_not_approved_and_says_so(self):
@@ -404,7 +404,7 @@ class ApproveTests(ApprovalBase):
         other = self.waits(cal, first='Calvin')
         Person.objects.filter(pk=self.garner.pk).update(email='bob@school.example')       # (an admin gives it to another meanwhile)
         self.client.force_login(self.it)
-        page = self.client.get('/settings/users/')
+        page = self.client.get('/settings/')
         self.assertContains(page, 'bob@school.example is someone else&#x27;s now')
         self.assertContains(page, f'name="approve" value="{self.token(self.bob)}" class="small" disabled title="bob@school.example is someone else')       # (nothing offered that cannot apply)
         card = self.client.get(f'/people/{self.bob.pk}/').content.decode().split('id="login"')[1]
@@ -449,7 +449,7 @@ class NoPowersForAClaimTests(ApprovalBase):
         self.waits(self.bob, first='Mallory')
         self.waits(cal)
         self.client.force_login(self.it)
-        rows = self.client.get('/settings/users/').content.decode().split('id="waiting"')[1].split('</section>')[0].split('<tr>')
+        rows = self.client.get('/settings/').content.decode().split('id="waiting"')[1].split('</section>')[0].split('<tr>')
         ours, theirs = (next(row for row in rows if address in row.replace('<wbr>', '')) for address in ('big.bob@school.example', 'cruiz@school.example'))
         self.assertIn('>Custom permissions</span>', ours)
         self.assertIn('Their login has Custom permissions.', ours)                      # (said as Approve asks, too)
@@ -473,7 +473,7 @@ class NoPowersForAClaimTests(ApprovalBase):
         settings = "Big Bob's login has Settings, an admin's powers, which approving would hand to whoever set it up. Take Settings off their login (their page), then approve."
         files = 'Cal Ruiz manages the files of Northgate, which approving would hand to whoever set up their account. Take them off as a manager, then approve.'
         self.client.force_login(self.it)
-        rows = self.client.get('/settings/users/').content.decode().split('id="waiting"')[1].split('</section>')[0].replace('&#x27;', "'")
+        rows = self.client.get('/settings/').content.decode().split('id="waiting"')[1].split('</section>')[0].replace('&#x27;', "'")
         for said, person in ((settings, self.bob), (files, cal)):
             self.assertIn(f'name="approve" value="{self.token(person)}" class="small" disabled title="{said}"', rows)          # (said on its row, Approve greyed)
         card = self.client.get(f'/people/{self.bob.pk}/').content.decode().split('id="login"')[1].replace('&#x27;', "'")
@@ -510,7 +510,7 @@ class DenyTests(ApprovalBase):
     def test_the_dialogs_ask_first_and_take_the_password(self):
         self.waits(self.bob)
         self.client.force_login(self.it)
-        page = self.client.get('/settings/users/').content.decode().split('id="waiting"')[1].split('</section>')[0]
+        page = self.client.get('/settings/').content.decode().split('id="waiting"')[1].split('</section>')[0]
         self.assertIn(f'name="deny" value="{self.token(self.bob)}" class="small danger" data-ask-password data-ask-title="Deny big.bob@school.example?"', page)
         self.assertIn('data-ask="What they entered is discarded, and the address can be set up again."', page)
         self.assertIn(f'name="approve" value="{self.token(self.bob)}" class="small" data-ask-password', page)
@@ -523,7 +523,7 @@ class EdgesTests(ApprovalBase):
         self.assertIsNotNone(self.account_of(self.bob).waiting)
         self.assertContains(self.log_in('big.bob@school.example', 'Garden-Lamp-71'), 'waiting for approval')
         self.client.force_login(self.it)
-        page = self.client.get('/settings/users/')
+        page = self.client.get('/settings/')
         self.assertEqual([w.pk for w in page.context['waiting']], [account.pk])
         self.assertContains(page, '1 still waiting, above, until an admin decides.')
         hosting.save({'email_logins': False})               # (nor do email logins turned off and on again)
@@ -569,7 +569,7 @@ class EdgesTests(ApprovalBase):
         self.waits(self.bob, first='Robert')
         Person.objects.filter(pk=self.bob.pk).update(first_name='Bobby', phone='555-9999')           # (an admin, or an import, meanwhile)
         self.client.force_login(self.it)
-        row = self.client.get('/settings/users/').content.decode().split('id="waiting"')[1].split('</section>')[0]
+        row = self.client.get('/settings/').content.decode().split('id="waiting"')[1].split('</section>')[0]
         self.assertIn('First name: <span class="quiet">Bobby</span>', row)
         self.assertIn('<b>Robert</b>', row)
         self.assertNotIn('555-9999', row)                 # (not theirs to change: left as People has it)
@@ -590,7 +590,7 @@ class EdgesTests(ApprovalBase):
             Person.objects.filter(pk=self.bob.pk).update(email='', first_name='')          # (no address of their own now: parked)
             logins.sync()
         self.client.force_login(self.it)
-        self.assertContains(self.client.get('/settings/users/'), 'They have no address to log in with now')
+        self.assertContains(self.client.get('/settings/'), 'They have no address to log in with now')
         said = self.decide(approve=self.token(self.bob))
         self.assertEqual((said['ok'], 'Bob has no address to log in with now' in said['message']), (False, True), said)
         said = self.decide(deny=self.token(self.bob))                 # (Deny always can)
@@ -603,12 +603,12 @@ class EdgesTests(ApprovalBase):
         self.assertEqual((found()['line'], found()['cannot']), ('5th grade · Waiting for approval', True))          # (listed muted, with why)
         theirs = paths.place_path('building', building.pk, paths.Known())
         said = self.client.post(theirs, {f'b{building.pk}-add': f'p{self.bob.pk}'}, headers=self.fetch).json()
-        self.assertEqual((said['ok'], said['message'].endswith('Big Bob is waiting for approval (Settings → Users): add them once approved.')), (False, True), said)
+        self.assertEqual((said['ok'], said['message'].endswith('Big Bob is waiting for approval (Settings → Users & permissions): add them once approved.')), (False, True), said)
         self.assertFalse(building.managers.exists())
         building.managers.add(self.bob)                     # (one made a manager otherwise: their chip says how they stand)
         self.client.cookies[cookie('editing')] = '1'
         chip = next(m for m in self.client.get(theirs).context['managers'] if m['key'] == f'p{self.bob.pk}')
-        self.assertEqual(chip['says'], "Big Bob's account is waiting for approval (Settings → Users): they can manage these files once it is approved.")
+        self.assertEqual(chip['says'], "Big Bob's account is waiting for approval (Settings → Users & permissions): they can manage these files once it is approved.")
         self.assertFalse(self.decide(approve=self.token(self.bob))['ok'])          # (nor is it approved while it manages them: NoPowersForAClaimTests)
         building.managers.remove(self.bob)
         self.assertTrue(self.decide(approve=self.token(self.bob))['ok'])
@@ -623,10 +623,10 @@ class EdgesTests(ApprovalBase):
         self.assertIn('aria-label="Settings, 1 waiting for approval"><span class="ico">', page)
         self.assertIn('<b class="due" aria-hidden="true">1</b>', page)
         self.assertIn('<b class="due">1<span class="sr"> waiting for approval</span></b>', page)          # (in the account menu, on a phone)
-        settings = self.client.get('/settings/').content.decode()
-        users = settings.split('data-layer="section:/settings/users/"')[1].split('</a>')[0]
+        settings = self.client.get('/settings/buildings/').content.decode()
+        users = settings.split('data-layer="section:/settings/"')[1].split('</a>')[0]
         self.assertIn('<b class="due" title="1 waiting for approval">1', users)          # (Users, among the sections)
-        self.assertEqual(self.client.get('/settings/users/').context['emails']['waiting'], 1)
+        self.assertEqual(self.client.get('/settings/').context['emails']['waiting'], 1)
         self.staff_may(people='edit')
         self.client.force_login(self.viewer)
         self.assertNotContains(self.client.get('/people/'), 'class="due')
@@ -660,6 +660,6 @@ class EdgesTests(ApprovalBase):
             self.assertIn('Phone: <span class="quiet">none</span>', card)
             self.assertIn(f'form="approval" name="approve" value="{self.token(self.bob)}"', card)          # (this very request)
             self.assertIn(f'form="approval" name="deny" value="{self.token(self.bob)}"', card)
-            self.assertContains(page, 'action="/settings/users/approvals/" id="approval" data-answer')
+            self.assertContains(page, 'action="/settings/approvals/" id="approval" data-answer')
             self.assertNotIn('Reset password</button>', card)
             self.assertEqual(page.context['login']['stands'], 'waiting')

@@ -31,5 +31,7 @@ its icon (core.css).{% endcomment %}
       <button type="submit" form="asvcard">{% icon 'download' %} vCard</button>
       <label class="check"><input type="checkbox" name="photos" value="1" form="asvcard"> Include photos</label>
       <a href="{% narrowed export='google' %}">{% icon 'download' %} Google CSV</a>
-      <a href="{% narrowed export='outlook' %}">{% icon 'download' %} Outlook CSV</a>{% endif %}</div></details>{% endif %}
+      <a href="{% narrowed export='outlook' %}">{% icon 'download' %} Outlook CSV</a>{% endif %}
+      {% if catalog_file %}<hr><p>Every model with its picture, for another installation:</p>
+      <a href="{% url 'catalog_export' %}">{% icon 'download' %} Catalog file</a>{% endif %}</div></details>{% endif %}
 </div>

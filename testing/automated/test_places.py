@@ -835,9 +835,9 @@ class BuildingsTests(PlacesBase):
         alike = 'Bayside Middle School (Demo\uff09'             # (a full-width parenthesis: the same name, looked at)
         self.client.force_login(self.it)
         for sent in ({'newbuilding': alike}, {f'b{self.south.pk}-name': alike}, {'newbuilding': 'BAYSIDE MIDDLE SCHOOL (DEMO)'}):
-            said = self.client.post('/settings/', sent, headers=FETCH).json()
+            said = self.client.post('/settings/buildings/', sent, headers=FETCH).json()
             self.assertEqual((said['ok'], 'A building named "Bayside Middle School (Demo)" already exists' in said['message'] or 'already exists' in said['message']), (False, True), sent)
-        self.assertIn('and "Bayside Middle School (Demo\uff09" would be taken for it', self.client.post('/settings/', {'newbuilding': alike}, headers=FETCH).json()['message'])
+        self.assertIn('and "Bayside Middle School (Demo\uff09" would be taken for it', self.client.post('/settings/buildings/', {'newbuilding': alike}, headers=FETCH).json()['message'])
         with self.assertRaisesMessage(ValidationError, 'already exists'):
             Building(name=alike).full_clean()
         data = json.loads(json.dumps(mapfile.dump_building(self.south)))
@@ -847,7 +847,7 @@ class BuildingsTests(PlacesBase):
         self.assertEqual((Building.objects.filter(name=alike).exists(), self.path(f)), (False, address))        # (its address is its own still)
         # (Two of one name made before names were told apart so: each still changed in Settings, keeping its name.)
         twin = Building.objects.create(name='BAYSIDE MIDDLE SCHOOL (DEMO)')
-        said = self.client.post('/settings/', {f'b{twin.pk}-name': twin.name, f'b{twin.pk}-notes': 'The old one'}, headers=FETCH).json()
+        said = self.client.post('/settings/buildings/', {f'b{twin.pk}-name': twin.name, f'b{twin.pk}-notes': 'The old one'}, headers=FETCH).json()
         self.assertEqual((said['ok'], Building.objects.get(pk=twin.pk).notes), (True, 'The old one'), said)
 
     def test_a_name_is_kept_without_what_is_not_drawn_so_none_reads_as_another(self):
@@ -860,15 +860,15 @@ class BuildingsTests(PlacesBase):
         post = lambda url, **sent: self.client.post(url, sent, headers=FETCH).json()
         lab = Building.objects.create(name='Lab')
         for alike in ('La\u200bb', 'Lab\u200d', 'La\u00adb', '\u200fLab', 'L\x00ab'):          # (each read "Lab" exactly, and was a second building)
-            said = post('/settings/', newbuilding=alike)
+            said = post('/settings/buildings/', newbuilding=alike)
             self.assertEqual((said['ok'], 'A building named "Lab" already exists' in said['message']), (False, True), ascii(alike))
-        self.assertEqual(post('/settings/', newbuilding='\u200b')['message'], 'Enter a name for the building.')          # (nothing of it is drawn)
-        self.assertTrue(post('/settings/', **{'newbuilding': 'Gym\u200b \u202eAnnex', f'b{lab.pk}-newfloor': 'Up\u200bper'})['ok'])
+        self.assertEqual(post('/settings/buildings/', newbuilding='\u200b')['message'], 'Enter a name for the building.')          # (nothing of it is drawn)
+        self.assertTrue(post('/settings/buildings/', **{'newbuilding': 'Gym\u200b \u202eAnnex', f'b{lab.pk}-newfloor': 'Up\u200bper'})['ok'])
         self.assertEqual((Building.objects.filter(name='Gym Annex').count(), Floor.objects.filter(building=lab, name='Upper').count()), (1, 1))
         # One saved with such a character before is that name still, to a second given plainly; and is changed as it was.
         old = Building.objects.create(name='Sho\u200bp')
-        self.assertEqual(post('/settings/', newbuilding='Shop')['ok'], False)
-        self.assertTrue(post('/settings/', **{f'b{old.pk}-notes': 'By the gate'})['ok'])
+        self.assertEqual(post('/settings/buildings/', newbuilding='Shop')['ok'], False)
+        self.assertTrue(post('/settings/buildings/', **{f'b{old.pk}-notes': 'By the gate'})['ok'])
         self.assertEqual(Building.objects.get(pk=old.pk).notes, 'By the gate')
         data = json.loads(json.dumps(mapfile.dump_building(old)))          # (and its map file, as it was written, is taken)
         self.assertEqual(mapfile.load_building(data, replace=True).name, 'Sho\u200bp')
@@ -882,7 +882,7 @@ class BuildingsTests(PlacesBase):
         device = send('/api/devices/', {'floor': floor.pk, 'type': self.ap.pk, 'name': 'AP\u200b-1\u202e', 'x': 2, 'y': 2, 'model': 'Aruba AP\u200b-515'})
         self.assertEqual((room['number'], room['name'], device['name'], Product.objects.get(name__startswith='AP').name), ('1', 'Studio', 'AP-1', 'AP-515'))
         self.assertTrue(post('/settings/types/', **{'new-name': 'Kio\u200bsk'})['ok'])
-        self.assertTrue(post('/settings/roomtypes/', **{'newroomtype-name': 'Stu\u200bdio'})['ok'])
+        self.assertTrue(post('/settings/types/rooms/', **{'newroomtype-name': 'Stu\u200bdio'})['ok'])
         self.assertEqual((DeviceType.objects.filter(name='Kiosk').count(), RoomType.objects.filter(name='Studio').count()), (1, 1))
 
     def test_a_logins_own_buildings_come_first(self):
@@ -1048,6 +1048,13 @@ class BuildingsTests(PlacesBase):
                            ({f'b{self.south.pk}-add': 'p999999'}, 'no longer here'), ({f'b{self.south.pk}-add': 'a999999'}, 'no longer here')):
             said = self.client.post(theirs, sent, headers=FETCH).json()
             self.assertEqual((said['ok'], says in said['message']), (False, True), sent)
+        # Nor a login given the Guest preset, which anyone could be: it manages no files, and Add a manager does not offer it.
+        from inventory.models import Account, Role
+        wanderer = get_user_model().objects.create_user('front-desk-guest', password='x')
+        Account.objects.create(user=wanderer, role=Role.objects.get(key='guest'))
+        said = self.client.post(theirs, {f'b{self.south.pk}-add': f'a{wanderer.pk}'}, headers=FETCH).json()
+        self.assertEqual((said['ok'], 'front-desk-guest has the Guest permissions, which manage no files' in said['message']), (False, True), said)
+        self.assertEqual([f['key'] for f in self.client.get('/api/managers/?q=front').json()['found']], [])
         hosting.save({'email_logins': False})
         sam = Person.objects.create(first_name='Sam', last_name='Rowe')
         said = self.client.post(theirs, {f'b{self.south.pk}-add': f'p{sam.pk}'}, headers=FETCH).json()
@@ -1100,7 +1107,7 @@ class BuildingsTests(PlacesBase):
         self.assertTrue(Path(f.file.path).exists())
         Room.objects.filter(floor__building=again).delete()             # (its rooms gone, its files are still in its directory)
         self.client.force_login(self.it)
-        said = self.client.post('/settings/', {f'b{again.pk}-remove': 'on'}, headers=FETCH).json()
+        said = self.client.post('/settings/buildings/', {f'b{again.pk}-remove': 'on'}, headers=FETCH).json()
         self.assertEqual((said['ok'], 'files or folders in its directory' in said['message']), (False, True), said)
 
 
@@ -1111,7 +1118,7 @@ class MyFilesTests(PlacesBase):
 
     def users(self, **sent):
         self.client.force_login(self.it)
-        return self.client.post('/settings/users/', {**sent, 'confirm-password': 'x'}, headers=FETCH).json()
+        return self.client.post('/settings/', {**sent, 'confirm-password': 'x'}, headers=FETCH).json()
 
     def test_every_login_but_the_guest_may_have_them_at_its_own_address(self):
         _, desk = self.role('Desk', downloads='view', own_files=True)
@@ -1133,7 +1140,7 @@ class MyFilesTests(PlacesBase):
         other = get_user_model().objects.create_user('second-admin', password='x', is_staff=True, is_superuser=True)
         self.client.force_login(self.it)
         self.client.cookies[cookie('editing')] = '1'
-        page = self.client.get('/settings/users/').content.decode()
+        page = self.client.get('/settings/').content.decode()
         import re
         boxes = lambda name: re.findall(rf'<input [^>]*name="user{self.it.pk}-p-{name}"[^>]*>', page)
         self.assertEqual([('disabled' in box) for box in boxes('own_files')], [False])          # (in its own window too, the rest fixed)
@@ -1144,9 +1151,9 @@ class MyFilesTests(PlacesBase):
         for user in (other, self.it):
             user = get_user_model().objects.get(pk=user.pk)
             self.assertEqual((access.kind(user), access.has_my_files(user), Account.objects.get(user=user).role), ('admin', True, None))
-        self.client.post('/settings/users/', {f'user{other.pk}-role': 'admin', f'user{other.pk}-p-own_files': '', 'confirm-password': 'x'}, headers=FETCH)
+        self.client.post('/settings/', {f'user{other.pk}-role': 'admin', f'user{other.pk}-p-own_files': '', 'confirm-password': 'x'}, headers=FETCH)
         self.assertFalse(access.has_my_files(get_user_model().objects.get(pk=other.pk)))
-        said = self.client.post('/settings/users/', {f'user{other.pk}-role': 'admin', f'user{other.pk}-p-own_files': 'on'}, headers=FETCH).json()
+        said = self.client.post('/settings/', {f'user{other.pk}-role': 'admin', f'user{other.pk}-p-own_files': 'on'}, headers=FETCH).json()
         self.assertEqual(said.get('password'), True)                         # (a change to what a login may do: the admin's password first)
 
     def test_turned_off_its_files_are_kept_out_of_its_sight_for_the_admins(self):
@@ -1177,12 +1184,12 @@ class MyFilesTests(PlacesBase):
         Folder.objects.create(name='Old', account=desk)
         self.client.force_login(self.it)
         sent = {'user': [desk.pk], f'user{desk.pk}-remove': 'on', 'confirm-password': 'x'}
-        said = self.client.post('/settings/users/', sent, headers=FETCH).json()
+        said = self.client.post('/settings/', sent, headers=FETCH).json()
         self.assertEqual((said['ok'], f'desk still has 1 file and 1 folder in its My files (/downloads/accounts/{desk.pk}/ in Downloads)' in said['message']), (False, True), said)
         self.assertTrue(get_user_model().objects.filter(pk=desk.pk).exists())
         f.delete()
         Folder.objects.filter(account=desk).delete()
-        self.assertTrue(self.client.post('/settings/users/', sent, headers=FETCH).json()['ok'])
+        self.assertTrue(self.client.post('/settings/', sent, headers=FETCH).json()['ok'])
         self.assertFalse(get_user_model().objects.filter(pk=desk.pk).exists())
 
     def test_a_persons_folders_count_as_their_files_do_when_they_are_deleted_or_merged(self):
@@ -1320,8 +1327,8 @@ class UsersTests(PlacesBase):
     def test_an_accounts_files_lead_an_admin_to_its_row_in_settings(self):
         self.file('Scan.pdf', account=self.desk)
         page = self.get(self.it, paths.place_path('account', self.desk.pk, paths.Known()))
-        self.assertContains(page, f'href="/settings/users/#account{self.desk.pk}">Open in Settings')
-        self.assertContains(self.get(self.it, '/settings/users/'), f'id="account{self.desk.pk}"')
+        self.assertContains(page, f'href="/settings/#account{self.desk.pk}">Open in Settings')
+        self.assertContains(self.get(self.it, '/settings/'), f'id="account{self.desk.pk}"')
 
     def test_a_save_that_takes_the_last_of_it_away_draws_the_page_where_downloads_opens(self):
         first, second = self.file('One.pdf', person=self.jane), self.file('Two.pdf', person=self.jane)
@@ -1567,10 +1574,10 @@ class FoldersInTheListTests(PlacesBase):
         page = self.client.get('/downloads/').content.decode()
         self.assertRegex(page, rf'(?s)name="o{self.a.pk}-in"[^>]*></label>\s*<div class="fields reachbox inrow">.*?</div>\s*</div><small>1 file</small>')          # (under its boxes, the folder it is in and its access side by side, as it is under its name when read)
 
-    def test_the_owners_example_a_tag_filters_through_the_folders(self):
+    def test_the_owners_example_a_tag_lists_what_carries_it_through_the_folders(self):
         """At the top of General, 1.file tagged boop, and a folder with no tag, folder 1, holding 2.file tagged
-        boop: choosing boop lists 1.file and folder 1, which says it holds 1 file tagged boop; folder 1 opened, the tag
-        still on, lists 2.file."""
+        boop: choosing boop lists 1.file and 2.file, the second saying it is in folder 1, and no folder (a tag is its
+        file's own, as a Mac's Finder has it: folder 1 carries none); folder 1 opened, the tag still on, lists 2.file."""
         boop = Tag.objects.create(name='boop')
         self.file('1.file').tags.add(boop)
         folder_1 = Folder.objects.create(name='folder 1')
@@ -1578,13 +1585,13 @@ class FoldersInTheListTests(PlacesBase):
         self.file('3.file', folder=Folder.objects.create(name='folder 2'))          # (a folder with no file tagged boop: left out)
         self.file('4.file')
         page = self.get(self.it, f'/downloads/?tag={boop.pk}')
-        self.assertEqual(([(o.name, o.held, o.url) for o in page.context['folder_rows']], [f.filename for f in page.context['rows']]),
-                         ([('folder 1', '1 file tagged boop', f'/downloads/folder%201/?tag={boop.pk}')], ['1.file']))
-        self.assertContains(page, '<b>1</b> folder · <b>1</b> file')
-        self.assertEqual([(c['name'], c['n']) for c in [page.context['stack']['head']]], [('boop', 2)])          # (counted in what is open and every folder under it)
+        self.assertEqual((page.context['folder_rows'], [(f.filename, f.folder_said) for f in page.context['rows']]), ([], [('1.file', ''), ('2.file', 'folder 1')]))          # (where each is: nothing for one in what is open)
+        self.assertContains(page, '<b>2</b> files')
+        self.assertContains(page, '<small>In folder 1</small>')
+        self.assertEqual([(c['name'], c['n']) for c in [page.context['stack']['head']]], [('boop', 2)])          # (counted in what is open and every folder under it: what is listed)
         page = self.get(self.it, f'/downloads/folder%201/?tag={boop.pk}').context
-        self.assertEqual(([o.name for o in page['folder_rows']], [f.filename for f in page['rows']], page['stack']['head']['name'], [line['name'] for line in page['stack']['up']]),
-                         ([], ['2.file'], 'boop', ['General', 'folder 1']))
+        self.assertEqual(([o.name for o in page['folder_rows']], [(f.filename, f.folder_said) for f in page['rows']], page['stack']['head']['name'], [line['name'] for line in page['stack']['up']]),
+                         ([], [('2.file', '')], 'boop', ['General', 'folder 1']))
         page = self.get(self.it, f'/downloads/folder%202/?tag={boop.pk}')            # (asked for where none carries it: nothing listed, and said so)
         self.assertEqual((page.context['folder_rows'], page.context['rows']), ([], []))
         self.assertContains(page, 'Nothing here is tagged boop')
@@ -1704,9 +1711,11 @@ class FolderTagsTests(PlacesBase):
         self.file('3.file', folder=Folder.objects.create(name='folder 2'))            # (nothing of boop in it: left out)
         page = self.get(self.it, f'/downloads/?tag={boop.pk}')
         rows = [(o.name, o.held, o.url) for o in page.context['folder_rows']]
-        self.assertEqual(rows, [('folder 1', '1 file and 1 folder tagged boop', f'/downloads/folder%201/?tag={boop.pk}'), ('Projects', '1 file', '/downloads/Projects/')])
-        self.assertEqual([f.filename for f in page.context['rows']], ['1.file'])
-        self.assertContains(page, '<b>2</b> folders · <b>1</b> file')
+        # (Every folder that carries it, wherever under what is open, each opened plainly and saying where it is; folder 1,
+        # which only holds what carries it, is not listed, and what it holds is.)
+        self.assertEqual(rows, [('Inner', 'In folder 1 · 0 files', '/downloads/folder%201/Inner/'), ('Projects', '1 file', '/downloads/Projects/')])
+        self.assertEqual([(f.filename, f.folder_said) for f in page.context['rows']], [('1.file', ''), ('2.file', 'folder 1')])
+        self.assertContains(page, '<b>2</b> folders · <b>2</b> files')
         head = page.context['stack']['head']
         self.assertEqual((head['name'], head['sub']), ('boop', '2 files and 2 folders'))          # (each file and folder once)
         tags = next(r for r in self.get(self.it, '/downloads/').context['under'] if r['title'] == 'Tags')
@@ -1795,7 +1804,7 @@ class FrontTagsTests(PlacesBase):
         theirs = {c['name']: c['url'] for c in page.context['under'][0]['rows']}
         self.assertEqual(theirs['Bo Baker'], f'{paths.place_path("person", b.pk, self.known)}?tag={boop_b.pk}')
         opened = self.get(self.it, theirs['Bo Baker']).context
-        self.assertEqual((opened['tag'], opened['stack']['head']['name'], [(o.name, o.held) for o in opened['folder_rows']]), (boop_b, 'boop', [('Lessons', '1 file tagged boop')]))
+        self.assertEqual((opened['tag'], opened['stack']['head']['name'], opened['folder_rows'], [(f.filename, f.folder_said) for f in opened['rows']]), (boop_b, 'boop', [], [('2.file', 'Lessons')]))
         # A building chosen: its people's files alone (Cy is based elsewhere), and so their tags.
         self.assertEqual(self.panel(f'/downloads/people/?building={self.north.pk}')[2][-1], ('Tags', [('boop', 2)]))
         self.assertEqual(self.panel(f'/downloads/people/?building={self.north.pk}&tagged=boop'),
@@ -1872,7 +1881,8 @@ class FrontTagsTests(PlacesBase):
         self.assertEqual([f.filename for f in page['rows']], ['a.pdf', 'b.pdf', 'c.pdf'])
         url = next(c['url'] for c in page['under'][0]['rows'] if c['name'] == 'Southside')
         self.assertEqual(url, f'{paths.place_path("building", self.south.pk, self.known)}?tag={forms_s.pk}')
-        self.assertEqual([(o.name, o.held) for o in self.get(self.it, url).context['folder_rows']], [('HR', '1 file tagged forms')])
+        opened = self.get(self.it, url).context
+        self.assertEqual((opened['folder_rows'], [(f.filename, f.folder_said) for f in opened['rows']]), ([], [('b.pdf', 'HR')]))
         # A reader, shown Lakeview's directory not at all: its tags are not among them, nor counted.
         _, reader = self.role('Readers', downloads='view')
         self.assertEqual(self.panel('/downloads/buildings/', reader)[2][-1], ('Tags', [('Forms', 2)]))          # (one each: the first made names it)
@@ -2012,7 +2022,7 @@ class OneSaveTests(PlacesBase):
         self.assertIn('data-drop="HR"', head('/downloads/HR/?q=deep'))                # (a search lists what is deeper: carried onto it, moved up into it)
         self.assertIn('data-drop=""', head('/downloads/?q=deep'))
 
-    def test_under_a_tag_a_folder_holding_matches_has_their_size_and_one_carrying_it_its_whole(self):
+    def test_under_a_tag_a_folder_carrying_it_has_its_whole_size_and_one_that_only_holds_matches_is_not_listed(self):
         boop = Tag.objects.create(name='boop')
         holder, carrier = Folder.objects.create(name='Holder'), Folder.objects.create(name='Carrier')
         carrier.tags.add(boop)
@@ -2028,9 +2038,11 @@ class OneSaveTests(PlacesBase):
         downloads.take(upload('out-tagged.file', b'x' * 5), self.it, folder=outer).tags.add(boop)
         downloads.take(upload('out-plain.file', b'x' * 1000), self.it, folder=outer)
         rows = lambda address: [(o.name, o.size) for o in self.get(self.it, address).context['folder_rows']]
-        self.assertEqual(rows(f'/downloads/?tag={boop.pk}&sort=-size'), [('Carrier', 100), ('Outer', 35), ('Holder', 30)])
+        self.assertEqual(rows(f'/downloads/?tag={boop.pk}&sort=-size'), [('Carrier', 100), ('Inner', 30)])
+        files = lambda address: [(f.filename, f.size, f.folder_said) for f in self.get(self.it, address).context['rows']]
+        self.assertEqual(files(f'/downloads/?tag={boop.pk}&sort=-size'), [('match.file', 30, 'Holder'), ('in-tagged.file', 20, 'Outer / Inner'), ('out-tagged.file', 5, 'Outer')])          # (each file that carries it, once, with where it is)
         self.assertEqual(rows('/downloads/?sort=-size'), [('Outer', 1035), ('Holder', 530), ('Carrier', 100)])
         self.client.cookies[cookie('editing')] = '1'            # (with Edit on too: each row with what goes with it, deleted)
         page = self.client.get(f'/downloads/?tag={boop.pk}&sort=-size')
         self.assertEqual([(o.name, o.size, o.held, o.counted.rpartition(':')[0]) for o in page.context['folder_rows']],
-                         [('Carrier', 100, '2 files', '2:0'), ('Outer', 35, '2 files and 1 folder tagged boop', '4:1'), ('Holder', 30, '1 file tagged boop', '2:0')])
+                         [('Carrier', 100, '2 files', '2:0'), ('Inner', 30, 'In Outer · 2 files', '2:0')])

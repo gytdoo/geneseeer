@@ -235,8 +235,8 @@ reaches Geneseeer but through the proxy.
 
 ### 4. Check it
 
-To check, open Settings → Server at the HTTPS address. The tag beside HTTPS reads **In use (through a reverse
-proxy)**, and Settings → Users (**Active in the last 15 minutes**) shows your own address. If it shows the proxy's
+To check, open Settings → Server at the HTTPS address. The tag beside HTTPS reads **In use (through a reverse proxy)**,
+and Settings → Users & permissions (**Active in the last 15 minutes**) shows your own address. If it shows the proxy's
 address, the proxy is not passing on `X-Forwarded-For`, and every visitor shares one address and one limit on failed
 logins. Then download a file larger than 1 GB to a laptop on Wi-Fi: it should arrive whole.
 
@@ -287,8 +287,9 @@ to another address, or is not in DNS.
 
 **Address for links**, beside it, is what Copy link puts before a file's address (such as `https://maps.example.org`),
 for links sent out of the network; empty, the address the page is open at. It is http:// or https://, a host name or
-an IP address, and a port if it needs one, and nothing else; changing it asks for the admin's password. It changes
-nothing about where the server listens.
+an IP address, and a port if it needs one, and nothing else; changing it asks for the admin's password. Its name
+must be one this server answers to (its own, or one of **Extra names**), or every link copied would be refused: Save
+says so. It changes nothing about where the server listens.
 
 ## Moving to another server
 

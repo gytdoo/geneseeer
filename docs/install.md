@@ -80,8 +80,9 @@ installation up in one of two ways:
 - **Create the admin account:** it is created and logged in. The map of a new installation then shows how to begin:
   add a building, draw its rooms, place devices.
 - **Restore a backup** (an installation moving from another server): drop the `.zip` downloaded from Settings →
-  Backups on the page, or choose it (a bare `db.sqlite3` too), up to 250 MB. It is restored as **Upload and restore**
-  restores one (see [Backups](backups.md)), and you then log in with an account from it. A backup with no admin
+  Backups on the page, or choose it (a bare `db.sqlite3` too), up to 250 MB. It is restored at once, as a backup
+  uploaded on Settings → Backups is from its page (see [Backups](backups.md)), and you then log in with an account from
+  it. A backup with no admin
   account leaves the page there, to create one.
 
 <p align="center">
@@ -120,8 +121,8 @@ To start the server on boot, see [The system service](server.md#the-system-servi
 | `./geneseeer restart` / `stop` | Restarts or stops the running server |
 | `./geneseeer login NAME [--admin]` | Creates an account or resets its password. `--admin` makes it an admin; otherwise an existing account keeps what it may do, and a new one has the email logins' permissions |
 | `./geneseeer update [--check] [--yes]` | Installs the latest release from the update address and restarts the server into it (the binary only). It names the address and asks first; `--yes` skips the question, `--check` only reports whether there is a newer release |
-| `./geneseeer backup` | Creates a backup now |
-| `./geneseeer restore FILE` | Restores a backup: a downloaded `.zip`, a bare `db.sqlite3`, a backup folder, or the name of one of this installation's backups. The current data is backed up first. Stop the server first. The backup's own settings come with it (its name and look, Settings → Users, the time zone); with `--with-settings`, its server settings too (port, names, HTTPS, update address; never Listen on or Proxy address): for a server put back in the old one's place |
+| `./geneseeer backup` | Backs up now; where nothing has changed since the newest backup, that one is marked Manual instead |
+| `./geneseeer restore FILE` | Restores a backup: a downloaded `.zip`, a bare `db.sqlite3`, a backup folder, or the name of one of this installation's backups. The current data is backed up first. Stop the server first. The backup's own settings come with it (its name and look, Settings → Users & permissions with its admin upload limits, the time zone); with `--with-settings`, its server settings too (port, names, HTTPS, update address; never Listen on or Proxy address): for a server put back in the old one's place |
 | `./geneseeer map export BUILDING FILE` | Exports a building to a map file |
 | `./geneseeer map import FILE [--replace]` | Imports a building from a map file |
 | `./geneseeer catalog export FILE` / `import FILE` | Exports or imports the model catalog |
@@ -192,7 +193,7 @@ itself.
 - To move from the source tree to the binary, copy `data/` to `geneseeer-data/` beside the binary.
 
 The binary contains only the program. Everything that belongs to an installation is in its data folder, and device
-models with their pictures travel between installations as catalog files (Settings → Files).
+models with their pictures travel between installations as catalog files (exported and imported on Inventory).
 [Development](development.md#building-the-binary) says how it is built and checked.
 
 ### Updating the binary
@@ -223,7 +224,7 @@ Either way, the database is brought up to date when the new version starts, afte
 | `db.sqlite3.damaged-DATE` | A database that could not be read, set aside by a restore rather than written over. Delete it once nothing more is wanted from it |
 | `media/` | Pictures: tracing images, people's photos, model pictures, reference photos and the logo |
 | `files/` | Files kept to download ([Downloads](downloads.md)): drivers, installers, firmware, devices' own files, buildings' and people's files. Each is kept under a name of its own; the name it is downloaded as, its folder and its tags are in the database |
-| `backups/` | Backups (see [Backups](backups.md)), each laid out like this folder with a `backup.json` of its own: when and why it was taken, by which version and installation, what it holds, and its seal. `backups/.lock` lets backups and restores take turns, one at a time |
+| `backups/` | Backups (see [Backups](backups.md)), each laid out like this folder with a `backup.json` of its own: when and why it was taken, by which version and installation, what it holds, and its seal. Each also keeps every building as a map file (`maps/`), the models list (`models.json.gz`), and the pictures and files its database names, each with its SHA-256 (`contents.json.gz`); one that has not changed since the backup before is shared with it, as unchanged pictures and files are. A backup's `marks.json`, where there is one, says what has been said of it since: the type it was marked with, when it was last found to hold the data as it stands, whether it is marked Keep, its note, and the deleted files taken out of it once their time was up. `backups/.lock` lets backups and restores take turns, one at a time, and `backups/checked.json` says when each backup in each location was last verified and what was found wrong with it |
 | `hosting.json` | Settings: port, host names, HTTPS, updates, backups, logging in, files' access, and the name and colors |
 | `geneseeer.log`, `.log.1`, `.log.2` | The activity log: the current file (up to about 2 MB) and the two before it |
 | `downloads.log`, `.log.1` | Files downloaded or looked at, by logins and by their links, kept apart from the activity log so that however many there are they push nothing out of it, and read with it on Settings → Activity |

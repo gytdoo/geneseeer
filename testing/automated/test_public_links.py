@@ -1,5 +1,5 @@
 """Public links (inventory/links.py): a file's address is its link, and its access says who the link lets in (Public,
-Password, Signed in or Admins only), of its own or by its collection's default (Settings → Users), and, public or with
+Password, Signed in or Admins only), of its own or by its collection's default (Settings → Users & permissions), and, public or with
 a password, for the network alone or from anywhere. Someone not logged in is given a file only by its exact link, and
 for anything else the login page, the same answer for all of it; a login that may not see a file is given what its
 link gives anyone. Who may give a file which access; the owner's Share; the mark; what renaming a file with a link
@@ -189,7 +189,7 @@ class OutsidersTests(LinksBase):
         self.set(self.firmware, 'public')
         self.outsider()
         known, given = paths.Known(), set()
-        urls = ['/', '/inventory/', '/people/', '/downloads/', '/downloads/buildings/', '/downloads/models/', '/downloads/people/', '/settings/', '/settings/users/',
+        urls = ['/', '/inventory/', '/people/', '/downloads/', '/downloads/buildings/', '/downloads/models/', '/downloads/people/', '/settings/buildings/', '/settings/',
                 '/settings/server/', '/settings/activity/', '/api/search/?q=a', f'/api/devices/{self.ap1.pk}/', f'/api/floors/{self.floor.pk}/', '/mapfiles/',
                 f'/inventory/models/{self.model.pk}/', f'/people/{self.jane.pk}/']
         urls += [address for f in Download.objects.all() for address in (paths.file_path(f, known), paths.file_page(f, known))]
@@ -366,10 +366,12 @@ class WhoSetsTests(LinksBase):
         self.assertTrue(said['ok'], said)
         self.notes.refresh_from_db()
         self.assertEqual(self.notes.access, 'public')
-        Role.objects.filter(key='guest').update(downloads='edit')
+        Role.objects.filter(key='guest').update(downloads='edit')           # (as a copy might hold it: a guest manages nothing still)
         guest = access.set_guest(True)
-        said = self.save(guest, '/downloads/HR/', **{f'f{self.handbook.pk}-access': 'signed'})
-        self.assertEqual((said['ok'], said['message']), (False, 'A guest cannot change who can download a file.'))
+        self.client.force_login(guest)
+        self.client.post('/downloads/HR/', {f'f{self.handbook.pk}-access': 'signed'}, headers={'X-Requested-With': 'fetch'})
+        self.handbook.refresh_from_db()
+        self.assertEqual(self.handbook.access, '')
 
     def test_each_login_is_offered_what_it_may_give(self):
         _, keeper = self.role('Keepers', downloads='edit')
@@ -1031,10 +1033,10 @@ class NetworkTests(LinksBase):
 
     def test_settings_says_where_this_browser_is(self):
         self.client.force_login(self.it)
-        page = self.client.get('/settings/users/', REMOTE_ADDR=OUTSIDE).content.decode()
+        page = self.client.get('/settings/', REMOTE_ADDR=OUTSIDE).content.decode()
         self.assertIn('<span class="tag">You are outside</span>', page)
         self.assertIn(f'<span class="mono">{OUTSIDE}</span></p>', page)
-        self.assertIn('<span class="tag good">You are inside</span>', self.client.get('/settings/users/', REMOTE_ADDR=INSIDE).content.decode())
+        self.assertIn('<span class="tag good">You are inside</span>', self.client.get('/settings/', REMOTE_ADDR=INSIDE).content.decode())
 
 
 class ShareTests(LinksBase):
@@ -1146,12 +1148,12 @@ class DefaultsTests(LinksBase):
     def users(self, **fields):
         self.client.force_login(self.it)
         self.client.cookies[cookie('editing')] = '1'
-        return self.client.post('/settings/users/', fields, headers=FETCH).json()
+        return self.client.post('/settings/', fields, headers=FETCH).json()
 
     def test_settings_shows_each_default_and_how_many_follow_it(self):
         self.set(self.trip, 'signed')
         self.client.force_login(self.it)
-        rows = {d['key']: d for d in self.client.get('/settings/users/').context['file_access']}
+        rows = {d['key']: d for d in self.client.get('/settings/').context['file_access']}
         self.assertEqual({key: (d['value'], d['inside'], d['follow'], d['own']) for key, d in rows.items()},
                          {'access_general': ('public', False, 1, 0), 'access_buildings': ('public', False, 1, 1), 'access_gear': ('signed', False, 2, 0), 'access_own': ('signed', False, 1, 0)})
         self.assertEqual([at for at, *_ in rows['access_own']['choices']], ['public', 'signed'])          # (one's own files are never the admins' alone by default)

@@ -1218,6 +1218,23 @@ window.UI = Object.assign(window.UI, (() => {       // (with what stack.js gives
   // (plain http, other than on this machine), the text is copied the way such a page still may, from a box made for the
   // moment, and failing that it is shown, to copy by hand. data-share: Share, in My files, which makes the file public
   // as its link is copied (the link first, while the press still lets a page copy: what the server says comes after).
+  // What a copied link does is said where it was pressed, in a note that goes by itself (copiedNote), not under the bar.
+  let noteGoes = 0;
+  const copiedNote = (button, text) => {
+    document.querySelector('.copiednote')?.remove();
+    clearTimeout(noteGoes);
+    const note = Object.assign(document.createElement('div'), { className: 'copiednote', textContent: text });
+    note.setAttribute('aria-hidden', 'true');          // (said aloud once already: announce)
+    document.body.append(note);
+    const at = button.getBoundingClientRect(), gap = 6;
+    const left = Math.max(gap, Math.min(at.right - note.offsetWidth, innerWidth - note.offsetWidth - gap));
+    const below = at.bottom + gap + note.offsetHeight <= innerHeight;
+    note.style.left = `${Math.max(gap, left)}px`;
+    note.style.top = `${below ? at.bottom + gap : Math.max(gap, at.top - gap - note.offsetHeight)}px`;
+    const gone = () => note.remove();
+    noteGoes = setTimeout(() => { note.classList.add('going'); setTimeout(gone, window.UI.ms('--t-3')); }, window.UI.ms('--t-done') * 2);          // (two sentences to read: twice as long as the button's own tick)
+    addEventListener('scroll', gone, { once: true, capture: true });          // (it stands by the button: gone once the page moves under it)
+  };
   const byHand = (text) => {
     const box = Object.assign(document.createElement('textarea'), { value: text, readOnly: true, className: 'copybox' });
     document.body.append(box);
@@ -1230,6 +1247,7 @@ window.UI = Object.assign(window.UI, (() => {       // (with what stack.js gives
   document.addEventListener('click', async (e) => {
     const button = e.target.closest('button[data-copy]');
     if (!button) return;
+    if (button.closest('summary')) e.preventDefault();          // (a heading's own link: copied, not the level unfolded under it)
     const link = 'link' in button.dataset;
     const text = link ? new URL(button.dataset.copy, location.origin).href : button.dataset.copy;
     let copied = !navigator.clipboard && byHand(text);
@@ -1246,11 +1264,11 @@ window.UI = Object.assign(window.UI, (() => {       // (with what stack.js gives
     if (!copied) { window.tell?.(text, button.dataset.ask || (link ? 'Copy this link' : 'Copy this checksum')); return; }        // (the clipboard kept from the page: the text, said to be copied by hand)
     button.classList.add('done');
     announce(said);
-    if (link) document.dispatchEvent(new CustomEvent('editnote', { detail: { text: said } }));          // (said under the bar too, where a save says what it did)
+    if (link) copiedNote(button, said);          // (what the link does, said by the button for a moment)
     setTimeout(() => { button.classList.remove('done'); if (button.dataset.share) window.redraw?.(); }, window.UI.ms('--t-done'));       // (shared: drawn again, public, its Share now Copy link)
   });
 
-  // ---------- a permissions window (Settings → Users, a person's Login card) ----------
+  // ---------- a permissions window (Settings → Users & permissions, a person's Login card) ----------
   // The same for every login and every preset (permissions.py, _perms.html). A login's says which role it has:
   // choosing Admin or a preset shows that set of permissions, and changing any permission makes the login Custom (its
   // own), starting from what was shown, but for an admin's My files, its own switch. A preset's has Reset to default
@@ -1265,6 +1283,14 @@ window.UI = Object.assign(window.UI, (() => {       // (with what stack.js gives
       else if (c.type === 'number') c.value = values[field] ?? '';          // (a size in GB: empty is no limit)
       else c.checked = Boolean(values[field]);
     });
+  };
+  // What a window shows of what applies. A login's sizes, shown but for Admin and Guest (permissions.window).
+  const uploads = (scope) => {
+    // (an admin's sizes are the Admin upload limits; a login given the Guest preset adds no files)
+    const none = Boolean(scope.querySelector('[data-role][value=admin]:checked, [data-role][value=guest]:checked'));
+    scope.querySelectorAll('[data-uploads]').forEach((row) => { row.hidden = none; });
+    // (and a permission that does nothing without another, Exports without a list: shown once one of them is given)
+    scope.querySelectorAll('[data-needs]').forEach((row) => { row.hidden = !row.dataset.needs.split(' ').some((part) => scope.querySelector(`[data-perm=${part}]:checked:not([value=""])`)); });
   };
   const touched = (scope) => scope.closest('form')?.dispatchEvent(new Event('change', { bubbles: true }));       // (the page knows it has something to save)
   document.addEventListener('change', (e) => {
@@ -1283,12 +1309,14 @@ window.UI = Object.assign(window.UI, (() => {       // (with what stack.js gives
     const said = scope.closest('details')?.querySelector(':scope > summary [data-role-said]');
     const role = scope.querySelector('[data-role]:checked')?.closest('label')?.textContent.trim();
     if (said && role) said.textContent = `Permissions · ${role}`;
+    uploads(scope);
     touched(scope);
   });
   document.addEventListener('click', (e) => {
     const reset = e.target.closest('[data-perms] button[data-reset]');
     if (!reset) return;
     fillPerms(reset.closest('[data-perms]'), JSON.parse(reset.dataset.reset));
+    uploads(reset.closest('[data-perms]'));
     touched(reset);
   });
 
@@ -1602,7 +1630,7 @@ window.UI = Object.assign(window.UI, (() => {       // (with what stack.js gives
       return typing.closest('.pop')?.querySelector('button[name=adding]') || null;
     };
     // A form with no button of its own to press, or whose first is disabled (a model's page, one's own profile,
-    // Downloads' Buildings, the Server tab: the bar's Save stands outside it), is one Enter does nothing in, to a
+    // Downloads' Buildings, the Server page: the bar's Save stands outside it), is one Enter does nothing in, to a
     // browser, where it has more than one box. There Enter in a box is the Save all the same, as in any other box but an
     // Add form's (pressed). In a name that folds (FOLDS) no browser presses anything: what it would have pressed in a
     // box of one line is pressed here. (Heard on the window, after the page's own keys: a box that takes Enter itself, a

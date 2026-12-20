@@ -5,7 +5,7 @@
 Files to download, each in its place: drivers, installers and firmware for everyone who needs them, each building's,
 each model's and device's, and each login's own.
 
-![Downloads: general files with their tags, sizes, checksums and notes](screenshots/downloads.png)
+![Downloads: general files, each marked by its kind, with their tags, sizes, checksums and notes](screenshots/downloads.png)
 
 **On this page**
 
@@ -48,12 +48,12 @@ known of it (where it is, its tags, what it holds, its access, when it was added
 **About this folder**, so that its files come first.
 
 Files and folders carry **tags**, as a Mac's do: a name and one of seven colors, shown as a dot before it, any number
-to each. The tags carried in what is open (in it or in any folder under it) are listed in the panel, each with how
-many files and folders carry it, and are its filter: one chosen lists the files and the folders here that carry it,
-and the folders that hold one that does, however deep, each saying what under its name ("1 file and 1 folder tagged
-Forms"), its size being theirs. A folder that carries the tag is what was found, and opens plainly (its size all of
-it); one that holds what carries it opens with the tag kept, so the filter goes down with it, the tags listed being
-that folder's.
+to each. A tag belongs to the file or folder it is on: a folder's tag is not passed to what is in it, and a folder
+does not show the tags of what it holds. The tags carried in what is open (in it or in any folder under it) are listed
+in the panel, each with how many files and folders carry it. One chosen lists every file and folder that carries it,
+here and in the folders under this one, in one list, each saying where it is under its name ("In HR / Forms"). A
+folder listed is one that carries the tag itself, and opens plainly; one that only holds what carries it is not
+listed: its files are.
 
 A search lists every match in and under what is open, the folders whose names or tags match among them, each saying
 where it is. **Clear filters** lets go of the search and the tag together.
@@ -79,7 +79,8 @@ or a local account's icon, and chosen there by an admin with Edit on: **Add a ma
 typed (asked of the server, a few at a time): while email logins are on, anyone in People, who manages through their
 email login once they have set up their account (one not set up yet, or with no email login, is listed muted, with
 why, and can't be picked; a disabled login is shown as such), and the local accounts; while they are off, local
-accounts alone. An admin is never one: it manages every building's files already. Each one picked stands in the line
+accounts alone. An admin is never one: it manages every building's files already; nor is a login given the Guest
+preset, which manages no files (anyone can be the guest). Each one picked stands in the line
 at once, marked as added, its × taking it away again, and each × on one there takes them off, all with Save. The
 managers and the admins see it even empty; a manager given no General has Buildings alone.
 
@@ -157,9 +158,9 @@ for as long as that stays as it is. Each mark is an icon and a word.
 
 | Access | Its mark | Who its link lets in |
 |:---|:---|:---|
-| **Public** | A globe | Anyone with the link |
+| **Public** | A globe | Anyone with the link; and guests, where they are given Downloads ([Guests](#guests)) |
 | **Password** | A lock | Anyone with the link and its own password (8 characters or more), which everyone is asked for, admins too |
-| **Signed in** | A person | The logins that may see it, as the collections above say |
+| **Signed in** | A person | The logins that may see it, as the collections above say; never a guest |
 | **Admins only** | A shield | The admins, and nobody else sees it at all |
 
 ### Admins only
@@ -179,14 +180,16 @@ is no tag to it.
 Any of the four can be **in the network only** ("· in the network" after its word): then it is downloaded only from
 inside the network, by everyone, admins too. Outside it, a login that may see such a file is shown it muted, marked
 **In the network only**, without its preview, Download or Copy link, and its address says it is available inside the
-network only; a folder so is listed muted and not opened; anyone not logged in is asked to log in.
+network only; a folder so is listed muted and not opened; anyone not logged in is asked to log in. Nothing is let
+out of the network from outside it: there its **In the network only** box cannot be unticked, and choosing Default
+keeps it in.
 
 ### Defaults
 
 A file or a folder with no access of its own follows the nearest folder over it that has one, or else its collection's
-defaults (Settings → Users), as they are changed; and so, apart, with the network. As a copy starts, General and
-Buildings are public (a hidden building's files too, whose directory stays hidden), Devices & models and everyone's
-own files signed in (as roles start, only admins have Devices & models), and nothing in the network only.
+defaults (Settings → Users & permissions), as they are changed; and so, apart, with the network. As a copy starts,
+General and Buildings are public (a hidden building's files too, whose directory stays hidden), Devices & models and
+everyone's own files signed in (as roles start, only admins have Devices & models), and nothing in the network only.
 
 ### Changing the access
 
@@ -197,10 +200,11 @@ access; whoever manages the place (a building's managers, a login that manages G
 of My files) Public, Password or Signed in. What is kept in the network is let out of it (its switch turned off, a
 default's, or moved out of a folder kept there) only from inside it.
 
-**Copy link**, at the own level of a file or a folder and in its row, copies its whole address (after the **Address
-for links** on Settings → Server, where one is set; otherwise as the page was opened) and says what it does; in My
-files, **Share** on one of one's own files or folders that only logins have makes it public and copies its link, in
-one step.
+**Copy link**, at a file's own level and in its row, copies its whole address (after the **Address for links** on
+Settings → Server, where one is set; otherwise as the page was opened) and says what it does. With Edit off, the
+heading of what is open in the panel has its own, a small link button at its end: a folder's (in its row too), a collection's, a
+building's directory, a model's or a device's, or a tag chosen there, with the tag. In My files, **Share** on one of
+one's own files or folders that only logins have makes it public and copies its link, in one step.
 
 A collection or a place whose default is other than signed in wears its mark at its heading; a file or a folder whose
 access is not what it follows wears its own by its name (a folder made public itself, among the public files of
@@ -251,20 +255,60 @@ browser for ten minutes, and for four hours for a video or a recording already p
 
 </details>
 
+### Guests
+
+With guest access on and guests given Downloads (Settings → Users & permissions, the Guest row: **General**, or
+**Devices & models**), what is public is anyone's to look through, and a public folder's link opens it in Downloads
+itself. Someone not logged in who follows the address of a page a guest has (a public folder's, Downloads' own, a
+building's directory) comes in as a guest, as by **Continue as guest** on the login page, and has that page as any
+guest does: its folders, its search, its previews. The link is the folder's address and nothing more, so it stays good
+for as long as the folder is where it is and public.
+
+A guest is whoever asks to be one, so a guest has only:
+
+- the folders that are **Public**, as every folder over them is: by their own access, a folder's over them, or their
+  collection's default;
+- the files in those, and at the top of a place (General, a building's directory; given Devices & models, a model's
+  or a device's), that are **Public**, and those with a **Password** of their own, which is asked of a guest as of
+  anyone;
+- from outside the network, none of it that is kept [in the network only](#in-the-network-only): to a guest there, it
+  is not there at all.
+
+What is for people **signed in** is never a guest's: not listed, not counted, not found by a search, and nothing at
+its address, whose page offers **Log in** and comes back to it. Nor is a folder with a password, or anything in a
+folder that is not public, a guest's to look through: those are opened by their own links, as they were (a file's link
+downloads it; a folder's is [its page](#a-folders-page)). A hidden building's directory is no guest's, and nobody's own
+files are.
+
+Where a guest has a folder, Copy link says so: *Anyone with the link can open this folder and download what is public
+in it*.
+
+Each guest who comes in is given a session, so those who come in by an address are counted with those the login page's
+button lets in ([Security model](security-model.md#failed-logins)): an address that has brought in as many as it may
+within the lockout time is answered as it would be with guests kept out, until that has passed. A file's own link
+gives no session, and is never held up so. Only a page the browser goes to lets someone in: a page's own script
+asking for its list again does not (a login whose session ran out is told so, not made a guest), nor does a picture
+or a frame another site asks for.
+
+A guest only downloads: it is never given **Manage**, so it adds, changes and deletes no file or folder. Anyone can be
+the guest, and it has no files of its own.
+
 ### A folder's page
 
-A folder made public, or given a password, itself or by a folder over it, gives anyone with its link a bare page: its
-name, and what of it lets them in too, its folders (each a page of its own, a level down) and its files (a name opens
-its file, as its link does; the arrow beside it downloads it), and nothing else of the app; of what is over it, only a
-line back up to the folder it is in, where that folder is such a page that lets them in too; its password is asked
-once, and holds for ten minutes for everything in it under that password.
+Where a guest does not have it (guest access is off, or guests are not given Downloads; the folder has a password; it
+is in a folder that is not public), a folder made public, or given a password, itself or by a folder over it, gives
+anyone with its link a bare page: its name, and what of it lets them in too, its folders (each a page of its own, a
+level down) and its files (a name opens its file, as its link does; the arrow beside it downloads it), and nothing
+else of the app but **Log in**, for someone with an account, which comes back to the folder in Downloads; of what is
+over it, only a line back up to the folder it is in, where that folder is such a page that lets them in too; its
+password is asked once, and holds for ten minutes for everything in it under that password.
 
 A folder that only follows General's or Buildings' public default is no such page: its files are public, each by its
-own link.
+own link, and the folder is opened by its link only where a guest has it.
 
-Anything else (any other file or folder, a page of Downloads, an address of nothing) asks them to log in, the same
-answer whatever is there. Each change of access is a line in the activity log, and each download in the downloads log
-beside it (Settings → Activity).
+Anything else (any other file or folder, a page of Downloads that no guest has, an address of nothing) asks them to
+log in, the same answer whatever is there. Each change of access is a line in the activity log, and each download in
+the downloads log beside it (Settings → Activity).
 
 ## Files
 
@@ -284,8 +328,8 @@ with Edit on, where each is something to set. Each file shows the start of its S
 the whole, to check a download against what its maker publishes (it is whole at the file's own level). Under the day a
 file was added is who added it, for a login that may see notes; the time is the day's title.
 
-**Cards** has a card for each, for finding a file by how it looks: its picture, or its ending where it is none, its
-name, its tags, its size and its day, and its Download. The folders come first, as in the list. The choice goes along
+**Cards** has a card for each, for finding a file by how it looks: its picture, or where it has none the icon of its
+kind with its ending under it, its name, its tags, its size and its day, and its Download. The folders come first, as in the list. The choice goes along
 to the folders and the files opened from there.
 
 ![A folder of photos in Downloads as cards, each file under its own picture](screenshots/cards.png)
@@ -313,7 +357,8 @@ The text of a device's or a model's file, and of any file that holds a private k
 is pressed: a configuration can hold passwords, and others may be looking at the screen.
 
 A picture is its own icon wherever files are listed: in Downloads, on the map, on a model's page and a person's, in
-the search and on a shared folder's page. One whose password has not been given shows its ending. The small pictures
+the search and on a shared folder's page. One whose password has not been given shows the icon of its kind, as every
+other file does: a document, a sheet, an archive, an installer, a video and so on, or the plain file. The small pictures
 and the previews are copies, made when first looked at and kept in the data folder's `cache/`, which is in no backup.
 
 ## Adding files
@@ -367,7 +412,8 @@ freed in the same Save (by one deleted, renamed or moved away) can be taken, and
 
 ### Tags
 
-A tag is renamed, recolored (its mark pressed) or deleted (its files and folders stay) at its own level; one that no
+A tag is renamed, recolored (its mark, a square of its color with a white icon, pressed) or deleted (its files and
+folders stay) at its own level; one that no
 file and no folder carries any longer goes.
 
 ### Names

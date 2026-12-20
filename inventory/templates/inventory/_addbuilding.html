@@ -1,5 +1,7 @@
 {# Settings → Buildings: the Add form (see _listtools.html). It is part of the page's one form: its button saves the page. #}
-{% load assets %}<h3>Add a building</h3>
+{# One built elsewhere comes from its map file, Import at the head of the form: its box belongs to a form of its own (#mapin, in settings.html), which sends the file as soon as it is chosen, to be looked inside first. #}
+{% load assets %}<div class="listbar"><h3>Add a building</h3>
+  <label class="filepick" title="Import a building from a map file exported from Geneseeer. A preview comes first.">{% icon 'upload' %} Import a map file<input type="file" name="file" form="mapin" accept=".json,application/json" data-sends aria-label="Import a building from a map file"></label></div>
 <p class="hint">It starts with one floor. Its rooms, devices and wiring are then drawn on the map.</p>
 <label>Name <input type="text" name="newbuilding" maxlength="100" placeholder="e.g. Main Office"></label>
 <button type="submit" class="primary" name="adding" value="building">{% icon 'plus' %} Add building</button>

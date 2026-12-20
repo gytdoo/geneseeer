@@ -80,6 +80,10 @@ mv geneseeer.previous geneseeer
 ./geneseeer restore geneseeer-DATE-before-update     # only where a Before update backup was taken
 ```
 
+A backup that only an older version restores (one made before 1.3, say) is restored the same way: roll back to that
+version, then `./geneseeer restore NAME`. Read [Backups from an earlier version](backups.md#backups-from-an-earlier-version)
+first: the older version thins out scheduled backups its own way.
+
 ## How releases are laid out
 
 Releases are laid out the way GitHub serves a repository's releases, which is all the updater relies on:

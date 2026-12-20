@@ -1,0 +1,242 @@
+{% extends 'inventory/base.html' %}
+{% load assets %}
+{# Settings → Backups (backups_page.py): how the backups stand, the list of them, how they are taken and the deleted files they still hold; or one backup (one): what it is, and what is different now. #}
+{% block title %}{% if one %}{{ one.when|date:"M j, Y, g:i A" }} – {% endif %}Backups – Settings – {% endblock %}
+{% block panelname %}Settings{% endblock %}
+{% block panel %}{% if one %}{% include 'inventory/_settingspanel.html' with settings_stack=backup_stack %}{% else %}{% include 'inventory/_settingspanel.html' %}{% endif %}{% endblock %}
+{% block foot %}{% help %}
+      <p>Copies of this server's data: taken when something has changed, verified every night, stored in one or more locations.</p>
+      <dl>
+        <dt>Backup</dt><dd>A folder laid out like the data folder: the database, each building as a map file, the models list, and what Contents includes. Pictures and files that have not changed are shared between backups, so they take little extra room. Some network shares cannot share them; Activity says so.</dd>
+        <dt>Schedule</dt><dd>A backup is taken only when something has changed since the last one; logging in does not count. One is also taken before every update, restore, import and building replacement. One missed while the server was off is taken when it starts.</dd>
+        <dt>Changes</dt><dd>What differs from the backup before it, where both recorded what they hold.</dd>
+        <dt>History</dt><dd>Every backup is kept for 2 days. After that one a day is kept for 2 weeks, one a week for 2 months, and one a month for as long as History says. One taken manually or before a change stays at least a month. Nothing is thinned out while backups are failing.</dd>
+        <dt>Keep</dt><dd>On a backup's own page. Holds it until you delete it.</dd>
+        <dt>Deleted files</dt><dd>A file deleted from Downloads, or replaced, stays in the backups for the time set, or as long as the backups that hold it. A backup older than that restores without it, and says so.</dd>
+        <dt>Verified</dt><dd>A backup is listed only once it is fully written and read back. Every night all of them are read again, with every picture and file, and compared with their fingerprints (SHA-256), so damage is found before a backup is needed. A problem is said here, and marked on Settings on every page.</dd>
+        <dt>Contents</dt><dd>Every backup holds the database (rooms, devices, wiring, people, accounts), each building as a map file, and the models list. Pictures, device and model files, Downloads, settings and the activity log are in it unless you leave them out. A part left out is not in new backups, and what is deleted from it cannot be put back.</dd>
+        <dt>Upload</dt><dd>Adds a backup from a file downloaded earlier, from this installation or another, up to 250 MB (a larger one: copy it to the server and run <code>./geneseeer restore FILE</code>). It is listed and verified like the others: open it to see what differs, and restore it from there.</dd>
+        <dt>Locations</dt><dd>A folder this server can write to: another disk, a mounted share. Every backup is copied to every location. An unreachable one is brought up to date when it is back; a damaged copy is repaired from another.</dd>
+        <dt>One backup</dt><dd>Click its date. Its page says what is different now. Any building downloads as a map file, and the models list as a catalog file.</dd>
+        <dt>Restore</dt><dd>Replaces the data and settings with the backup's; its server settings only if you choose, and only from this server's own. How things stood before is kept as a backup, so a restore can be undone. Everyone else is logged out.</dd>
+        <dt>Sealed</dt><dd>Every backup this server makes is sealed with its secret key. One in another location without the seal (<b>Not sealed</b>: made elsewhere, or changed since) is never restored with its settings.</dd>
+        <dt>Download</dt><dd>A backup as one .zip, from inside the network, with your password: all of it, or without the parts you uncheck. The database is always in the file, so it restores this server or starts a new one.</dd>
+        <dt>Privacy</dt><dd>A backup holds the accounts, with their passwords hashed, and by default the activity log: who logged in, from where, and the names typed at failed logins. It holds no login sessions or secret key, so it logs nobody in. Keep it private anyway.</dd>
+      </dl>
+{% endhelp %}{% endblock %}
+{% block messages %}{% include 'inventory/_messages.html' with failed='Failed.' %}{% endblock %}
+{% block stage %}
+  {# What the buttons of this page do is sent by this form (each button says which: name="action"); what is set on it, by the one below. #}
+  <form method="post" id="actions" hidden>{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"></form>
+  {% if settings_problem %}<p class="notice bad"><strong>The settings file {{ settings_problem }}.</strong> Until it is corrected, the settings in use are the last ones that could be read,
+    no file is public by its collection's default, and no old backups are deleted. Saving any setting on this page writes a fresh file; the unreadable one is kept beside it.</p>{% endif %}
+  {% if unfinished %}<p class="notice bad"><strong>The restore of {{ unfinished }} did not finish.</strong> The server stopped while it was under way: its data is in place,
+    but its pictures, files and settings may not be. Restore it again from its page below.</p>{% endif %}
+
+  {% if one %}
+  {# ---------- one backup: how it stands, and what is different now ---------- #}
+  {# What it is stands in its bar: its type and its note, which Edit makes a box where it stands (saved by the bar's Save). #}
+  <form method="post" id="serverform" data-track autocomplete="off">{% csrf_token %}<input type="hidden" name="action" value="backup_note:{{ one.name }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <section class="listing" id="backup">
+    <header class="listbar">
+      <nav class="steps" aria-label="Backups">
+        <a class="btn icon" rel="prev" {% if older %}href="{{ older.url }}" title="Older: {{ older.when|date:'M j, Y, g:i A' }}"{% else %}role="link" tabindex="0" aria-disabled="true"{% endif %} aria-label="Older backup">{% icon 'chevron' %}</a>
+        <a class="btn icon" rel="next" {% if newer %}href="{{ newer.url }}" title="Newer: {{ newer.when|date:'M j, Y, g:i A' }}"{% else %}role="link" tabindex="0" aria-disabled="true"{% endif %} aria-label="Newer backup">{% icon 'chevron' %}</a></nav>
+      <p class="count"><b>{{ one.label }}</b>{% if editing %}{% grows 'note' said=one.note one=True hint='Add a note' label='Note' most=80 %}{% elif one.note %}<span>{{ one.note }}</span>{% endif %}
+        {% if not one.own and one.kind != 'uploaded' %}<span class="tag warn" title="It does not carry this server's seal: it was made elsewhere, or changed after it was made.">Not sealed</span>{% endif %}{% if one.keep %}<span class="tag good">{% icon 'lock' %} Kept</span>{% endif %}</p>
+      <div class="tools">
+        <button type="button" class="primary" data-download="{{ one.name }}" data-when="{{ one.when|date:'M j, Y, g:i A' }}" data-sizes="{{ one.sizes }}" {% if away %}disabled title="{{ away }}"{% endif %}>{% icon 'download' %} Download</button>
+        {% if editing %}<button type="submit" form="actions" name="action" value="backup_restore:{{ one.name }}" title="Replace the current data with this backup"
+          {% if one.own and 'settings' in one.holds %}data-ask-also="with_settings" data-ask-also-said="Also restore its server settings (port, names, HTTPS, update address)" {% endif %}data-ask-title="Restore this backup?" data-ask-ok="Restore" data-ask-password
+          data-ask="{% if not one.own %}This backup is not sealed by this server: restore it only if you know where it came from. Its server settings are not restored. {% endif %}The current data{% if 'settings' in one.holds %} and settings{% endif %} are replaced by those {% if one.kind == 'uploaded' %}in this uploaded backup{% else %}of {{ one.when|date:'M j, Y, g:i A' }}{% endif %}. How they stand now is kept as a backup, so this can be undone. Everyone else is logged out.">{% icon 'rotate' %} Restore</button>{% endif %}
+        <button type="submit" form="actions" name="action" value="backup_keep:{{ one.name }}" {% if one.keep %}aria-pressed="true" title="Kept until you delete it. Press to let it thin out with the others."{% else %}aria-pressed="false" title="Keep this backup until you delete it"{% endif %}>{% icon 'lock' %} {% if one.keep %}Kept{% else %}Keep{% endif %}</button>
+        {% if editing %}<button type="submit" form="actions" name="action" value="backup_delete:{{ one.name }}" class="danger icon" title="Delete from all locations" aria-label="Delete this backup from all locations"
+          data-ask-title="Delete this backup?" data-ask-ok="Delete" data-ask-password data-ask="The backup of {{ one.when|date:'M j, Y, g:i A' }} is deleted from every location. This cannot be undone.">{% icon 'trash' %}</button>{% endif %}
+      </div></header>
+    {% if damaged_copies %}<div class="notice bad acts"><div><strong>{% for c in damaged_copies %}{% if c.own %}This server's copy{% else %}The copy on <code>{{ c.place }}</code>{% endif %}{% if not forloop.last %} and {% endif %}{% endfor %} {{ damaged_copies|length|pluralize:"is,are" }} damaged.</strong>
+      {% if sound %}{% for c in copies %}{% if c.state == 'sound' %}The copy on {% if c.own %}this server{% else %}<code>{{ c.place }}</code>{% endif %} is intact. {% endif %}{% endfor %}{% endif %}Repair copies each damaged part back from a sound copy, where there is one.</div>
+      <button type="submit" form="actions" name="action" value="backup_repair:{{ one.name }}">{% icon 'shield' %} Repair</button></div>{% endif %}
+    <div class="tiles wide">
+      <div><span>Changed since</span> <b>{% if not known %}Not known{% elif changed_since %}{{ changed_since|capfirst }}{% else %}Nothing{% endif %}</b>
+        <small>{% if unreadable %}What it holds cannot be read: it restores only as a whole{% elif not known %}What it holds is not recorded: it restores only as a whole{% elif changed_since %}A restore brings these back as they were{% else %}Same as now{% endif %}</small></div>
+      <div class="{% if one.due %}warn{% endif %}"><span>Kept until</span> <b>{% if one.keep %}You delete it{% elif one.due %}Would be deleted now{% elif not one.until %}For good{% else %}{{ one.until|date:"M j, Y" }}{% if one.newest %} or later{% endif %}{% endif %}</b>
+        <small>{% if one.keep %}Marked Keep{% elif one.newest %}The newest backup is never deleted{% else %}{{ one.why_kept }}{% endif %}</small></div>
+      <div class="{% if damaged_copies or behind %}warn{% elif sound == total %}good{% endif %}"><span>Verified</span> <b>{% if damaged_copies and not sound %}Damaged{% elif not sound %}Not yet{% elif total == 1 %}On this server{% elif sound == total %}In {% if total == 2 %}both{% else %}all {{ total }}{% endif %} locations{% else %}In {{ sound }} of {{ total }} locations{% endif %}</b>
+        <small>{% if damaged_copies %}{{ damaged_copies.0.wrong.0.0 }} {{ damaged_copies.0.wrong.0.1 }}{% if damaged_copies.0.wrong|length > 1 %} and {{ damaged_copies.0.wrong|length|add:'-1' }} more{% endif %}{% elif behind %}Not copied yet to {{ behind|join:", " }}{% elif unreachable %}{{ unreachable|join:", " }} {{ unreachable|length|pluralize:"is,are" }} unreachable{% elif not sound %}Tonight, then every night{% else %}{{ verified|date:"M j, Y, g:i A" }}{% endif %}</small></div>
+    </div>
+    {% if lost %}<p class="hint">Restores without {{ lost|length }} deleted file{{ lost|length|pluralize }} no longer kept: {{ lost|join:", " }}.</p>{% endif %}
+  </section>
+  </form>
+
+  {% if known %}
+  <form method="post" id="mapfile" hidden>{% csrf_token %}<input type="hidden" name="action" value="backup_download:{{ one.name }}"><input type="hidden" name="next" value="{{ request.get_full_path }}"></form>
+  {% if differ or models_differ %}
+  <section class="listing" id="different">
+    <header class="listbar"><h2>{% icon 'building' %} Changed since this backup</h2><p class="count"><b>{{ differ|length }}</b> building{{ differ|length|pluralize }}{% if models_differ %} and the models list{% endif %}</p>
+      {% if differ %}<div class="tools">{% sortmenu 'differlist' 'Name:ascending' 'Rooms' 'Devices' %}</div>{% endif %}</header>
+    <div class="tablewrap"><table class="list stack" id="differlist">
+      <thead><tr>{% sorter 'Name' 'half' way='ascending' %}{% sorter 'Rooms' 'n' %}{% sorter 'Devices' 'n' %}<th></th><th class="end kept two"><span class="sr">Actions</span></th></tr></thead>
+      <tbody>
+      {% for n in differ %}
+      <tr><td><div class="what">{% icon 'building' %}<div><b>{{ n.name }}</b>{% if n.now and n.now != n.name %}<small>Now {{ n.now }}</small>{% endif %}</div></div></td>
+        <td class="n quiet" data-label="Rooms" data-value="{{ n.rooms|default_if_none:'' }}">{{ n.rooms|default_if_none:''|num }}</td><td class="n quiet" data-label="Devices" data-value="{{ n.devices|default_if_none:'' }}">{{ n.devices|default_if_none:''|num }}</td>
+        <td>{% if n.gone %}<span class="tag warn">Not on the map now</span>{% elif n.added %}<span class="tag">Added since</span>{% endif %}</td>
+        <td class="end"><div class="actions short">{% if not n.added %}<button type="submit" form="mapfile" name="building" value="{{ n.pk }}" class="small" title="Download {{ n.name }} as it was then, as a map file{% if n.size %} ({{ n.size }}){% endif %}">{% icon 'download' %} <span>Map file</span></button>
+          {% if editing %}<button type="submit" form="actions" name="action" value="backup_building:{{ one.name }}/{{ n.pk }}" class="small" title="Put this building back as it was then"
+            data-ask-title="Put {% firstof n.now n.name %} back?" data-ask-ok="Put back" data-ask-password
+            data-ask="{% if not one.own %}This backup is not sealed by this server: put back from it only if you know where it came from. {% endif %}{% if n.gone %}{{ n.name }} is added to the map again as it was {% if one.kind == 'uploaded' %}in this uploaded backup{% else %}on {{ one.when|date:'M j, Y, g:i A' }}{% endif %}, with the people and models it named that are gone now.{% else %}{{ n.now }} is replaced by how it stood {% if one.kind == 'uploaded' %}in this uploaded backup{% else %}on {{ one.when|date:'M j, Y, g:i A' }}{% endif %}: its floors, rooms, devices and wiring, with the people and models they named that are gone now. Links from other buildings into ports it did not have then are let go.{% endif %} How things stand now is kept as a backup, so this can be undone.">{% icon 'rotate' %} <span>Put back</span></button>{% endif %}{% endif %}</div></td></tr>
+      {% endfor %}
+      </tbody>
+      {% if models_differ %}
+      <tbody>
+      <tr><td><div class="what">{% icon 'box' %}<div><b>Models list</b></div></div></td><td class="n quiet"></td><td class="n quiet"></td><td class="quiet">{{ models_n|num }} model{{ models_n|pluralize }} then</td>
+        <td class="end"><div class="actions short"><button type="submit" form="mapfile" name="only" value="models" class="small" title="Download the models list as it was then, as a catalog file">{% icon 'download' %} <span>Catalog file</span></button>
+          {% if editing %}<button type="submit" form="actions" name="action" value="backup_models:{{ one.name }}" class="small" title="Bring back the models that are gone or different now"
+            data-ask-title="Put the models list back?" data-ask-ok="Put back" data-ask-password data-ask="{% if not one.own %}This backup is not sealed by this server: put back from it only if you know where it came from. {% endif %}The models {% if one.kind == 'uploaded' %}in this uploaded backup{% else %}of {{ one.when|date:'M j, Y, g:i A' }}{% endif %} that are gone or different now are brought back as they were. No model is deleted. How things stand now is kept as a backup, so this can be undone.">{% icon 'rotate' %} <span>Put back</span></button>{% endif %}</div></td></tr>
+      </tbody>
+      {% endif %}
+    </table></div>
+  </section>
+  {% endif %}
+  {% if same %}
+  <details class="fold" id="samebuildings"{% kept 'samebuildings' %}><summary>{% icon 'building' %} <span>{{ same|length }} building{{ same|length|pluralize }} the same as now</span><span class="chev">{% icon 'chevron' %}</span></summary>
+    <div class="tablewrap"><table class="list stack">
+      <thead><tr>{% sorter 'Name' 'half' way='ascending' %}{% sorter 'Rooms' 'n' %}{% sorter 'Devices' 'n' %}<th></th><th class="end"><span class="sr">Actions</span></th></tr></thead>
+      <tbody>{% for n in same %}
+      <tr><td><div class="what">{% icon 'building' %}<div><b>{{ n.name }}</b></div></div></td><td class="n quiet" data-label="Rooms" data-value="{{ n.rooms|default_if_none:'' }}">{{ n.rooms|default_if_none:''|num }}</td><td class="n quiet" data-label="Devices" data-value="{{ n.devices|default_if_none:'' }}">{{ n.devices|default_if_none:''|num }}</td><td></td>
+        <td class="end"><div class="actions short"><button type="submit" form="mapfile" name="building" value="{{ n.pk }}" class="small" title="Download {{ n.name }} as a map file{% if n.size %} ({{ n.size }}){% endif %}">{% icon 'download' %} <span>Map file</span></button></div></td></tr>{% endfor %}
+      </tbody>
+    </table></div></details>
+  {% endif %}
+  {% endif %}
+
+  {% else %}
+  {# ---------- the page: how the backups stand, the list of them, how they are taken, the deleted files they still hold ---------- #}
+  {# (A backup file chosen in the bar is sent by a form of its own, as soon as it is chosen.) #}
+  <form method="post" enctype="multipart/form-data" id="uploadin" hidden>{% csrf_token %}<input type="hidden" name="action" value="backup_upload"></form>
+  {% if 'overdue' in trouble %}<div class="notice bad acts"><div><strong>The last {{ failing }} scheduled backups failed.</strong> {% if failure %}{{ failure }}{% else %}Activity says why.{% endif %} Nothing is thinned out until a backup is taken again.{% if gone %} The deleted files still kept take {{ gone_size }}.{% endif %}</div>
+    {% if gone %}<a class="btn" href="#deleted">Show deleted files</a>{% endif %}</div>{% endif %}
+  {% if 'damaged' in trouble %}<div class="notice bad acts"><div><strong>{{ damaged_n }} backup{{ damaged_n|pluralize }} {{ damaged_n|pluralize:"is,are" }} damaged.</strong> Its own page says which part{% if damaged_n > 1 %}s{% endif %}, and where. Repair copies each damaged part back from a sound copy, where there is one.</div>
+    <button type="submit" form="actions" name="action" value="backup_repair">{% icon 'shield' %} Repair</button></div>{% endif %}
+  {% if 'away' in trouble %}<div class="notice warn"><div><strong>A backup location is unreachable.</strong> {% for p in away_places %}<code>{{ p }}</code>{% if not forloop.last %}, {% endif %}{% endfor %} did not answer. Backups taken meanwhile are copied to it once it does.</div></div>{% endif %}
+  {% if earlier_n %}<div class="notice acts"><div><strong>{{ earlier_n }} backup{{ earlier_n|pluralize }} from an earlier version.</strong> {{ earlier_n|pluralize:"It is,They are" }} kept as {{ earlier_n|pluralize:"it was,they were" }} and not listed here. To restore one, go back to the version that made it.</div>
+    {% if editing %}<button type="submit" form="actions" name="action" value="earlier_delete" class="danger"
+      data-ask-title="Delete the backups from earlier versions?" data-ask-ok="Delete" data-ask-password data-ask="All {{ earlier_n }} backup{{ earlier_n|pluralize }} from an earlier version {{ earlier_n|pluralize:"is,are" }} deleted from every location. This cannot be undone.">{% icon 'trash' %} Delete them</button>{% endif %}</div>{% endif %}
+  {% if 'behind' in trouble %}<div class="notice warn"><div><strong>A backup location could not take every backup.</strong> {% for p, why in behind_places %}<code>{{ p }}</code>: {{ why }}. {% endfor %}The backups there are still thinned out as their time comes. It is given the rest each time a backup is taken.</div></div>{% endif %}
+
+  <section class="listing" id="taken">
+    <header class="listbar"><p class="count"><b>{{ backups|length }}</b> backup{{ backups|length|pluralize }}{% if oldest and backups|length > 1 %} · back to {{ oldest.when|date:"M j, Y" }}{% endif %}
+        {% if not backups %}{% elif not trouble %}<span class="tag good">{% icon 'check' %} Healthy</span>{% else %}{% if 'overdue' in trouble %}<span class="tag bad">Failing</span>{% endif %}{% if 'damaged' in trouble %}<span class="tag bad">{{ damaged_n }} damaged</span>{% endif %}{% if 'away' in trouble %}<span class="tag warn">{{ away_places|length }} location{{ away_places|length|pluralize }} unreachable</span>{% endif %}{% if 'behind' in trouble %}<span class="tag warn">{{ behind_places|length }} location{{ behind_places|length|pluralize }} behind</span>{% endif %}{% endif %}</p>
+      <div class="tools"><button type="submit" form="actions" name="action" value="backup_take" class="primary" title="Back up the data as it is now">{% icon 'clock' %} Back up now</button>
+        <label class="filepick" title="Add a backup from a file downloaded earlier, from this installation or another. It is listed and verified like the others, and restored from its own page.">{% icon 'upload' %} <span>Upload</span><input type="file" name="file" form="uploadin" accept=".zip,.sqlite3" data-sends data-most="262144000"
+          data-most-said="This file is larger than 250 MB. Copy it to the server and run: ./geneseeer restore FILE" aria-label="Upload a backup file"></label>
+        {% if changes_known %}{% sortmenu 'backuplist' 'Taken:descending' 'Type' 'Changes' %}{% elif backups %}{% sortmenu 'backuplist' 'Taken:descending' 'Type' %}{% endif %}</div></header>
+    {% if backups %}
+    <div class="tiles wide">
+      <div class="{% if 'overdue' in trouble %}warn{% elif newest and not since and not since_unknown %}good{% endif %}"><span>Last backup</span> <b>{% if newest %}{{ newest.when|date:"M j, Y, g:i A" }}{% else %}None intact{% endif %}</b>
+        <small>{% if not newest %}Back up now takes one{% elif since %}Changed since: {{ since }}{% elif since_unknown %}Changes since are not known{% else %}Nothing has changed since{% endif %}</small></div>
+      <div class="{% if 'damaged' in trouble %}warn{% elif verified_good %}good{% endif %}"><span>Verified</span> <b>{{ verified }}</b><small>{{ verified_when }}</small></div>
+      <div class="{% if 'overdue' in trouble %}warn{% endif %}"><span>Storage</span> <b>{{ used }}</b><small>{% if gone_size %}Deleted files {{ gone_size }} · {% endif %}{{ free }} free</small></div>
+    </div>
+    <div class="tablewrap"><table class="list stack" id="backuplist">
+      <thead><tr>{% sorter 'Taken' 'fifth' way='descending' %}{% sorter 'Type' %}{% if changes_known %}{% sorter 'Changes' %}{% endif %}<th class="end kept three"><span class="sr">Actions</span></th></tr></thead>
+      <tbody>
+      {% for b in rows %}
+      <tr><td class="when" data-value="{{ b.when|date:'c' }}"><div class="what"><div><a href="{{ b.url }}" data-down title="Open this backup">{{ b.when|date:"M j, Y, g:i A" }}</a></div></div></td>
+        <td data-label="Type"><div class="what"><div><span{% if not b.kind %} class="quiet"{% endif %}>{{ b.why }}</span>{% if b.keep %} <span class="tag good" title="Kept until you delete it">{% icon 'lock' %} Kept</span>{% endif %}{% if b.state == 'damaged' %} <span class="tag bad" title="A copy of it failed verification: its page says which part, and where">Damaged</span>{% endif %}{% if not b.own and b.kind != 'uploaded' %} <span class="tag warn" title="It does not carry this server's seal: it was made elsewhere, or changed after it was made.">Not sealed</span>{% endif %}{% if b.due %} <span class="tag warn" title="{{ b.why_kept }}, and that time has passed">Would be deleted</span>{% endif %}{% if b.note %}<small>{{ b.note }}</small>{% endif %}</div></div></td>
+        {% if changes_known %}<td class="changes" data-label="Changes"{% if b.changes_title %} title="{{ b.changes_title }}"{% elif b.unknown %} title="Not recorded: one of the two does not record what it holds"{% endif %}>{% if b.first %}<span class="quiet">Oldest backup</span>{% elif b.changes_said %}{{ b.changes_said }}{% elif b.change %}<span class="quiet">No changes</span>{% endif %}</td>{% endif %}
+        <td class="end"><div class="actions short"><button type="button" class="small" data-download="{{ b.name }}" data-when="{{ b.when|date:'M j, Y, g:i A' }}" data-sizes="{{ b.sizes }}" {% if away %}disabled title="{{ away }}"{% else %}title="Download this backup as a .zip file: all of it, or without some of its parts"{% endif %} aria-label="Download this backup">{% icon 'download' %} <span>Download</span></button>
+          {% if editing %}<button type="submit" form="actions" name="action" value="backup_restore:{{ b.name }}" class="small" title="Replace the current data with this backup"
+            {% if b.own and 'settings' in b.holds %}data-ask-also="with_settings" data-ask-also-said="Also restore its server settings (port, names, HTTPS, update address)" {% endif %}data-ask-title="Restore this backup?" data-ask-ok="Restore" data-ask-password
+            data-ask="{% if not b.own %}This backup is not sealed by this server: restore it only if you know where it came from. Its server settings are not restored. {% endif %}The current data{% if 'settings' in b.holds %} and settings{% endif %} are replaced by those {% if b.kind == 'uploaded' %}in the backup uploaded {{ b.when|date:'M j, Y, g:i A' }}{% else %}of {{ b.when|date:'M j, Y, g:i A' }}{% endif %}. How they stand now is kept as a backup, so this can be undone. Everyone else is logged out.">{% icon 'rotate' %} Restore</button>
+          <button type="submit" form="actions" name="action" value="backup_delete:{{ b.name }}" class="danger small icon" title="Delete from all locations" aria-label="Delete this backup from all locations"
+            data-ask-title="Delete this backup?" data-ask-ok="Delete" data-ask-password data-ask="The backup of {{ b.when|date:'M j, Y, g:i A' }} is deleted from every location. This cannot be undone.">{% icon 'trash' %}</button>{% endif %}</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if rows|length < backups|length %}<p class="more"><span>Showing the newest {{ rows|length }} of {{ backups|length }}.</span><a class="btn small" href="?all#taken">Show all</a></p>{% endif %}
+    {% else %}<div class="empty">{% icon 'clock' %}<b>No backups yet</b><span>Back up now takes the first one. After that, one is taken {{ schedule_said }} when something has changed.</span></div>{% endif %}
+  </section>
+
+  {# The page's settings, saved whole. While Edit is off they are only read, and Add location alone takes anything: with what the page's Save sends then, it adds that location and changes nothing else. #}
+  <form method="post" id="serverform" data-track autocomplete="off">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="settings_save"><input type="hidden" name="seen" value="{{ seen }}">
+  <section class="card" id="backups">
+    <header><h2>{% icon 'gear' %} Backup settings</h2></header>
+    <input type="hidden" name="places-shown" value="1">{% if editing %}<input type="hidden" name="holds-shown" value="1">{% endif %}
+      <div class="lines wide">
+        <div class="line" id="schedule"><span>Schedule</span><div><p>Every {% if editing %}<select name="backup_every" class="inline fit" aria-label="How often">{% for e in everys %}<option value="{{ e }}" {% if e == every %}selected{% endif %}>{{ e }}</option>{% endfor %}</select>
+            <span data-if-every="week"{% if every != 'week' %} hidden{% endif %}> on <select name="backup_weekday" class="inline fit" aria-label="Day of the week">{% for key, said in weekdays %}<option value="{{ key }}" {% if key == weekday %}selected{% endif %}>{{ said }}</option>{% endfor %}</select></span>
+            <span data-if-every="month"{% if every != 'month' %} hidden{% endif %}> on the <select name="backup_monthday" class="inline fit" aria-label="Day of the month">{% for key, said in monthdays %}<option value="{{ key }}" {% if key == monthday %}selected{% endif %}>{{ said }}</option>{% endfor %}</select></span>
+            <span data-if-every="day week month"{% if every == 'hour' %} hidden{% endif %}> at <select name="backup_at" class="inline fit" aria-label="Time of day">{% for key, said in hours %}<option value="{{ key }}" {% if key == at %}selected{% endif %}>{{ said }}</option>{% endfor %}</select></span>
+            {% else %}<b>{{ every }}</b>{% if every == 'week' %} on <b>{{ weekday_said }}</b>{% elif every == 'month' %} on the <b>{{ monthday_said }}</b>{% endif %}{% if every != 'hour' %} at <b>{{ at_said }}</b>{% endif %}{% endif %}</p>
+          <small>Only when something has changed.</small>
+          {% if mode != 'server' %}<small class="waits">Scheduled backups run under <code>./geneseeer</code>, not in developer mode.</small>{% endif %}</div></div>
+        <div class="line" id="history"><span>History</span><div><p>Kept {% if editing %}for <select name="backup_history" class="inline fit" aria-label="How long the history is kept">{% for key, said in history.items %}<option value="{{ key }}" {% if key == history_now %}selected{% endif %}>{{ said }}</option>{% endfor %}</select>{% else %}{% if history_now != 'forever' %}for {% endif %}<b>{{ history_said }}</b>{% endif %}</p>
+          {# (How it thins out, as the schedule fills it: while the schedule is being changed, as the one in its box would.) #}
+          <small{% if editing %} data-thins="{{ thins_each }}"{% endif %}>{{ thins }}</small></div></div>
+        <div class="line" id="deletedfor"><span>Deleted files</span><div><p>{% if editing or holds_files %}Kept for {% endif %}{% if editing %}<select name="backup_deleted" class="inline fit" aria-label="How long deleted files are kept">{% for key, said in deleted.items %}<option value="{{ key }}" {% if key == deleted_now %}selected{% endif %}>{{ said }}</option>{% endfor %}</select>{% elif holds_files %}<b>{{ deleted_said }}</b>{% else %}<b>Not kept</b>{% endif %}</p>
+          {% if not holds_files %}<small>Backups hold no Downloads nor device and model files (Contents, below), so no deleted file is kept.</small>{% endif %}</div></div>
+        {# What a backup holds. What is always in one is said once; the parts there is a choice about are a row each, with how large each is now: a check to read, a box to change, the same rows either way. #}
+        <div class="line" id="contents"><span>Contents</span><div>
+          <p>The database, buildings and models list are in every backup.</p>
+          <ul class="parts">{% for p in parts %}
+            <li{% if not p.on %} class="out"{% endif %} title="{{ p.said|capfirst }}">{% if editing %}<label class="check"><input type="checkbox" name="holds" value="{{ p.key }}" {% if p.on %}checked{% endif %}> <span>{{ p.name }}</span></label>{% else %}<span class="check">{% if p.on %}{% icon 'check' %}{% else %}{% icon 'minus' %}{% endif %} <span>{{ p.name }}</span></span>{% endif %}
+              <small>{% if p.on or editing %}{{ p.size }}{% else %}Not included{% endif %}</small></li>{% endfor %}
+          </ul></div></div>
+        {# Where the backups are written: a line each, saying only what is not as it should be. Adding one needs no Edit. #}
+        <div class="line" id="places"><span>Locations</span><div class="places">
+          {% for p in places %}<p class="removable">{% icon 'folder' %}<span class="where"><code>{{ p.said|breakable }}</code>{% if p.own %}<span class="tag">This server</span>{% endif %}
+            {% if not p.reachable %}<span class="tag warn">Unreachable</span>{% elif p.damaged %}<span class="tag bad">{{ p.damaged }} damaged</span>{% elif p.behind %}<span class="tag warn">{{ p.n }} of {{ backups|length }} backups</span>{% endif %}
+            {% if p.reachable %}<small>{{ p.used }} used · {{ p.free }} free</small>{% endif %}</span>
+            {% if not p.own and editing %}<label class="remove" data-keeps title="Stop backing up to this location. The backups already there are left alone."><input type="checkbox" name="place-remove" value="{{ p.path }}" aria-label="Remove {{ p.said }}">{% icon 'trash' %} <span>Remove</span></label>{% endif %}</p>{% endfor %}
+          <details class="menu add"><summary class="small">{% icon 'plus' %} Add location</summary>
+            <div class="pop form"><h3>Add a backup location</h3>
+              <label>Folder <input type="text" name="place-new" maxlength="300" placeholder="e.g. /mnt/backups/geneseeer" aria-label="New backup location"></label>
+              <p class="hint">A folder this server can write to: another disk, a mounted share. Every backup is copied to it.</p>
+              <button type="submit" class="primary">{% icon 'plus' %} Add location</button></div></details>
+        </div></div>
+      </div>
+  </section>
+  </form>
+
+  {% if gone %}
+  <section class="listing" id="deleted">
+      <header class="listbar"><h2>{% icon 'trash' %} Deleted files</h2><p class="count"><b>{{ gone|length }}</b> still kept · {{ gone_size }}</p>
+        <div class="tools">{% sortmenu 'gonelist' 'File' 'Size' 'Deleted:descending' 'Kept until' %}</div></header>
+      <div class="tablewrap"><table class="list stack" id="gonelist">
+        <thead><tr>{% sorter 'File' 'half' %}{% sorter 'Size' 'n' %}{% sorter 'Deleted' way='descending' %}{% sorter 'Kept until' %}<th class="end kept two"><span class="sr">Actions</span></th></tr></thead>
+        <tbody>
+        {% for g in gone %}
+        <tr><td><div class="what"><span class="filemark">{% icon g.icon %}</span><div><b>{{ g.filename }}</b>{% if g.where %}<small class="folds">{{ g.where }}</small>{% endif %}</div></div></td>
+          <td class="n quiet" data-label="Size" data-value="{{ g.size }}">{{ g.said_size }}</td>
+          <td class="one quiet" data-label="Deleted" data-value="{{ g.gone|date:'c' }}">{{ g.gone|date:"M j, Y" }}</td>
+          <td class="one quiet" data-label="Kept until" data-value="{% if g.leaves %}{{ g.leaves|date:'c' }}{% else %}9999{% endif %}">{% if g.leaves %}{{ g.leaves|date:"M j, Y" }}{% else %}Its last backup{% endif %}</td>
+          <td class="end"><div class="actions short"><button type="submit" form="actions" name="action" value="file_back:{{ g.name }}" class="small" title="Put this file back where it was">{% icon 'rotate' %} <span>Put back</span></button>
+            {% if editing %}<button type="submit" form="actions" name="action" value="file_remove:{{ g.name }}" class="danger small icon" title="Remove from the backups now, and free {{ g.said_size }}" aria-label="Remove {{ g.filename }} from the backups now"
+              data-ask-title="Remove this file from the backups?" data-ask-ok="Remove" data-ask-password data-ask="{{ g.filename }} ({{ g.said_size }}) is removed from every backup, in every location. This cannot be undone.">{% icon 'trash' %}</button>{% endif %}</div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+  </section>
+  {% endif %}
+
+  {% endif %}
+{% endblock %}
+{% block after %}
+  {# What Download asks first: which parts go into the file (backups.js fills in the backup's sizes, and adds them up). #}
+  <dialog class="ask" id="downloadbox" aria-labelledby="downloadhead">
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value=""><input type="hidden" name="parts-shown" value="1"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <h2 id="downloadhead">Download this backup</h2>
+      <p data-when></p>
+      <div role="group" aria-labelledby="downloadparts"><h3 id="downloadparts">In the file <span class="pick"><button type="button" class="link" data-pick="all">All</button> <button type="button" class="link" data-pick="none">None</button></span></h3>
+        <div class="parts">{% for p in parts %}<label class="check" title="{{ p.said|capfirst }}"><input type="checkbox" name="part" value="{{ p.key }}" checked> <span>{{ p.name }}</span><em data-size="{{ p.key }}"></em></label>{% endfor %}</div></div>
+      {# (And what the file tells of everyone, said before it is taken: the activity log while its box is checked.) #}
+      <p class="hint">The database is always in the file: it restores this server, or starts a new one, whatever is left out. It holds every account (passwords hashed)<span data-if-log> and the activity log (who logged in, from where, and the names typed at failed logins)</span>, so keep it private.</p>
+      <label>Your password <input type="password" name="confirm-password" autocomplete="current-password"></label>
+      <div class="actions"><button type="button" data-close>Cancel</button><button type="submit" class="primary">{% icon 'download' %} Download <span data-total></span></button></div>
+    </form>
+  </dialog>
+{% endblock %}
+{% block scripts %}<script src="{% asset 'inventory/backups.js' %}" defer></script>{% endblock %}

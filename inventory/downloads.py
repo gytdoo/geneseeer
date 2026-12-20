@@ -30,7 +30,7 @@ from django.utils.http import content_disposition_header
 
 from config import web
 
-from . import access, paths, people, pictures, previews, security
+from . import access, icons, paths, people, pictures, previews, security
 from .models import NUMBERED, RESERVED, SLASHES, Building, Device, Download, Folder, Person, Place, Product, Tag, fitted, same, split_name, unsaid
 
 
@@ -90,7 +90,7 @@ def managed(user):
     except AttributeError:
         pass
     found = frozenset()
-    if access.role(user) is not None and not access.is_guest(user):
+    if access.role(user) is not None and not access.guestlike(user):         # (anyone can be the guest: never a manager)
         own = access.own_person(user)
         found = frozenset(Building.objects.filter(Q(manager_accounts=user.pk) | (Q(managers=own) if own else Q(pk__in=[]))).values_list('pk', flat=True))
     user._managed = found
@@ -323,7 +323,7 @@ def as_json(f, known, seeing):
     at, kept, _ = rules.of(f)
     collection = links().collection_of(f)
     f.url, f.page, f.available, f.asks = paths.file_path(f, known), paths.file_page(f, known), seeing.available(f), seeing.asks(f)
-    return {'id': f.id, 'filename': f.filename, 'ending': f.ending, 'size_said': filesizeformat(f.size), 'notes': f.notes,
+    return {'id': f.id, 'filename': f.filename, 'icon': icons.of_file(f.filename), 'size_said': filesizeformat(f.size), 'notes': f.notes,
             'page': f.page, 'take': links().taken(f), 'thumb': links().thumb(f, seeing),
             'mark': links().mark(at, kept) if (at, kept) != rules.there(None, collection) else None,
             'away': None if f.available else links().AWAY_MARK}

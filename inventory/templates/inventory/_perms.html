@@ -3,7 +3,7 @@ has (Admin, a preset, or Custom: its own); choosing a role shows its permissions
 Custom (ui.js). A preset's has Reset to default in that place. Each permission is a choice or a box, named with
 w.prefix, and is saved with the page's one Save. Where it is only read (Edit off, or fixed: one's own account),
 each box is a tick or a dash, and the device types are those shown; but an admin's My files, its own switch, is a box
-for it to change in its own window too (row.own_switch).{% endcomment %}
+for it to change in its own window too (row.own_switch). The sizes are shown but for Admin (its are the Admin upload limits: data-uploads, ui.js); the guest, who adds no files, has none; Exports once there is a list to export (data-needs).{% endcomment %}
 <div class="perms" data-perms>
   <div class="permhead">
     {% if w.roles %}<div class="viewswitch" role="radiogroup" aria-label="Role">{% for r in w.roles %}
@@ -16,13 +16,13 @@ for it to change in its own window too (row.own_switch).{% endcomment %}
   <div class="permgroups">
     {% for g in w.groups %}<div class="permgroup" role="group" aria-label="{{ g.heading }}">
       <h3>{{ g.heading }}</h3>
-      {% for row in g.rows %}<div class="perm">
+      {% for row in g.rows %}<div class="perm"{% if row.size %} data-uploads{% if not w.uploads %} hidden{% endif %}{% endif %}{% if row.needs %} data-needs="{{ row.needs }}"{% if not row.needed %} hidden{% endif %}{% endif %}>
         {% if row.choices %}<b id="{{ row.name }}-said">{{ row.label }}</b>
           <div class="viewswitch" role="radiogroup" aria-labelledby="{{ row.name }}-said">{% for v, said in row.choices %}
             <label><input type="radio" name="{{ row.name }}" value="{{ v }}" data-perm="{{ row.field }}" {% if v == row.value %}checked{% endif %} {% if fixed %}disabled{% endif %}>{{ said }}</label>{% endfor %}</div>
         {% elif row.size %}<b id="{{ row.name }}-said">{{ row.label }}</b>
           {% if fixed or not editing %}<span class="permsize">{% if row.value is None %}No limit{% else %}{{ row.value }} GB{% endif %}</span>
-          {% else %}<span class="permsize"><input type="number" class="inline" name="{{ row.name }}" value="{{ row.value|default_if_none:'' }}" min="0" max="{{ row.most }}" step="1"
+          {% else %}<span class="permsize"><input type="number" class="inline" name="{{ row.name }}" value="{{ row.value|default_if_none:'' }}" min="1" max="{{ row.most }}" step="1"
             inputmode="numeric" data-perm="{{ row.field }}" aria-labelledby="{{ row.name }}-said" {% if row.field == 'files_all' %}placeholder="No limit"{% endif %}> GB</span>{% endif %}
         {% elif row.own_switch and editing %}<label class="check"><input type="checkbox" name="{{ row.name }}" data-perm="{{ row.field }}" {% if row.value %}checked{% endif %}> <span>{{ row.label }}</span></label>
         {% elif fixed or not editing %}<span class="permflag {% if row.value %}on{% endif %}">{% if row.value %}{% icon 'check' %}{% else %}{% icon 'minus' %}{% endif %} <span>{{ row.label }}</span><span class="sr">{% if row.value %}: yes{% else %}: no{% endif %}</span></span>

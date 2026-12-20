@@ -192,6 +192,12 @@
   .loginbrand { display: grid; justify-items: center; gap: var(--s-2); margin-block-end: var(--s-5); text-align: center; }
   .loginbrand .mark { inline-size: calc(var(--portrait) * 0.8); block-size: calc(var(--portrait) * 0.8); }
   .loginbrand .wordmark { max-inline-size: none; font-size: var(--text-xl); white-space: normal; text-wrap: balance; }
+  /* A folder opened by its link (registration/folder.html): whose it is, small, in a line with the way in for those with an account. */
+  .sharehead { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-block-end: var(--s-4); padding-block-end: var(--s-3); border-block-end: var(--hair) solid var(--line); }
+  .sharehead > h1 { display: flex; flex: 1 1 auto; align-items: center; gap: var(--s-2); min-inline-size: 0; margin: 0; font-size: var(--text-md); }
+  .sharehead > h1 .mark { flex: none; inline-size: var(--tile); block-size: var(--tile); }
+  .sharehead > h1 .wordmark { min-inline-size: 0; max-inline-size: none; font-size: var(--text-md); white-space: normal; text-wrap: balance; }
+  .sharehead > a, .sharehead > form { flex: none; }
   .center .flow > .picked { display: grid; inline-size: fit-content; margin-inline: auto; }          /* (one's own photo, as one's account is created: over the boxes, as large as on one's page) */
   .center .flow > .picked .avatar { --size: calc(var(--portrait) * 0.75); }
 
@@ -212,6 +218,7 @@
   .topbar.compact .unless-compact, .topbar:not(.compact) .if-compact { display: none; }          /* (Settings: among the sections, or in the account's menu, with the count of who waits there) */
   .topbar.compact .editswitch { inline-size: calc(var(--control) - 2 * var(--s-0)); padding: 0; }
   .topbar.compact .who > summary { padding: 0 var(--s-1); }
+  .topbar.compact .who > summary > .due { inset-block-start: 0; }          /* (the account button reaches the top of the window here: the count on it stays inside) */
   .topbar.compact > .find { flex: none; inline-size: var(--control); min-inline-size: 0; margin-inline: auto 0; }
   .topbar.compact > .find input { padding-inline: 0; color: transparent; cursor: pointer; }
   .topbar.compact > .find input::placeholder { color: transparent; }

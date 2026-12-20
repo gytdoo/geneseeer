@@ -14,7 +14,7 @@ outside its one form), and leads back here. f: the file; p: what is shown of it.
     {% elif p.kind == 'sheet' %}{% if p.count == p.rows|length %}<b>{{ p.count|num }}</b> row{{ p.count|pluralize }}{% else %}The first <b>{{ p.rows|length|num }}</b>{% if p.count %} of <b>{{ p.count|num }}</b>{% endif %} rows{% endif %}
       · {% if p.columns == p.head|length %}<b>{{ p.columns|num }}</b> column{{ p.columns|pluralize }}{% else %}the first <b>{{ p.head|length }}</b> of <b>{{ p.columns|num }}</b> columns{% endif %}
     {% elif p.kind == 'zip' %}{% if p.whole %}<b>{{ p.count|num }}</b> file{{ p.count|pluralize }}{% if p.count %} · {{ p.size|filesizeformat }} unpacked{% endif %}{% else %}The first <b>{{ p.files|length|num }}</b> of <b>{{ p.count|num }}</b> files{% endif %}{% if p.locked %} · opens with a password{% endif %}
-    {% else %}{% if f.ending %}<b>{{ f.ending }}</b> file{% else %}<b>File</b>{% endif %}{% endif %}</p>
+    {% else %}{% with kind=f.filename|filekind %}{% if kind %}<b>{{ kind }}</b>{% elif f.ending %}<b>{{ f.ending }}</b> file{% else %}<b>File</b>{% endif %}{% endwith %}{% endif %}</p>
   {% if f.available %}<div class="tools">
     {% if not f.asks and p.kind != 'gone' %}<a class="btn primary" href="{{ f.take }}" title="Download {{ f.filename }} ({{ f.size|filesizeformat }})">{% icon 'download' %} Download</a>{% endif %}
     {% if p.opens %}<a class="btn" href="{{ f.url }}" target="_blank" rel="noopener" title="Open it in a new tab">{% icon 'external' %} Open</a>{% endif %}
@@ -22,14 +22,14 @@ outside its one form), and leads back here. f: the file; p: what is shown of it.
 </header>
 {% if p.kind == 'picture' %}<div class="preview" style="--wide:{{ p.across }};--high:{{ p.down }}"><img src="{{ f.url }}?as=picture&amp;v={{ f.sha256|slice:":8" }}" width="{{ p.across }}" height="{{ p.down }}" alt="{{ f.filename }}"></div>
 {% elif p.kind == 'video' %}<div class="preview"><video src="{{ f.url }}?as=view" controls preload="metadata" playsinline aria-label="{{ f.filename }}"></video></div>
-{% elif p.kind == 'sound' %}<div class="preview sound"><span class="filemark huge">{{ f.ending }}</span><audio src="{{ f.url }}?as=view" controls preload="metadata" aria-label="{{ f.filename }}"></audio></div>
+{% elif p.kind == 'sound' %}<div class="preview sound"><span class="filemark huge">{% icon f.filename|fileicon %}{% if f.ending %}<i>{{ f.ending }}</i>{% endif %}</span><audio src="{{ f.url }}?as=view" controls preload="metadata" aria-label="{{ f.filename }}"></audio></div>
 {% elif p.kind == 'text' %}<div class="preview"><pre tabindex="0" aria-label="{{ f.filename }}">
 {{ p.text }}</pre></div>
 {% elif p.kind == 'sheet' or p.kind == 'zip' and p.files %}<div class="preview"><div class="cells{% if p.kind == 'sheet' %} sideways{% endif %}" tabindex="0" role="region" aria-label="{{ f.filename }}"><table>
   {% if p.kind == 'sheet' %}<thead><tr>{% for cell in p.head %}<th>{{ cell }}</th>{% endfor %}</tr></thead>
   <tbody>{% for row in p.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
   {% else %}<thead><tr><th>Name</th><th class="n">Size</th><th>Modified</th></tr></thead>
-  <tbody>{% for x in p.files %}<tr><td><div class="what"><span class="filemark">{% if x.ending %}{{ x.ending }}{% else %}{% icon 'file' %}{% endif %}</span><div>{{ x.name }}{% if x.folder %}<small>In {{ x.folder }}</small>{% endif %}</div></div></td><td class="n">{{ x.size|filesizeformat }}</td><td class="d">{{ x.when|date:"M j, Y" }}</td></tr>{% endfor %}</tbody>{% endif %}
+  <tbody>{% for x in p.files %}<tr><td><div class="what"><span class="filemark">{% icon x.name|fileicon %}</span><div>{{ x.name }}{% if x.folder %}<small>In {{ x.folder }}</small>{% endif %}</div></div></td><td class="n">{{ x.size|filesizeformat }}</td><td class="d">{{ x.when|date:"M j, Y" }}</td></tr>{% endfor %}</tbody>{% endif %}
 </table></div></div>
 {% elif p.kind == 'locked' %}<div class="empty">{% icon 'key' %}<b>{{ p.asks }} needs a password</b>
   <div class="fields beside"><input type="password" name="password" form="letin" required autofocus autocomplete="current-password" placeholder="Password" aria-label="Password for {{ p.asks }}"><button type="submit" form="letin" formaction="{{ f.url }}?as=page{% if g.sort %}&amp;sort={{ g.sort|urlencode }}{% endif %}{% if view == 'cards' %}&amp;view=cards{% endif %}" class="primary">Unlock</button></div></div>
@@ -37,6 +37,6 @@ outside its one form), and leads back here. f: the file; p: what is shown of it.
   <span>Its contents are shown when you ask for them.</span><a class="btn" href="{{ f.page }}&amp;show=1">Show contents</a></div>
 {% elif p.kind == 'away' %}<div class="empty">{% icon f.marked.icon %}<b>{{ f.marked.said }}</b><span>{{ f.marked.does }}</span></div>{% endif %}
 {% if p.kind != 'locked' and p.kind != 'covered' and p.kind != 'away' and p.kind != 'text' and p.kind != 'sheet' and not p.files %}<div class="empty{% if p.kind == 'picture' or p.kind == 'video' or p.kind == 'sound' %} instead{% endif %}"{% if p.kind == 'pdf' %} data-pdf="{{ f.url }}?as=view" data-called="{{ f.filename }}"{% endif %}>
-  <span class="filemark huge">{% if f.ending %}{{ f.ending }}{% else %}{% icon 'file' %}{% endif %}</span>
+  <span class="filemark huge">{% icon f.filename|fileicon %}{% if f.ending %}<i>{{ f.ending }}</i>{% endif %}</span>
   <b>{% if p.kind == 'zip' %}Nothing in this zip{% elif p.kind == 'pdf' %}{{ f.filename }}{% elif p.kind == 'gone' %}The file is missing from the server{% elif p.kind %}This {% if p.kind == 'picture' %}picture can't be shown{% else %}{% if p.kind == 'sound' %}recording{% else %}video{% endif %} can't be played{% endif %} here{% else %}No preview for this file{% endif %}</b>
   {% if p.kind == 'pdf' %}<span>Open shows it in this browser's own viewer.</span>{% elif p.kind and p.kind != 'zip' and p.kind != 'gone' %}<span>Download it to open it.</span>{% endif %}</div>{% endif %}

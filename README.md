@@ -38,10 +38,10 @@ home.
 | **[Wiring as it is traced](docs/map.md#wiring)** | A device, its wall jack, the patch panel port and the switch port, each filled in as it is found. Cable runs are drawn by hand or routed along the hallways to the wiring closet. |
 | **[Inventory and models](docs/inventory.md)** | Every device on the map, in carts, in storage or with a person. A catalog of models with pictures, manuals and supplies. Lists export to Excel, CSV and PDF. |
 | **[People](docs/people.md)** | Staff by building and room, with the equipment assigned to them. Contacts import and export as vCard or CSV. |
-| **[Downloads](docs/downloads.md)** | Installers, drivers, firmware and forms, in folders with tags: general files, each building's, and each model's and device's. Pictures, PDFs, videos, text and what is in a .zip are shown before anything is downloaded. A file or a folder is shared by its link: public, with a password, or for those who log in. |
+| **[Downloads](docs/downloads.md)** | Installers, drivers, firmware and forms, in folders with tags: general files, each building's, and each model's and device's. Pictures, PDFs, videos, text and what is in a .zip are shown before anything is downloaded. Each kind of file has its icon. A file or a folder is shared by its link: public, with a password, or for those who log in; with guest access, a public folder's link opens it for anyone. |
 | **[Roles and permissions](docs/accounts.md)** | Admins, email logins, a guest, or permissions of a login's own, checked on the server for every request. Buildings can be hidden. |
 | **[Email logins with approval](docs/accounts.md#email-logins)** | With email logins on, everyone in People can log in with their email address. They set up their own account, and an admin approves it. |
-| **[Backups as one file](docs/backups.md)** | Taken on a schedule and kept in as many places as you like. Download one as a `.zip`, and restore it on any copy. |
+| **[Backups](docs/backups.md)** | Taken on a schedule whenever something has changed, thinned out by age, and verified every night, in as many places as you like. Put back one building, the models list or a deleted file; download one as a `.zip` and restore it on any copy. |
 | **[Signed self-updates](docs/updates.md)** | The binary updates itself from this repository's releases when an admin asks, and installs only a release signed by its publisher. |
 | **[HTTPS](docs/server.md#https)** | With a certificate of its own, or behind nginx or Caddy. |
 | **[One program](docs/install.md)** | A single binary for 64-bit x86 Linux, or the source with Python 3.10 or newer. No database server, no Docker, no Node. Every page works on a phone, light or dark. |
@@ -65,7 +65,7 @@ home.
       <b>People</b>
     </td>
     <td width="50%" valign="top">
-      <a href="docs/screenshots/downloads.png"><img src="docs/screenshots/downloads.png" width="360" alt="Downloads: general files with their tags, sizes, checksums and notes"></a><br>
+      <a href="docs/screenshots/downloads.png"><img src="docs/screenshots/downloads.png" width="360" alt="Downloads: general files, each marked by its kind, with their tags, sizes, checksums and notes"></a><br>
       <b>Downloads</b>
     </td>
   </tr>
@@ -81,7 +81,7 @@ home.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/screenshots/permissions.png"><img src="docs/screenshots/permissions.png" width="360" alt="Settings, Users: what email logins may do, page by page and file by file"></a><br>
+      <a href="docs/screenshots/permissions.png"><img src="docs/screenshots/permissions.png" width="360" alt="Settings, Users &amp; permissions: what email logins may do, page by page and file by file"></a><br>
       <b>What email logins may do</b>
     </td>
     <td width="50%" valign="top">
@@ -167,7 +167,7 @@ The manual is in [docs/](docs/README.md), one chapter to a subject. Each chapter
 | [Accounts and permissions](docs/accounts.md) | Roles and permissions, email logins and approval, a login's own files, hidden buildings, and local accounts. |
 | [Settings](docs/settings.md) | Each section of Settings, server settings, and how Settings saves. |
 | [Map files and catalog files](docs/map-and-catalog-files.md) | Buildings and the model catalog moved between installations as files. |
-| [Backups and restore](docs/backups.md) | Scheduled backups, what one holds, locations, restoring, and seals. |
+| [Backups and restore](docs/backups.md) | Scheduled backups and how they thin out, the Backups page, putting back one part, deleted files, what one holds, locations, verifying, restoring, and seals. |
 | [Updates and signing](docs/updates.md) | How a copy finds, checks and installs a signed release, rolling back, and how releases are laid out and signed. |
 | [Maintenance](docs/maintenance.md) | Updating, security updates, logs, sessions, files nothing uses, and a lost admin password. |
 | [Security model](docs/security-model.md) | How a copy protects itself: logins, permissions, files and their links, passwords, request limits, and the logs. |

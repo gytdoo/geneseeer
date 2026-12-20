@@ -533,7 +533,7 @@ class EditSwitchTests(Base):
         person, product = Person.objects.create(last_name='Bobson'), Product.objects.create(maker='Aruba', name='AP-515')
         self.client.force_login(self.it)
         pages = ['/people/', f'/people/{person.pk}/', '/inventory/', f'/inventory/models/{product.pk}/',
-                 '/settings/', '/settings/types/', '/settings/users/', '/settings/server/', '/settings/backups/']
+                 '/settings/buildings/', '/settings/types/', '/settings/', '/settings/server/', '/settings/backups/']
         self.client.cookies[cookie('editing')] = '0'
         from .forms import Form, Page
         for path in pages:
@@ -557,7 +557,7 @@ class EditSwitchTests(Base):
                 self.assertIn(there, page)
             self.assertNotIn(' disabled', page.split('value="restart"')[1].split('>')[0] + page.split('value="stop"')[1].split('>')[0])
             self.client.cookies[cookie('editing')] = '0'
-        self.assertContains(self.client.get('/settings/users/'), 'Editing is off')
+        self.assertContains(self.client.get('/settings/'), 'Editing is off')
         self.assertNotContains(self.client.get(f'/people/{person.pk}/'), f'p{person.pk}-last')
         self.assertContains(self.client.get('/'), 'id="editmode"')
         self.client.cookies[cookie('editing')] = '1'

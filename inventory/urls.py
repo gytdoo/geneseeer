@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import activity_page, design_page, downloads_page, inventory_page, links, map_page, mapfile_page, models_page, people_page, search, server_page, settings_page
+from . import activity_page, backups_page, design_page, downloads_page, inventory_page, links, map_page, mapfile_page, models_page, people_page, search, server_page, settings_page
 
 urlpatterns = [
     path('', map_page.map_view, name='map'),
@@ -13,16 +13,17 @@ urlpatterns = [
     path('people/<int:pk>/equipment/', people_page.add_equipment, name='person_equipment'),
     path('downloads/', downloads_page.downloads_page, name='downloads'),
     path('downloads/<path:rest>', downloads_page.downloads_page, name='downloads'),          # (a file's address, or a folder's: paths.py)
-    path('mapfiles/', mapfile_page.map_files, name='map_files'),
+    path('mapfiles/', mapfile_page.map_files, name='map_files'),          # (what Buildings' and Inventory's imports are sent to: no page of its own)
     path('mapfiles/<int:pk>/export/', mapfile_page.map_export, name='map_export'),
     path('mapfiles/catalog/', mapfile_page.catalog_export, name='catalog_export'),
-    path('settings/', settings_page.settings_page, name='settings'),
-    path('settings/roomtypes/', settings_page.settings_page, {'section': 'roomtypes'}, name='settings_room_types'),
+    path('settings/', settings_page.settings_page, {'section': 'users'}, name='settings'),          # (Users & permissions: the first of its sections, and what Settings opens on)
+    path('settings/approvals/', settings_page.approvals, name='approvals'),
+    path('settings/buildings/', settings_page.settings_page, {'section': 'buildings'}, name='settings_buildings'),
     path('settings/types/', settings_page.settings_page, {'section': 'types'}, name='settings_types'),
-    path('settings/users/', settings_page.settings_page, {'section': 'users'}, name='settings_users'),
-    path('settings/users/approvals/', settings_page.approvals, name='approvals'),
+    path('settings/types/rooms/', settings_page.settings_page, {'section': 'roomtypes'}, name='settings_room_types'),
     path('settings/appearance/', settings_page.settings_page, {'section': 'appearance'}, name='settings_appearance'),
-    path('settings/backups/', server_page.server_page, {'section': 'backups'}, name='settings_backups'),
+    path('settings/backups/', backups_page.page, name='settings_backups'),
+    path('settings/backups/<slug:name>/', backups_page.page, name='settings_backup'),
     path('settings/activity/', activity_page.activity_page, name='activity'),
     path('settings/server/', server_page.server_page, name='server'),
     path('design/', design_page.design_page, name='design'),

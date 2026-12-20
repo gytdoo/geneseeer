@@ -189,12 +189,15 @@
 </section>
 
 <section class="card" id="files"><header><h2>Files</h2></header>
-  <p class="hint">A file is known by its mark: its ending, the file icon for one with none, and a picture is its own. It stands the same before its name in a list, over a card, at the heading and where nothing can be shown.</p>
-  <div class="actions"><span class="filemark">PDF</span><span class="filemark">{% icon 'file' %}</span><span class="filemark"><img src="{{ picture }}" alt="">JPG</span><span class="filemark big">CSV</span><span class="filemark huge">ZIP</span></div>
+  <p class="hint">A file is known by its mark: a picture is its own; any other has the icon of its kind, by its ending. It stands the same before its name in a list, over a card (its ending under it), at the heading and where nothing can be shown.</p>
+  <div class="actions"><span class="filemark">{% icon 'doc' %}</span><span class="filemark">{% icon 'file' %}</span><span class="filemark"><img src="{{ picture }}" alt="">{% icon 'image' %}</span><span class="filemark big">{% icon 'sheet' %}</span><span class="filemark huge">{% icon 'archive' %}<i>ZIP</i></span></div>
+  <h3>The kinds</h3>
+  <ul class="kinds">{% for icon, name, endings in file_kinds %}<li><span class="filemark">{% icon icon %}</span><span>{{ name }}<small>{{ endings }}</small></span></li>{% endfor %}
+    <li><span class="filemark">{% icon 'file' %}</span><span>Anything else</span></li></ul>
   <h3>Files, as cards</h3>
-  <div class="models"><article class="model"><a class="shot full" href="#files" title="Open Field day.jpg" tabindex="-1" aria-hidden="true"><span class="filemark"><img src="{{ picture }}" alt="">JPG</span></a>
+  <div class="models"><article class="model"><a class="shot full" href="#files" title="Open Field day.jpg" tabindex="-1" aria-hidden="true"><span class="filemark"><img src="{{ picture }}" alt="">{% icon 'image' %}<i>JPG</i></span></a>
       <div class="about"><a class="name" href="#files"><b>Field day.jpg</b></a><div class="actions"><small>2.4 MB · Jun 5, 2026</small><a class="btn small icon" href="#files" title="Download" aria-label="Download Field day.jpg">{% icon 'download' %}</a></div></div></article>
-    <article class="model"><a class="shot full" href="#files" title="Open Handbook.pdf" tabindex="-1" aria-hidden="true"><span class="filemark">PDF</span></a>
+    <article class="model"><a class="shot full" href="#files" title="Open Handbook.pdf" tabindex="-1" aria-hidden="true"><span class="filemark">{% icon 'doc' %}<i>PDF</i></span></a>
       <div class="about"><a class="name" href="#files"><b>Handbook.pdf</b></a><div class="actions"><small>840 KB · Aug 12, 2026</small><a class="btn small icon" href="#files" title="Download" aria-label="Download Handbook.pdf">{% icon 'download' %}</a></div></div></article></div>
   <h3>Open, with the ones before and after it</h3>
   <header class="listbar"><nav class="steps" aria-label="Files here"><a class="btn icon" rel="prev" role="link" tabindex="0" aria-disabled="true" aria-label="Previous file">{% icon 'chevron' %}</a><a class="btn icon" rel="next" href="#files" title="Next" aria-label="Next file">{% icon 'chevron' %}</a></nav>

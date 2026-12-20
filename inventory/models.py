@@ -1505,11 +1505,11 @@ class Role(models.Model):
 class Account(models.Model):
     """Which permissions a login has (role: a preset, or its own), and whose login it is. An admin has no permissions
     here (role: none), as an admin may do everything; nor a row at all, until its own switch is turned on: My files
-    (own_files), which an admin has only if it wants them (any other login's are its permissions': Role.own_files).
-    An email login is a person's (person): it is made and kept by inventory/logins.py, and goes with them. One set up
-    while new accounts wait for approval (Settings → Users) waits for an admin (waiting: since when, and from where),
-    nobody let in by it, with what its person changed as they set it up held beside it (held, held_photo), out of
-    People, until an admin approves it (which writes that into People) or denies it (logins.approve, deny). One
+    (own_files), which an admin has only if it wants them (any other login's are its permissions': Role.own_files). An
+    email login is a person's (person): it is made and kept by inventory/logins.py, and goes with them. One set up while
+    new accounts wait for approval (Settings → Users & permissions) waits for an admin (waiting: since when, and from
+    where), nobody let in by it, with what its person changed as they set it up held beside it (held, held_photo), out
+    of People, until an admin approves it (which writes that into People) or denies it (logins.approve, deny). One
     renamed as its person's address changed keeps the address it had (was), which no longer logs in, to be said."""
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True, related_name='account')
     role = models.ForeignKey(Role, null=True, blank=True, on_delete=models.PROTECT, related_name='accounts', help_text="None for an admin's.")
@@ -1917,10 +1917,10 @@ class Download(models.Model):
     Renamed, it keeps its ending (.pdf); no two in one folder share one, nor a file and a folder, in any
     capitalization. It carries any number of tags of its place.
 
-    Its address is its link, and its access says who the link lets in (ACCESS: inventory/links.py): one of its own,
-    or none, and then its folder's (the nearest up with one), or its collection's default (Settings → Users); and so
-    does inside, whether it is for the network alone, for everyone. With a password of its own, the password's hash is
-    kept, never the password."""
+    Its address is its link, and its access says who the link lets in (ACCESS: inventory/links.py): one of its own, or
+    none, and then its folder's (the nearest up with one), or its collection's default (Settings → Users & permissions);
+    and so does inside, whether it is for the network alone, for everyone. With a password of its own, the password's
+    hash is kept, never the password."""
     ACCESS = [('', 'Default'), ('public', 'Public'), ('password', 'Password'), ('signed', 'Signed in'), ('admins', 'Admins only')]
     file = models.FileField(upload_to=kept_as, storage=kept_files, max_length=200)
     filename = models.CharField('name', max_length=255, help_text='Its name: what it is listed and downloaded as. Renamed, it keeps its ending.')
@@ -2023,7 +2023,7 @@ class Download(models.Model):
     @property
     def ending(self):
         """What kind of file it is, by its name: EXE, PDF, BIN. Nothing for a name with no ending."""
-        return split_name(self.filename)[1].upper()[:5]
+        return split_name(self.filename)[1].upper()
 
 
 @receiver(m2m_changed, sender=Person.rooms.through)

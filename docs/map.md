@@ -138,7 +138,7 @@ back up as it is switched off, and what is on the map stays where it is on the s
 - **On the page**: the title and date, the legend, the room list, room sizes, outdoor areas, devices, wall jacks,
   labels, camera views and cables, of those the floor has. They start as Layers has them, and what you choose here
   changes nothing on the screen. Of devices and cables, the types shown in Layers are printed. The **tracing image** is
-  left off unless you tick it.
+  left off unless you check it.
 
 If the browser's print window shows another paper, choose the same one there.
 
@@ -188,8 +188,8 @@ and mark says what it is for when the pointer rests on it, a shared wall's handl
 map says so again while it is dragged. Esc in the middle of a drag cancels it and leaves the room as it was. A room
 that would overlap another shows red and goes back where it was.
 
-A room's **type** is one of the installation's own (Settings → Room types); a new room starts as the type the last one
-was given.
+A room's **type** is one of the installation's own (Settings → Types, the room types); a new room starts as the type
+the last one was given.
 
 ### Moving devices
 

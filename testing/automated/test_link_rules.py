@@ -8,15 +8,24 @@ import hashlib
 import json
 import re
 from html import unescape
+from unittest import mock
+from urllib.parse import quote
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
+from django.contrib.sessions.backends.db import SessionStore
+from django.contrib.sessions.models import Session
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from django.utils.formats import date_format
 
 from config import hosting
-from inventory import downloads, links, paths, security
-from inventory.models import Download, Folder, Product, Role, Tag
+from inventory import access, downloads, links, paths, security
+from inventory.models import Account, Download, Folder, Product, Role, Tag
 
-from .base import cookie
+from .base import cookie, picture
 from .test_public_links import FETCH, INSIDE, OUTSIDE, Clock, LinksBase, upload
 
 
@@ -240,9 +249,12 @@ class LetOutTests(LinksBase):
         hosting.save({'inside_gear': True})
         self.client.force_login(self.it)
         self.client.cookies[cookie('editing')] = '1'
-        said = self.client.post('/settings/users/', {'inside_gear': '', 'confirm-password': 'x'}, headers=FETCH, REMOTE_ADDR=OUTSIDE).json()
+        said = self.client.post('/settings/', {'inside_gear': '', 'confirm-password': 'x'}, headers=FETCH, REMOTE_ADDR=OUTSIDE).json()
         self.assertFalse(said['ok'])
         self.assertIn('Devices & models files" is in the network only', said['message'])
+        # (and the page does not offer it from there: the box is drawn disabled outside, as a file's is)
+        box = lambda at: re.search(r'<input type="checkbox" name="inside_gear"[^>]*>', self.client.get('/settings/', REMOTE_ADDR=at).content.decode()).group(0)
+        self.assertEqual((' disabled' in box(OUTSIDE), ' disabled' in box(INSIDE)), (True, False))
 
 
 class DeletingTests(LinksBase):
@@ -421,9 +433,13 @@ class AddressForLinksTests(LinksBase):
         self.assertIn('Address for links must be http:// or https://', save('https://evil.example\\.maps.example.org', **{'confirm-password': 'x'}))
         self.assertEqual(save('https://maps.example.org'), 'Enter your password to change the address for links.')
         self.assertEqual(hosting.load()['link_address'], '')
-        self.assertEqual(save('https://maps.example.org', **{'confirm-password': 'x'}), 'Saved and applied.')
-        self.assertEqual(save('HTTPS://Maps.Example.org/'), 'No changes to save.')             # (the same address, typed otherwise: nothing asked)
+        # A name this server does not answer to would leave every link refused: it is among Extra names, or refused.
+        self.assertIn('this server does not answer to maps.example.org', save('https://maps.example.org', **{'confirm-password': 'x'}))
+        self.assertEqual(hosting.load()['link_address'], '')
+        self.assertEqual(save('https://maps.example.org', hosts='maps.example.org', **{'confirm-password': 'x'}), 'Saved and applied.')
+        self.assertEqual(save('HTTPS://Maps.Example.org/', hosts='maps.example.org'), 'No changes to save.')             # (the same address, typed otherwise: nothing asked)
         self.assertEqual(hosting.load()['link_address'], 'https://maps.example.org')
+        self.assertIn('this server does not answer to maps.example.org', save('https://maps.example.org', hosts=''))      # (nor is the name taken away under it)
 
 
 class RenamingTests(LinksBase):
@@ -433,12 +449,12 @@ class RenamingTests(LinksBase):
     def test_a_building_a_person_and_a_model_renamed_say_so_first(self):
         self.client.force_login(self.it)
         self.client.cookies[cookie('editing')] = '1'
-        page = self.client.get('/settings/').content.decode()
+        page = self.client.get('/settings/buildings/').content.decode()
         self.assertIn(f'<textarea name="b{self.north.pk}-name" rows="1" cols="12" aria-label="Name of {self.north.name}" maxlength="100" '
                       f'data-warns="1 file of {self.north.name}&#x27;s can be downloaded by its link: renamed, it has a new link, and the old one stops working."', page)
         self.assertIn('data-warns-title="Change links?"', page)
         self.set(self.trip, 'signed')
-        self.assertNotIn(f'data-warns="1 file of {self.north.name}', self.client.get('/settings/').content.decode())
+        self.assertNotIn(f'data-warns="1 file of {self.north.name}', self.client.get('/settings/buildings/').content.decode())
         self.set(self.notes, 'public')
         Folder.objects.create(name='Videos', person=self.jane, access='password', password=make_password('tulips-77'))
         said = "1 file and 1 folder of Jane Doe&#x27;s can be opened by their links: renamed, they have new links, and the old ones stop working."
@@ -448,7 +464,7 @@ class RenamingTests(LinksBase):
         page = self.client.get(f'/inventory/models/{self.model.pk}/').content.decode()
         self.assertEqual(page.count('data-warns="1 file of Aruba AP-515&#x27;s can be downloaded by its link'), 2)            # (its name and its maker)
         self.client.cookies[cookie('editing')] = '0'
-        self.assertNotIn('data-warns="', self.client.get('/settings/').content.decode())
+        self.assertNotIn('data-warns="', self.client.get('/settings/buildings/').content.decode())
 
     def test_a_namesake_added_or_gone_changes_the_others_links_and_the_save_says_so(self):
         """Two people of one name are each known by their id in addresses (paths.Known): the links to the first one's
@@ -663,12 +679,12 @@ class OpeningTests(LinksBase):
     def test_a_default_that_opens_is_asked_before_the_password(self):
         self.client.force_login(self.it)
         self.client.cookies[cookie('editing')] = '1'
-        said = self.client.post('/settings/users/', {'access_own': 'public'}, headers=FETCH).json()
+        said = self.client.post('/settings/', {'access_own': 'public'}, headers=FETCH).json()
         self.assertEqual((said['ok'], said['message']), (False, 'This makes 1 file open to anyone with its link.'))          # (Jane's notes.pdf)
         asked = said['ask']
-        said = self.client.post('/settings/users/', {'access_own': 'public', 'asked': asked}, headers=FETCH).json()
+        said = self.client.post('/settings/', {'access_own': 'public', 'asked': asked}, headers=FETCH).json()
         self.assertTrue(said.get('password'), said)                               # (then the password, as ever)
-        self.assertTrue(self.client.post('/settings/users/', {'access_own': 'public', 'asked': asked, 'confirm-password': 'x'}, headers=FETCH).json()['ok'])
+        self.assertTrue(self.client.post('/settings/', {'access_own': 'public', 'asked': asked, 'confirm-password': 'x'}, headers=FETCH).json()['ok'])
         self.assertEqual(hosting.load()['access_own'], 'public')
 
 
@@ -744,3 +760,373 @@ class HiddenNamesTests(LinksBase):
         for n in (self.tags[0].pk, top + 1):            # (a save sent from the page with it chosen: let go of, as one not there)
             said = self.save(self.keeper, '/downloads/HR/', open=f'/downloads/HR/?tag={n}')
             self.assertEqual(said, {'ok': True, 'at': '/downloads/HR/'}, n)
+
+
+class GuestsTests(LinksBase):
+    """Where guests are let in and have Downloads, what is public is theirs to look through, and so anyone's: the
+    address of a page of Downloads that a guest has lets someone not logged in into it, as the guest (links.as_guest).
+    A guest has the folders that are public all the way up, and the files there that are public or ask a password of
+    their own; never what is for people signed in, by any way; from outside the network, nothing kept in it. What is
+    not there for a guest is opened by its link as before, and an address with nothing for one says nothing."""
+
+    def setUp(self):
+        super().setUp()
+        self.guest = access.set_guest(True)
+        Role.objects.filter(key='guest').update(downloads='view')
+        self.forms = Folder.objects.create(name='Forms', parent=self.hr)
+        self.leave = self.take('Leave.pdf', folder=self.forms)
+        self.outsider()
+
+    def who(self):
+        """The login this browser is in as; None: nobody. (Read from what the browser keeps: asking the test client for
+        its session would make it one.)"""
+        kept = self.client.cookies.get(settings.SESSION_COOKIE_NAME)
+        pk = SessionStore(session_key=kept.value).get('_auth_user_id') if kept and kept.value else None
+        return get_user_model().objects.get(pk=pk).username if pk else None
+
+    def fresh(self):
+        """Another browser, with nothing kept and nobody logged in; what the one before was given stays kept, as a
+        session does."""
+        self.client = self.client_class()
+
+    def listed(self, address, where=OUTSIDE):
+        """What a page of Downloads lists, to whoever this browser is: (its folders, its files), by name."""
+        r = self.client.get(address, REMOTE_ADDR=where)
+        self.assertEqual(r.status_code, 200, address)
+        return sorted(o.name for o in r.context['folder_rows']), sorted(f.filename for f in r.context['rows'])
+
+    def nobody_in(self, address, how='get', where=OUTSIDE):
+        """Asked by someone not logged in, the address sends them to log in, as an address of nothing does, and lets
+        nobody in: no session is kept for it."""
+        self.fresh()
+        kept = Session.objects.count()
+        r = getattr(self.client, how)(address, REMOTE_ADDR=where)
+        self.assertRedirects(r, self.ordinary(address), fetch_redirect_response=False, msg_prefix=address)
+        self.assertEqual((self.who(), Session.objects.count()), (None, kept), address)
+
+    def test_the_address_of_a_page_a_guest_has_lets_someone_not_logged_in_into_it_as_the_guest(self):
+        with self.assertLogs(security.logins, 'INFO') as logged:
+            r = self.client.get('/downloads/HR/', REMOTE_ADDR=OUTSIDE)
+        self.assertEqual((r.status_code, self.who()), (200, 'guest'))
+        self.assertIn('guest', logged.output[-1])                       # (said in the activity log, as the button's are)
+        page = r.content.decode()
+        self.assertIn('class="topbar', page)                            # (Downloads itself, as a guest has it: its bar, its panel)
+        self.assertIn('You are browsing as a <b>guest</b>.', page)
+        self.assertEqual((sorted(o.name for o in r.context['folder_rows']), sorted(f.filename for f in r.context['rows'])), (['Forms'], ['Handbook.pdf']))
+        self.assertEqual(self.listed('/downloads/HR/Forms/'), ([], ['Leave.pdf']))          # (and from then on a guest, in the session it was given)
+        self.assertEqual(Session.objects.count(), 1)
+        for address in ('/downloads/', '/downloads/HR/Forms/', '/downloads/HR/?file=Handbook.pdf', '/downloads/?q=leave', '/downloads/buildings/'):
+            self.fresh()
+            r = self.client.get(address, REMOTE_ADDR=OUTSIDE)
+            self.assertEqual((r.status_code, self.who()), (200, 'guest'), address)
+
+    def test_guest_access_off_or_guests_without_downloads_and_a_folders_address_is_as_it_was(self):
+        Folder.objects.filter(pk=self.forms.pk).update(access='public')          # (made public itself: its link is a page of what it shares)
+        for off in (lambda: Role.objects.filter(key='guest').update(downloads=''), lambda: access.set_guest(False)):
+            off()
+            self.nobody_in('/downloads/HR/')
+            self.nobody_in('/downloads/')
+            self.fresh()
+            r = self.client.get('/downloads/HR/Forms/', REMOTE_ADDR=OUTSIDE)
+            self.assertEqual((r.status_code, self.who()), (200, None))
+            self.assertNotIn('class="topbar', r.content.decode())
+            self.assertContains(r, 'Leave.pdf')
+
+    def test_an_address_with_nothing_for_a_guest_lets_nobody_in_and_says_no_more_than_one_of_nothing(self):
+        Folder.objects.filter(pk=self.forms.pk).update(access='signed')
+        self.set(self.handbook, 'signed')
+        known = paths.Known()
+        for address in ('/downloads/HR/Forms/', '/downloads/HR/Nothing/', '/downloads/Nothing/', self.path(self.handbook), '/downloads/HR/Nothing.pdf',
+                        paths.place_path('building', self.annex.pk, known), paths.place_path('person', self.jane.pk, known), '/downloads/models/',
+                        paths.place_path('device', self.ap1.pk, known), '/downloads/people/'):
+            self.nobody_in(address)
+        self.nobody_in('/downloads/HR/', 'head')                         # (only a page asked for brings a session about)
+        self.nobody_in('/downloads/HR/', 'post')
+        self.fresh()
+        self.assertEqual((self.client.get('/downloads/HR/', REMOTE_ADDR=OUTSIDE).status_code, self.who()), (200, 'guest'))
+
+    def test_only_a_page_the_browser_goes_to_lets_someone_in_never_a_pages_own_script_or_a_picture(self):
+        """A login whose session has run out, its page asking for its list again (ui.js: a script's fetch, which the
+        browser says), is sent to log in again as before, which the page then says: it is not made the guest without a
+        word. A picture or a frame another page asks for lets nobody in either. A browser that does not say what it
+        asks for is taken as going to the page."""
+        script = {'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty'}
+        _, keeper = self.role('Keepers', downloads='view')
+        self.client.force_login(keeper)
+        Session.objects.all().delete()                                  # (its session has run out)
+        r = self.client.get('/downloads/HR/', headers=script, REMOTE_ADDR=OUTSIDE)
+        self.assertRedirects(r, self.ordinary('/downloads/HR/'), fetch_redirect_response=False)
+        self.assertEqual((self.who(), Session.objects.count()), (None, 0))
+        for said in (script, {'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Dest': 'image'}, {'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'iframe'},
+                     {'Sec-Fetch-Mode': 'same-origin', 'Sec-Fetch-Dest': 'document'}):
+            self.fresh()
+            r = self.client.get('/downloads/HR/', headers=said, REMOTE_ADDR=OUTSIDE)
+            self.assertRedirects(r, self.ordinary('/downloads/HR/'), fetch_redirect_response=False, msg_prefix=str(said))
+            self.assertEqual((self.who(), Session.objects.count()), (None, 0), said)
+        for said in ({'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document'}, {}):
+            self.fresh()
+            self.assertEqual((self.client.get('/downloads/HR/', headers=said, REMOTE_ADDR=OUTSIDE).status_code, self.who()), (200, 'guest'), said)
+
+    def test_a_guest_deletes_nothing_even_where_a_copy_holds_manage_for_guests(self):
+        """Anyone can be the guest, who has no files of its own: it never manages files, whatever the Guest preset
+        holds (access.can). In by a folder's link, it is offered nothing to delete, and a delete sent is refused."""
+        Role.objects.filter(key='guest').update(downloads='edit')
+        self.assertEqual((self.client.get('/downloads/HR/', REMOTE_ADDR=OUTSIDE).status_code, self.who()), (200, 'guest'))          # (in by the folder's link)
+        self.client.cookies[cookie('editing')] = '1'
+        page = self.client.get('/downloads/HR/', REMOTE_ADDR=OUTSIDE).content.decode()
+        self.assertNotIn(f'name="o{self.forms.pk}-remove"', page)
+        self.client.post('/downloads/HR/', {f'o{self.forms.pk}-remove': 'x'}, headers=FETCH, REMOTE_ADDR=OUTSIDE)
+        self.assertTrue(Folder.objects.filter(pk=self.forms.pk).exists())
+
+    def test_a_files_own_address_downloads_it_as_before_and_lets_nobody_in(self):
+        r = self.client.get(self.path(self.handbook), REMOTE_ADDR=OUTSIDE)
+        self.assertTrue(self.gave(r, self.handbook))
+        self.assertEqual((self.who(), Session.objects.count()), (None, 0))
+
+    def test_an_address_put_right_is_sent_on_without_a_login_and_only_where_a_guest_has_it(self):
+        r = self.client.get('/downloads/hr/', REMOTE_ADDR=OUTSIDE)                # (the folder's one address is as it is written)
+        self.assertRedirects(r, '/downloads/HR/', fetch_redirect_response=False)
+        self.assertEqual((self.who(), Session.objects.count()), (None, 0))
+        Folder.objects.filter(pk=self.hr.pk).update(access='signed')
+        self.nobody_in('/downloads/hr/')
+        Role.objects.filter(key='guest').update(downloads='', device_files='view')          # (guests without General: Downloads itself is their first collection)
+        self.fresh()
+        self.assertRedirects(self.client.get('/downloads/', REMOTE_ADDR=OUTSIDE), '/downloads/models/', fetch_redirect_response=False)
+        self.assertIsNone(self.who())
+        self.assertEqual((self.client.get('/downloads/models/', REMOTE_ADDR=OUTSIDE).status_code, self.who()), (200, 'guest'))
+
+    def test_a_guest_has_the_folders_public_all_the_way_up_and_never_what_is_for_people_signed_in(self):
+        staff = self.take('Staff.pdf', folder=self.hr)
+        self.set(staff, 'signed')
+        pin = self.take('Pin.pdf', folder=self.hr)
+        self.set(pin, 'password', 'roses-888')
+        private = Folder.objects.create(name='Private', access='signed')
+        opened = self.take('Open.pdf', folder=private)
+        self.set(opened, 'public')
+        shared = Folder.objects.create(name='Shared', parent=private, access='public')
+        self.take('In.pdf', folder=shared)
+        locked = Folder.objects.create(name='Locked', access='password', password=make_password('tulips-77'))
+        self.take('Key.pdf', folder=locked)
+        tag = Tag.objects.create(name='Payroll')
+        staff.tags.add(tag)
+        self.assertEqual(self.listed('/downloads/'), (['HR'], []))              # (let in by the address, and a guest from here on)
+        self.assertEqual(self.who(), 'guest')
+        self.assertEqual(self.listed('/downloads/HR/'), (['Forms'], ['Handbook.pdf', 'Pin.pdf']))
+        self.assertEqual(self.listed('/downloads/?q=pdf'), ([], ['Handbook.pdf', 'Leave.pdf', 'Pin.pdf']))          # (found: no more than is listed)
+        self.assertEqual(sorted(r['name'] for r in self.client.get('/api/search/?q=pdf').json()['results'] if r['kind'] == 'file'),
+                         ['Handbook.pdf', 'Leave.pdf', 'Pin.pdf', 'Trip.pdf'])          # (the bar's search: the building's too, and never the hidden one's)
+        top = self.client.get('/downloads/', REMOTE_ADDR=OUTSIDE).content.decode()
+        for name in ('Private', 'Shared', 'Locked', 'Staff.pdf', 'Open.pdf', 'In.pdf', 'Key.pdf', 'Payroll'):
+            self.assertNotIn(name, top)
+        # What is not there for a guest: nothing at its address, as at one of nothing, and its page offers to log in.
+        nothing = self.client.get('/downloads/Nothing/', REMOTE_ADDR=OUTSIDE)
+        for address in ('/downloads/Private/', self.path(staff), '/downloads/HR/?file=Staff.pdf'):
+            r = self.client.get(address, REMOTE_ADDR=OUTSIDE)
+            if address.startswith('/downloads/HR/?'):               # (a file's own page is its folder's: the folder, without it)
+                self.assertEqual((r.status_code, 'Staff.pdf' in r.content.decode().replace('file=Staff.pdf', '').replace('file%3DStaff.pdf', '')), (200, False))
+                continue
+            self.assertEqual(r.status_code, 404, address)
+            # (The same page, to the letter, but for the address asked, which Log in comes back to, and each form's token.)
+            said = lambda r, at: re.sub(r'name="csrfmiddlewaretoken" value="\w+"', '', r.content.decode().replace(f'/accounts/login/?next={quote(at, safe="/")}', ''))
+            self.assertEqual(said(r, address), said(nothing, '/downloads/Nothing/'), address)
+        self.assertContains(nothing, 'There is nothing at this address for a guest. It may need an account, or have been deleted or moved.', status_code=404)
+        # What a link gave anyone, it gives still: a public file in a folder that is not, a public folder in one, a folder with a password.
+        self.assertTrue(self.gave(self.client.get(self.path(opened), REMOTE_ADDR=OUTSIDE), opened))
+        bare = self.client.get('/downloads/Private/Shared/', REMOTE_ADDR=OUTSIDE)
+        self.assertEqual((bare.status_code, 'class="topbar' in bare.content.decode(), 'In.pdf' in bare.content.decode()), (200, False, True))
+        asks = self.client.get('/downloads/Locked/', REMOTE_ADDR=OUTSIDE)
+        self.assertEqual((asks.status_code, 'name="password"' in asks.content.decode(), 'Key.pdf' in asks.content.decode()), (200, True, False))
+        self.assertContains(self.client.get(self.path(pin), REMOTE_ADDR=OUTSIDE), 'name="password"')           # (its own password, asked of a guest as of anyone)
+        # Someone signed in has what is for people signed in, as before; so does an account given the guest's permissions, which is signed in.
+        local = get_user_model().objects.create_user('frontdesk', password='x')
+        Account.objects.create(user=local, role=Role.objects.get(key='guest'))
+        self.staff_may(downloads='view')
+        for user in (self.viewer, local):
+            self.client.force_login(user)
+            self.assertEqual(self.listed('/downloads/'), (['HR', 'Locked', 'Private'], []), user.username)
+            self.assertEqual(self.listed('/downloads/HR/'), (['Forms'], ['Handbook.pdf', 'Pin.pdf', 'Staff.pdf']), user.username)
+            self.assertEqual(self.listed('/downloads/Private/'), (['Shared'], ['Open.pdf']), user.username)
+
+    def test_one_in_hand_is_there_for_a_guest_exactly_where_the_lists_have_it(self):
+        """What is said of a file or a folder in hand (Sight.shows) is what the filters say of the lists (files_q,
+        hidden_folders), one by one: for the guest from inside the network, and from outside it."""
+        staff = self.take('Staff.pdf', folder=self.hr)
+        self.set(staff, 'signed')
+        pin = self.take('Pin.pdf', folder=self.hr)
+        self.set(pin, 'password', 'roses-888')
+        private = Folder.objects.create(name='Private', access='signed')
+        self.set(self.take('Open.pdf', folder=private), 'public')
+        self.take('In.pdf', folder=Folder.objects.create(name='Shared', parent=private, access='public'))
+        self.take('Key.pdf', folder=Folder.objects.create(name='Locked', access='password', password=make_password('tulips-77')))
+        self.take('Bell.pdf', folder=Folder.objects.create(name='Schedules', inside=True))
+        self.set(self.take('Memo.pdf'), '', inside=True)
+        self.set(self.take('Away.pdf', folder=Folder.objects.create(name='Sent', parent=Folder.objects.get(name='Schedules'), inside=False)), '', inside=False)
+        everywhere = {'Handbook.pdf', 'Leave.pdf', 'Pin.pdf', 'Trip.pdf', 'Vault.pdf'}             # (as far as access goes: whose place a guest has is another question, downloads.sees)
+        for here, files, folders in ((False, everywhere, {'HR', 'Forms'}), (True, everywhere | {'Bell.pdf', 'Memo.pdf', 'Away.pdf'}, {'HR', 'Forms', 'Schedules', 'Sent'})):
+            seeing = links.Sight(self.guest, here)
+            listed = set(Download.objects.filter(seeing.files_q).values_list('filename', flat=True))
+            self.assertEqual((listed, {o.name for o in Folder.objects.exclude(pk__in=seeing.hidden_folders)}), (files, folders), here)
+            for f in Download.objects.all():
+                self.assertEqual(seeing.shows(f), f.filename in listed, (f.filename, here))
+            for o in Folder.objects.all():
+                self.assertEqual(seeing.shows(o), o.name in folders, (o.name, here))
+
+    def test_what_is_not_a_guests_is_answered_as_nothing_is_to_the_question_asked_of_the_database(self):
+        """Where guests have Downloads as where they do not, someone not logged in learns nothing of what is kept: a
+        file or a folder that is not a guest's gets the answer an address of nothing gets, to the header, and asks
+        the database the same questions, however deep the address goes on. And so for a guest, who is anyone."""
+        staff = self.take('Staff.pdf', folder=self.hr)
+        self.set(staff, 'signed')
+        private = Folder.objects.create(name='Private', access='signed')
+        Folder.objects.create(name='Deeper', parent=private)
+        self.take('Minutes.pdf', folder=private)
+        self.take('Key.pdf', folder=Folder.objects.create(name='Locked', parent=self.hr, access='signed'))
+        known = paths.Known()
+        pairs = (('/downloads/Private/', '/downloads/Nothing/'), ('/downloads/Private/Deeper/', '/downloads/Nothing/Deeper/'),
+                 ('/downloads/Private/Deeper/More/Still/', '/downloads/Nothing/Deeper/More/Still/'), ('/downloads/Private/Minutes.pdf', '/downloads/Nothing/Minutes.pdf'),
+                 ('/downloads/Private/Deeper/x.pdf', '/downloads/Nothing/Deeper/x.pdf'), (self.path(staff), '/downloads/HR/Nothing.pdf'),
+                 ('/downloads/HR/Locked/Key.pdf', '/downloads/HR/Nothing/Key.pdf'), ('/downloads/HR/Locked/', '/downloads/HR/Nothing/'),
+                 (paths.place_path('building', self.annex.pk, known), '/downloads/buildings/Nowhere/'), (self.path(self.notes), '/downloads/people/No%20One/notes.pdf'),
+                 (self.path(self.config), '/downloads/devices/99999/config.txt'))
+
+        def answered(path):             # (the answer, where it leads aside, and what the database is asked, its numbers and names aside)
+            with CaptureQueriesContext(connection) as said:
+                r = self.client.get(path, REMOTE_ADDR=OUTSIDE)
+            return r.status_code, sorted((k, v) for k, v in r.headers.items() if k != 'Location'), [re.sub(r"'[^']*'|\b\d+\b|%s", '?', q['sql']) for q in said]
+        for not_theirs, nothing in pairs:
+            self.fresh()
+            one = answered(not_theirs)
+            self.fresh()
+            self.assertEqual(one, answered(nothing), not_theirs)
+            self.assertEqual((one[0], Session.objects.count()), (302, 0), not_theirs)
+        self.assertEqual((self.client.get('/downloads/HR/', REMOTE_ADDR=OUTSIDE).status_code, self.who()), (200, 'guest'))
+        for not_theirs, nothing in pairs:
+            one = answered(not_theirs)
+            self.assertEqual((one[0], one[2]), (404, answered(nothing)[2]), not_theirs)
+
+    def test_a_file_is_its_links_to_give_and_never_the_way_in(self):
+        """A file's own address is answered by its link or not at all: should the page and the link ever differ over
+        one, nobody is let in for it."""
+        with mock.patch('inventory.links.linked', return_value=None):
+            self.nobody_in(self.path(self.handbook))
+
+    def test_in_a_collection_signed_in_by_default_a_guest_has_only_what_is_made_public(self):
+        hosting.save({'access_general': 'signed'})
+        out = Folder.objects.create(name='Out', access='public')
+        self.take('Flyer.pdf', folder=out)
+        deep = Folder.objects.create(name='Deep', parent=self.hr, access='public')          # (public, in a folder that follows the default: by its link alone)
+        self.take('Down.pdf', folder=deep)
+        notice = self.take('Notice.pdf')
+        self.set(notice, 'public')
+        for address in ('/downloads/HR/', '/downloads/HR/Forms/'):
+            self.nobody_in(address)
+        self.fresh()
+        self.assertEqual(self.listed('/downloads/'), (['Out'], ['Notice.pdf']))
+        self.assertEqual(self.listed('/downloads/Out/'), ([], ['Flyer.pdf']))
+        self.assertEqual(self.listed('/downloads/?q=pdf'), ([], ['Flyer.pdf', 'Notice.pdf']))
+        self.assertEqual(self.client.get('/downloads/HR/', REMOTE_ADDR=OUTSIDE).status_code, 404)
+        bare = self.client.get('/downloads/HR/Deep/', REMOTE_ADDR=OUTSIDE)
+        self.assertEqual((bare.status_code, 'class="topbar' in bare.content.decode(), 'Down.pdf' in bare.content.decode()), (200, False, True))
+
+    def test_from_outside_the_network_a_guest_has_nothing_that_is_kept_in_it(self):
+        Folder.objects.filter(pk=self.hr.pk).update(inside=True)
+        memo = self.take('Memo.pdf')
+        self.set(memo, '', inside=True)
+        self.take('Flyer.pdf')
+        self.nobody_in('/downloads/HR/')
+        self.nobody_in('/downloads/HR/Forms/')
+        self.fresh()
+        self.assertEqual(self.listed('/downloads/'), ([], ['Flyer.pdf']))            # (not even as what is not available there: nothing, to anyone outside)
+        self.assertEqual(self.listed('/downloads/?q=pdf'), ([], ['Flyer.pdf']))
+        self.assertEqual([self.client.get(address, REMOTE_ADDR=OUTSIDE).status_code for address in ('/downloads/HR/', self.path(memo), self.path(self.handbook))], [404, 404, 404])
+        self.assertEqual(self.listed('/downloads/', INSIDE), (['HR'], ['Flyer.pdf', 'Memo.pdf']))          # (the same guest, from inside it)
+        self.assertEqual(self.listed('/downloads/HR/Forms/', INSIDE), ([], ['Leave.pdf']))
+        self.assertTrue(self.gave(self.client.get(self.path(memo), REMOTE_ADDR=INSIDE), memo))
+        self.fresh()
+        self.assertEqual((self.client.get('/downloads/HR/', REMOTE_ADDR=INSIDE).status_code, self.who()), (200, 'guest'))
+
+    def test_coming_in_by_an_address_is_counted_with_the_login_pages_button(self):
+        hosting.save({'throttle_tries': 3})                      # (thirty guests from one address within the pause)
+        with Clock() as clock:
+            for n in range(30):
+                self.fresh()
+                how = (lambda: self.client.get('/downloads/HR/', REMOTE_ADDR=OUTSIDE)) if n % 2 else (lambda: self.client.post('/accounts/login/', {'guest': '1'}, REMOTE_ADDR=OUTSIDE))
+                how()
+                self.assertEqual(self.who(), 'guest', n)
+            self.assertEqual(Session.objects.count(), 30)
+            self.nobody_in('/downloads/HR/')                      # (as it was answered before guests came in so: sent to log in)
+            self.fresh()
+            self.assertContains(self.client.post('/accounts/login/', {'guest': '1'}, REMOTE_ADDR=OUTSIDE), 'Too many failed attempts')
+            self.assertTrue(self.gave(self.client.get(self.path(self.handbook), REMOTE_ADDR=OUTSIDE), self.handbook))          # (a file's link costs no session, and is counted with none)
+            self.assertEqual((self.client.get('/downloads/HR/', REMOTE_ADDR='203.0.113.77').status_code, self.who()), (200, 'guest'))          # (another address has its own)
+            clock.on(10 * 60 + 1)
+            self.fresh()
+            self.assertEqual((self.client.get('/downloads/HR/', REMOTE_ADDR=OUTSIDE).status_code, self.who()), (200, 'guest'))
+
+    def test_copy_link_says_of_a_folder_what_its_address_does_for_someone_not_logged_in(self):
+        anyone = '<small>Anyone with the link can open this folder and download what is public in it.'
+        as_before = '<small>Its files are public by their links. The folder itself opens for people signed in who can see it.'
+        private = Folder.objects.create(name='Private', access='signed')
+        shared = Folder.objects.create(name='Shared', parent=private, access='public')
+        locked = Folder.objects.create(name='Locked', access='password', password=make_password('tulips-77'))
+        plans = Folder.objects.create(name='Plans', building=self.north)
+        self.take('Plan.pdf', folder=plans, building=self.north)
+        hidden = Folder.objects.create(name='Vaults', building=self.annex)
+        self.take('Door.pdf', folder=hidden, building=self.annex)
+        self.client.force_login(self.it)
+        level = lambda o: self.client.get(paths.folder_path(Folder.objects.get(pk=o.pk), paths.Known()), REMOTE_ADDR=INSIDE)
+        for o in (self.hr, self.forms, plans):
+            self.assertContains(level(o), anyone, msg_prefix=o.name)
+        self.assertContains(level(private), '<small>People signed in who can see it can open it.')
+        self.assertContains(level(shared), '<small>Anyone with the link can open it.')              # (a page of what it shares, as before: its link's alone)
+        self.assertContains(level(locked), '<small>Anyone with the link and its password can open it.')
+        self.assertContains(level(hidden), '<small>Its files are public by their links. The folder itself opens for people signed in who can see it.')          # (a hidden building's: no guest is shown it)
+        Folder.objects.filter(pk=self.hr.pk).update(inside=True)
+        self.assertContains(level(self.hr), '<small>Anyone in the network with the link can open this folder and download what is public in it.')
+        self.assertContains(level(self.forms), '<small>Anyone in the network with the link can open this folder and download what is public in it.')
+        Folder.objects.filter(pk=self.hr.pk).update(inside=None)
+        Role.objects.filter(key='guest').update(downloads='')
+        self.assertContains(level(self.forms), as_before)
+        Role.objects.filter(key='guest').update(downloads='view')
+        access.set_guest(False)
+        self.assertContains(level(self.forms), as_before)
+
+    def test_a_guest_logs_in_from_where_it_is_and_comes_back_there(self):
+        Folder.objects.filter(pk=self.forms.pk).update(access='signed')
+        page = self.client.get('/downloads/HR/?sort=name', REMOTE_ADDR=OUTSIDE).content.decode()
+        self.assertEqual(self.who(), 'guest')
+        back = '/accounts/login/?next=/downloads/HR/%3Fsort%3Dname'
+        self.assertIn(f'<input type="hidden" name="next" value="{back}">', page)             # (the bar's Log in, in the account's menu)
+        r = self.client.get('/downloads/HR/Forms/', REMOTE_ADDR=OUTSIDE)                    # (for people signed in: nothing, to a guest, and the way to log in for it)
+        self.assertEqual(r.status_code, 404)
+        there = '/accounts/login/?next=/downloads/HR/Forms/'
+        self.assertIn(f'<input type="hidden" name="next" value="{there}">\n      <button type="submit" class="primary">', r.content.decode())
+        self.assertRedirects(self.client.post('/accounts/logout/', {'next': there}, REMOTE_ADDR=OUTSIDE), there, fetch_redirect_response=False)
+        self.assertIsNone(self.who())
+        self.staff_may(downloads='view')
+        r = self.client.post(there, {'username': 'staff', 'password': 'x'}, REMOTE_ADDR=OUTSIDE)
+        self.assertRedirects(r, '/downloads/HR/Forms/', fetch_redirect_response=False)
+        self.assertEqual((self.who(), self.listed('/downloads/HR/Forms/')), ('staff', ([], ['Leave.pdf'])))
+
+    def test_a_folders_page_by_its_link_offers_log_in_to_someone_not_logged_in_and_to_a_guest(self):
+        private = Folder.objects.create(name='Private', access='signed')
+        shared = Folder.objects.create(name='Shared', parent=private, access='public')
+        f = self.take('In.pdf', folder=shared)
+        downloads.take(picture('Photo.png'), self.it, folder=shared)
+        to = '/accounts/login/?next=/downloads/Private/Shared/'
+        bare = self.client.get('/downloads/Private/Shared/', REMOTE_ADDR=OUTSIDE).content.decode()
+        self.assertIn(f'<a class="btn small" href="{to}">', bare)
+        self.assertIn('Photo.png?as=thumb', bare)
+        self.assertEqual(self.client.get('/downloads/Private/Shared/Photo.png?as=thumb', REMOTE_ADDR=OUTSIDE).status_code, 200)
+        self.assertIn(f'<small>{f.size} bytes · {date_format(timezone.localtime(f.added), "M j, Y")}</small>', bare.replace('\xa0', ' '))
+        self.client.get('/downloads/HR/', REMOTE_ADDR=OUTSIDE)
+        self.assertEqual(self.who(), 'guest')
+        bare = self.client.get('/downloads/Private/Shared/', REMOTE_ADDR=OUTSIDE).content.decode()
+        self.assertIn(f'<input type="hidden" name="next" value="{to}"><button type="submit" class="small">', bare)          # (a guest is logged out on the way)
+        self.assertNotIn('class="topbar', bare)
+        self.assertIn('Photo.png?as=thumb', bare)                # (the page a link gives is the same to a guest as to anyone: a picture's own small one too)
+        self.assertEqual(self.client.get('/downloads/Private/Shared/Photo.png?as=thumb', REMOTE_ADDR=OUTSIDE).status_code, 200)
+        self.client.force_login(self.role('Clerks', map='view')[1])                 # (a login without Downloads has the page by its link too: it is logged in already)
+        bare = self.client.get('/downloads/Private/Shared/', REMOTE_ADDR=OUTSIDE).content.decode()
+        self.assertEqual(('In.pdf' in bare, 'Log in' in bare), (True, False))
+

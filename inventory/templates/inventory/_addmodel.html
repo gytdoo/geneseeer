@@ -1,5 +1,7 @@
 {# The Inventory page's Add form (see _listtools.html): a model for the catalog. Its button saves it. #}
-{% load assets %}<h3>Add a model</h3>
+{# Many at once come from a catalog file of another installation, Import at the head of the form (admins): its box belongs to a form of its own (#catalogin, in inventory.html), which sends the file as soon as it is chosen. It only adds what is missing. #}
+{% load assets %}<div class="listbar"><h3>Add a model</h3>
+  {% if admin %}<label class="filepick" title="Import a catalog file (.zip) exported from another installation of Geneseeer. It only adds the models that are missing.">{% icon 'upload' %} Import a catalog<input type="file" name="file" form="catalogin" accept=".zip" data-sends aria-label="Import models from a catalog file"></label>{% endif %}</div>
 <p class="hint">A device model, or a supply such as toner, a lamp or a cable. It gets its own page and can be selected wherever a model is chosen.</p>
 <div class="row"><label>Manufacturer <input type="text" name="new-maker" maxlength="40" placeholder="e.g. HP"></label>
   <label>Category <input type="text" name="new-kind" maxlength="40" list="kinds" placeholder="e.g. Toner"></label></div>

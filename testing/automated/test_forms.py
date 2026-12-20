@@ -55,8 +55,8 @@ class FormsTests(PeopleBase):
         self.handbook, self.leave = (downloads.take(SimpleUploadedFile(name, b'%PDF a form'), self.it, folder=self.hr, tags=[self.forms]) for name in ('handbook.pdf', 'leave.pdf'))
         self.levels = ['/downloads/HR/?file=handbook.pdf', '/downloads/HR/', f'/downloads/HR/?tag={self.forms.pk}']
         self.pages = ['/people/', '/people/?view=cards', f'/people/{self.bob.pk}/', '/inventory/', '/inventory/?view=list', '/inventory/?show=all',
-                      f'/inventory/models/{self.air.pk}/', '/downloads/', '/downloads/models/', '/settings/', '/settings/roomtypes/', '/settings/types/', '/settings/users/',
-                      '/settings/users/', '/settings/appearance/', '/settings/server/', '/settings/backups/', *self.levels]
+                      f'/inventory/models/{self.air.pk}/', '/downloads/', '/downloads/models/', '/settings/buildings/', '/settings/types/rooms/', '/settings/types/', '/settings/',
+                      '/settings/', '/settings/appearance/', '/settings/server/', '/settings/backups/', *self.levels]
 
     def form(self, url):
         form = tracked(self.client.get(url).content.decode())
@@ -80,8 +80,8 @@ class FormsTests(PeopleBase):
         """The rows of a list are marked (data-row), and a Save sends of them only the boxes that were changed: so a
         page left open does not put back what was changed since from another. A list that lost its marks would
         send every box of the page with every Save, and nothing else would show it."""
-        for url in ('/people/', '/people/?view=cards', '/inventory/', '/inventory/?view=list', '/downloads/', '/downloads/models/', '/settings/', '/settings/roomtypes/', '/settings/types/',
-                    '/settings/users/', '/settings/appearance/', *self.levels):          # (what Downloads has open at its own level is rows too: each part of it that holds a box)
+        for url in ('/people/', '/people/?view=cards', '/inventory/', '/inventory/?view=list', '/downloads/', '/downloads/models/', '/settings/buildings/', '/settings/types/rooms/', '/settings/types/',
+                    '/settings/', '/settings/appearance/', *self.levels):          # (what Downloads has open at its own level is rows too: each part of it that holds a box)
             form = self.form(url)
             in_rows = [box for box in form.boxes if box.type != 'hidden' and not box.adds and not box.disabled]
             self.assertTrue(in_rows, url)
@@ -204,9 +204,9 @@ class FormsTests(PeopleBase):
         Person.objects.filter(pk=self.bob.pk).update(role='Principal')
         Item.objects.create(person=self.bob, name='Dock', quantity=1)
         Product.objects.filter(pk=self.air.pk).update(kind='Notebook')
-        hosting.save({'hosts': ['maps.example.org'], 'backup_keep': 12})
+        hosting.save({'hosts': ['maps.example.org'], 'backup_history': '2y'})
         for url, box, value in ((person, f'p{self.bob.pk}-phone', '555-0100'), (model, f'm{self.air.pk}-notes', 'A note'),
-                                ('/settings/server/', 'timezone', 'UTC'), ('/settings/backups/', 'backup_hours', '6')):
+                                ('/settings/server/', 'timezone', 'UTC'), ('/settings/backups/', 'backup_every', 'week')):
             stale[url].named(box)[0].value = value
             before = kept()
             said = self.saved(url, stale[url])
@@ -219,7 +219,7 @@ class FormsTests(PeopleBase):
         now = kept()
         self.assertEqual((Person.objects.get(pk=self.bob.pk).role, Person.objects.get(pk=self.bob.pk).phone, self.bob.items.filter(name='Dock').count()), ('Principal', '555-0100', 1))
         self.assertEqual((Product.objects.get(pk=self.air.pk).kind, Product.objects.get(pk=self.air.pk).notes), ('Notebook', 'A note'))
-        self.assertEqual((now['settings']['hosts'], now['settings']['timezone'], now['settings']['backup_keep'], now['settings']['backup_hours']), (['maps.example.org'], 'UTC', 12, 6))
+        self.assertEqual((now['settings']['hosts'], now['settings']['timezone'], now['settings']['backup_history'], now['settings']['backup_every']), (['maps.example.org'], 'UTC', '2y', 'week'))
 
     def test_what_downloads_has_open_does_not_put_back_what_was_changed_since(self):
         """A file's own level, a folder's and a tag's stand in the panel, outside the list: each part of them that holds a
@@ -281,15 +281,15 @@ class FormsTests(PeopleBase):
         self.addCleanup(elsewhere.cleanup)
         backups = self.form('/settings/backups/')
         hosting.save({'backup_places': [elsewhere.name]})
-        backups.named('backup_hours')[0].value = '8'
+        backups.named('backup_every')[0].value = 'hour'
         self.assertEqual(self.saved('/settings/backups/', backups), {'ok': True})
-        self.assertEqual((hosting.load()['backup_hours'], hosting.load()['backup_places']), (8, [elsewhere.name]))
+        self.assertEqual((hosting.load()['backup_every'], hosting.load()['backup_places']), ('hour', [elsewhere.name]))
 
     def test_a_row_of_something_that_has_gone_is_not_answered_saved(self):
         """A list left open while a row of it was deleted elsewhere: a change to that row is refused, saying so."""
         line, upstairs = self.pad.items.first(), Floor.objects.get(name='Upstairs')
         gone = {'/people/': (f'p{self.garner.pk}-role', self.garner), '/inventory/?view=list': (f'i{line.pk}-qty', line), '/inventory/': (f'm{self.cr1.pk}-name', self.cr1),
-                '/settings/': (f'floor{upstairs.pk}-name', upstairs), '/settings/types/': (f'type{self.sw.pk}-name', self.sw)}
+                '/settings/buildings/': (f'floor{upstairs.pk}-name', upstairs), '/settings/types/': (f'type{self.sw.pk}-name', self.sw)}
         forms = {url: self.form(url) for url in gone}
         for url, (name, thing) in gone.items():
             forms[url].named(name)[0].value = '9'
