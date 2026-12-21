@@ -217,8 +217,8 @@ class HostingTests(TransactionTestCase):
         folder = Path(tempfile.mkdtemp(prefix='geneseeer-tests-'))
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         (folder / 'fib_trie').write_text('Main:\n  +-- 0.0.0.0/0 3 0 5\n     |-- 0.0.0.0\n        /0 universe UNICAST\n'
-                                          '     +-- 10.2.1.0/24 2 0 2\n        |-- 10.2.1.73\n           /32 host LOCAL\n'
-                                          '        |-- 10.2.1.255\n           /32 link BROADCAST\n'
+                                          '     +-- 192.168.20.0/24 2 0 2\n        |-- 192.168.20.73\n           /32 host LOCAL\n'
+                                          '        |-- 192.168.20.255\n           /32 link BROADCAST\n'
                                           '     +-- 172.16.40.0/24 2 0 2\n        |-- 172.16.40.9\n           /32 host LOCAL\n'
                                           '     +-- 127.0.0.0/8 2 0 2\n        |-- 127.0.0.0\n           /8 host LOCAL\n'
                                           '        |-- 127.0.0.1\n           /32 host LOCAL\n')
@@ -227,10 +227,10 @@ class HostingTests(TransactionTestCase):
                                          '20010db8000000000000000000000005 02 40 00 00     eth0\n')
         with mock.patch.object(h, 'ADDRESSES', (folder / 'fib_trie', folder / 'if_inet6')), mock.patch.object(h, 'discover', self.really_discover), \
                 mock.patch.object(h.socket, 'gethostname', side_effect=OSError):         # (the machine's name not asked: its ports' addresses alone)
-            self.assertEqual(h.port_addresses(), {'10.2.1.73', '172.16.40.9', '[2001:db8::5]'})
+            self.assertEqual(h.port_addresses(), {'192.168.20.73', '172.16.40.9', '[2001:db8::5]'})
             h._found['at'] = 0.0
             self.addCleanup(h._found.update, at=0.0)
-            self.assertTrue({'10.2.1.73', '172.16.40.9', '[2001:db8::5]'} <= set(h.own_names()))
+            self.assertTrue({'192.168.20.73', '172.16.40.9', '[2001:db8::5]'} <= set(h.own_names()))
             on = self.settings(ALLOWED_HOSTS=h.AllowedHosts())
             on.enable()
             self.addCleanup(on.disable)
@@ -239,6 +239,25 @@ class HostingTests(TransactionTestCase):
             self.assertContains(self.client.get('/settings/server/', HTTP_HOST='172.16.40.9:8001'), '172.16.40.9')
         with mock.patch.object(h, 'ADDRESSES', (folder / 'nowhere', folder / 'nowhere')):        # (no such files: none, and nothing fails)
             self.assertEqual(h.port_addresses(), set())
+
+    def test_the_addresses_listed_are_ones_that_open_and_each_once(self):
+        """Found on a server whose name has a dot in it: the Server page listed that whole name with .local after it, which
+        nothing answers to, and refused (400) the .local name it does have; the address of its link to its own management
+        port; and an address twice, saved as an extra name too."""
+        from unittest import mock
+        h = self.hosting
+        found = [(None, None, None, '', (address, 0)) for address in ('192.168.20.73', '169.254.1.2', '2001:db8::5', 'fe80::1')]
+        self.addCleanup(h._found.update, at=0.0)
+        with mock.patch.object(h, 'ADDRESSES', (Path('/nowhere'), Path('/nowhere'))), mock.patch.object(h, 'discover', self.really_discover), \
+                mock.patch.object(h.socket, 'gethostname', return_value='maps.example.org'), mock.patch.object(h.socket, 'getfqdn', return_value='maps.example.org'), \
+                mock.patch.object(h.socket, 'getaddrinfo', return_value=found), mock.patch.object(h, 'lookup', side_effect=lambda name: ['2001:db8::5'] if name == 'maps6' else [name]):
+            for facing, linked in ('192.168.20.73', []), ('169.254.1.2', ['https://169.254.1.2:8001/']):
+                h._found['at'] = 0.0
+                h.save({'hosts': '192.168.20.73 maps6'})
+                with mock.patch.object(h, 'facing', return_value=facing):
+                    self.assertEqual(h.own_names(), ['127.0.0.1', '169.254.1.2', '192.168.20.73', '[2001:db8::5]', '[::1]', 'localhost', 'maps.example.org', 'maps.local'])
+                    self.assertEqual(h.reach(8001, 'all', True), ['https://localhost:8001/'] + linked + [f'https://{name}:8001/' for name in ('192.168.20.73', 'maps.example.org', 'maps.local', 'maps6')])
+            self.assertEqual(h.reach(8001, 'local', True), ['https://localhost:8001/'])
 
     def test_the_server_follows_its_address_and_knows_who_is_about(self):
         from inventory import security

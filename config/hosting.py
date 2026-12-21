@@ -561,13 +561,23 @@ def discover():
     names = {'localhost', '127.0.0.1', '[::1]'}
     try:
         host = socket.gethostname()
-        names.update({host, socket.getfqdn(), f'{host}.local'})
-        names.update(info[4][0] for info in socket.getaddrinfo(host, None))
+        names.update({host, socket.getfqdn(), f'{host.split(".")[0]}.local'})          # (on the local network a machine goes by the first part of its name)
+        names.update(typed(info[4][0]) for info in socket.getaddrinfo(host, None))
         names.add(facing())
     except OSError:
         pass
     names.update(port_addresses())
     return sorted(n for n in names if n)
+
+
+def typed(address):
+    """An address as it is typed in an address bar: an IPv6 one in brackets. Nothing for an IPv6 one that reaches only
+    its own cable (it needs a zone there)."""
+    try:
+        ip = ipaddress.ip_address(address.split('%')[0])
+    except ValueError:
+        return ''
+    return str(ip) if ip.version == 4 else '' if ip.is_link_local else f'[{ip}]'
 
 
 ADDRESSES = Path('/proc/net/fib_trie'), Path('/proc/net/if_inet6')         # where Linux lists them (port_addresses)
@@ -592,7 +602,7 @@ def port_addresses():
         except ValueError:
             continue
         if not (ip.is_loopback or ip.is_link_local or ip.is_unspecified):
-            kept.add(f'[{ip}]' if ip.version == 6 else str(ip))
+            kept.add(typed(address))
     return kept
 
 
@@ -635,7 +645,7 @@ def extra_names():
     """Each saved extra name, and whether typing it would get anyone here. Saving a name only makes Geneseeer
     answer to it; something on the network (DNS, or a proxy) has to lead the name to this machine.
     [{'name', 'state': 'here' (leads to this machine), 'elsewhere' or 'nowhere', 'addresses'}]"""
-    mine = set(own_names()) | {'127.0.0.1', '::1'}
+    mine = {name.strip('[]') for name in own_names()} | {'127.0.0.1', '::1'}
     out = []
     for name in load()['hosts']:
         found = lookup(name)
@@ -719,11 +729,14 @@ def held_local(using, https):
 
 def reach(port, listen, https=False):
     """The addresses the server itself answers at: this machine's own names and addresses, and any extra name
-    that leads here. https: whether it speaks https itself. (Reached through a proxy, the address is the proxy's,
-    which only the proxy knows.)"""
+    that leads here, each once. https: whether it speaks https itself. (Reached through a proxy, the address is the
+    proxy's, which only the proxy knows.) A 169.254 address reaches only what is on the same cable (a server's own
+    management port, as a rule): it is listed only where it is the one facing the network."""
     names = ['localhost'] + ([] if listen == 'local' else
-                             [h for h in own_names() if h not in ('localhost', '127.0.0.1', '[::1]') and ':' not in h]
+                             [h for h in own_names() if h not in ('localhost', '127.0.0.1', '[::1]') and ':' not in h
+                              and (not h.startswith('169.254.') or h == facing())]
                              + [extra['name'] for extra in extra_names() if extra['state'] == 'here'])
+    names = dict.fromkeys(names)                # (an extra name may be one of its own: saved before the machine had it, say)
     usual = 443 if https else 80                # the port a browser assumes, and so need not be typed
     return [f'http{"s" if https else ""}://{name}{"" if port == usual else f":{port}"}/' for name in names]
 

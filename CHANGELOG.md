@@ -2,6 +2,20 @@
 
 What each release of Geneseeer changed, newest first. `./geneseeer version` says which one a copy runs.
 
+## 1.3.1: the server's addresses
+
+Released 2026-12-21.
+
+Nothing in the data changes.
+
+- **Settings → Server** lists each of the server's addresses once: one that was also saved under **Extra names** was
+  listed twice.
+- **The `.local` name** of a server whose own name has a dot in it (`maps.example.org`) is the one the local network
+  knows it by, `maps.local`. The whole name with `.local` after it was listed, which nothing answers to, and the name
+  that does work was refused (**Request not accepted**).
+- An address that reaches only what is on the same cable (`169.254…`, a server's link to its own management port, as a
+  rule) is no longer listed as one that works from any computer.
+
 ## 1.3.0: Backups, Settings in seven sections, file icons, tags, and guests in Downloads
 
 Released 2026-12-20.
