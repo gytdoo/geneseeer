@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 from django.contrib.auth.hashers import make_password
 from django.utils.html import escape
+from django.utils.http import http_date
 from PIL import Image
 
 from config import web
@@ -124,12 +125,18 @@ class PlayedTests(PreviewsBase):
         self.assertEqual(self.part('bytes=10-19', **{'if-range': mark}).status_code, 206)
         self.assertEqual(self.part('bytes=10-19', **{'if-range': '"of the one before"'}).status_code, 200)
 
-    def test_a_player_the_browser_made_at_its_link_is_given_parts_and_a_download_manager_the_file(self):
-        self.assertEqual(self.part('bytes=0-9', '', **{'sec-fetch-dest': 'video'}).status_code, 206)
-        self.assertEqual(self.part('bytes=0-9', '', **{'sec-fetch-dest': 'document'}).status_code, 200)
-        self.assertEqual(self.part('bytes=0-9', 'save').status_code, 200)
-        f = self.put('tool.bin', b'12345')
-        self.assertEqual(self.ask(f, 'view', range='bytes=0-1').status_code, 200)
+    def test_a_player_the_browser_made_at_its_link_is_given_parts_and_a_download_all_the_rest(self):
+        browser = {'user-agent': 'Mozilla/5.0 (X11; Linux x86_64)'}
+        with mock.patch.object(downloads, 'PLAYED', 1000):
+            r = self.part('bytes=0-', '', **{'sec-fetch-dest': 'video'}, **browser)
+            self.assertEqual((r.status_code, r['Content-Range']), (206, 'bytes 0-999/5000'))
+            self.got(r)
+            # (A download taken up again, of a video being saved as of any file: all the rest of it, or it would end short.)
+            for how, headers in (('', {'sec-fetch-dest': 'document', **browser}), ('save', browser)):
+                r = self.part('bytes=10-', how, **headers)
+                self.assertEqual((r.status_code, r['Content-Range'], self.got(r)), (206, 'bytes 10-4999/5000', self.body[10:]), how)
+        r = self.ask(self.put('tool.bin', b'12345'), 'view', range='bytes=1-')
+        self.assertEqual((r.status_code, r['Content-Range'], self.got(r)), (206, 'bytes 1-4/5', b'2345'))
 
     def test_over_plain_http_where_no_browser_says_what_asks_a_part_asked_for_is_a_players(self):
         """Found in the last look at 1.2: at http://name:port a video opened by its link played, and every jump in it went
@@ -164,6 +171,110 @@ class PlayedTests(PreviewsBase):
         Path(self.video.file.path).unlink()
         places = web.playing._value
         self.assertEqual((self.part('bytes=0-').status_code, web.playing._value), (404, places))
+
+
+class TakenUpAgainTests(PreviewsBase):
+    """Any file, downloaded on from where it stopped, and not sent again to a client that has it as it is (1.3.2: a
+    computer's system image, 1.8 GB over Wi-Fi, and the list of updates it checks each day)."""
+
+    def setUp(self):
+        super().setUp()
+        self.body = bytes(i * 13 % 256 for i in range(5000))
+        self.image = self.put('system.btrfs.zst', self.body)
+
+    def asked(self, how='', **headers):
+        return self.ask(self.image, how, **headers)
+
+    def head(self, **headers):
+        return self.client.head(self.path(self.image), headers=headers)
+
+    def test_any_part_is_given_and_says_which_it_is(self):
+        for said, first, last in (('bytes=1234-', 1234, 4999), ('bytes=0-99', 0, 99), ('bytes=-100', 4900, 4999), ('bytes=4999-', 4999, 4999)):
+            r = self.asked(range=said)
+            self.assertEqual((r.status_code, r['Content-Range'], r['Content-Length'], r['Content-Type'], r['Content-Disposition'].split(';')[0], r['Accept-Ranges']),
+                             (206, f'bytes {first}-{last}/5000', str(last - first + 1), 'application/octet-stream', 'attachment', 'bytes'), said)
+            self.assertEqual(self.got(r), self.body[first:last + 1], said)
+        for said in ('bytes=5000-', 'bytes=-0'):
+            r = self.asked(range=said)
+            self.assertEqual((r.status_code, r['Content-Range']), (416, 'bytes */5000'), said)
+        r = self.asked(range='bytes=0-1,5-9')               # (one part at a time: asked for more, the whole)
+        self.assertEqual((r.status_code, self.got(r) == self.body), (200, True))
+
+    def test_whole_it_says_it_can_be_taken_in_parts_and_by_which_mark(self):
+        whole = self.asked()
+        self.got(whole)
+        for r in (whole, self.head()):
+            self.assertEqual((r.status_code, r['Content-Length'], r['Accept-Ranges'], r['ETag'], r['Last-Modified']),
+                             (200, '5000', 'bytes', f'"{self.image.sha256}"', http_date(self.image.added.timestamp())))
+        self.assertEqual(len(self.image.sha256), 64)
+
+    def test_a_part_of_another_file_that_was_here_is_never_joined_to_this_one(self):
+        r = self.asked()
+        self.got(r)
+        mark, when = r['ETag'], r['Last-Modified']
+        for since, code in ((mark, 206), (when, 206), ('"the one before"', 200), (f'W/{mark}', 200), (http_date(time.time() - 86400), 200)):
+            r = self.asked(range='bytes=100-', **{'if-range': since})
+            self.assertEqual((r.status_code, self.got(r)), (code, self.body[100:] if code == 206 else self.body), since)
+
+    def test_a_copy_the_client_has_is_not_sent_again_nor_noted_nor_given_a_place(self):
+        r = self.asked()
+        self.got(r)
+        mark, when = r['ETag'], r['Last-Modified']
+        downloading = getattr(web.sending, 'gate', web.sending)
+        free = downloading._value
+        with self.assertNoLogs(security.downloads, 'INFO'):
+            for headers in ({'if-none-match': mark}, {'if-none-match': f'W/{mark}'}, {'if-none-match': f'"another", {mark}'}, {'if-none-match': '*'},
+                            {'if-modified-since': when}):
+                for r in (self.asked(**headers), self.head(**headers)):
+                    self.assertEqual((r.status_code, r.content, r['ETag'], r['Last-Modified'], r.has_header('Content-Type')), (304, b'', mark, when, False), headers)
+        self.assertEqual(downloading._value, free)
+        # (Another mark, or another time: the file. A time after it was added too: a file put back from a backup keeps its
+        # older time, found in the review of 1.3.2. A mark named, the time is not asked.)
+        for headers in ({'if-none-match': '"another"'}, {'if-modified-since': http_date(time.time() - 86400)}, {'if-modified-since': http_date(time.time() + 60)},
+                        {'if-none-match': '"another"', 'if-modified-since': when}):
+            r = self.asked(**headers)
+            self.assertEqual((r.status_code, self.got(r) == self.body), (200, True), headers)
+
+    def test_a_download_taken_up_again_takes_a_download_place_and_is_noted(self):
+        downloading = getattr(web.sending, 'gate', web.sending)
+        places, free = web.playing._value, downloading._value
+        with self.assertLogs(security.downloads, 'INFO') as said:
+            r = self.asked(range='bytes=2500-')
+        self.assertEqual((web.playing._value, downloading._value), (places, free - 1))
+        self.assertEqual(self.got(r), self.body[2500:])
+        r.close()
+        self.assertEqual(downloading._value, free)
+        self.assertEqual([line.split(':', 2)[2] for line in said.output], ['it downloaded "system.btrfs.zst"'])
+        with mock.patch.object(web, 'sending', mock.Mock(acquire=lambda blocking: False)):
+            self.assertEqual(self.asked(range='bytes=2500-').status_code, 503)
+
+    def test_a_viewers_parts_are_a_look_and_a_tools_part_of_a_video_a_download(self):
+        """Found in the review of 1.3.2: told that a file comes in parts, Firefox's PDF viewer reads one a part at a time,
+        and each part was noted as a download and held a download's place. And a part of a video asked for by a tool that
+        says it is no browser was taken for a player's: not noted."""
+        downloading = getattr(web.sending, 'gate', web.sending)
+        firefox = {'user-agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0'}
+        manual = self.put('manual.pdf', b'%PDF-' + self.body)
+        with self.assertLogs(security.downloads, 'INFO') as said:
+            self.got(self.ask(manual, 'view', **firefox))
+            places, free = web.playing._value, downloading._value
+            r = self.ask(manual, 'view', range='bytes=4000-', **firefox)
+            self.assertEqual((r.status_code, web.playing._value, downloading._value), (206, places - 1, free))
+            self.got(r)
+            r.close()
+            video = self.put('Lesson.mp4', self.body)
+            r = self.ask(video, '', range='bytes=1000-', **{'user-agent': 'Wget/1.25.0'})
+            self.assertEqual((r.status_code, r['Content-Range'], web.playing._value, downloading._value), (206, 'bytes 1000-4999/5000', places, free - 1))
+            self.got(r)
+            r.close()
+        self.assertEqual([line.split(':', 2)[2] for line in said.output], ['it viewed "manual.pdf"', 'it downloaded "Lesson.mp4"'])
+
+    def test_by_its_public_link_as_well(self):
+        self.outsider()
+        tool = {'user-agent': 'Mach10-Update/0.1'}
+        r = self.asked(range='bytes=4000-', **tool)
+        self.assertEqual((r.status_code, r['Content-Range'], self.got(r)), (206, 'bytes 4000-4999/5000', self.body[4000:]))
+        self.assertEqual(self.asked(**{'if-none-match': f'"{self.image.sha256}"'}, **tool).status_code, 304)
 
 
 class PicturedTests(PreviewsBase):
@@ -377,8 +488,8 @@ class WhoTests(PreviewsBase):
         self.assertContains(part(video, links.PLAYS + 60), 'needs a password')
         self.assertContains(self.later(links.GRANT + 60, lambda: self.ask(video)), 'needs a password')           # (the whole of it, asked for anew)
         self.assertContains(part(self.photo, links.GRANT + 60), 'needs a password')                              # (nor any other kind)
-        saved = lambda after: self.later(after, lambda: self.ask(video, 'save', range='bytes=100-199'))          # (nor to be saved, a part of it asked for)
-        self.assertEqual((saved(0).status_code, saved(links.GRANT + 60).status_code), (200, 302))
+        saved = lambda after: self.later(after, lambda: self.ask(video, 'save', range='bytes=100-199'))          # (nor to be saved, a part of it asked for:
+        self.assertEqual((saved(0).status_code, saved(links.GRANT + 60).status_code), (206, 302))                 # its part while the password holds)
 
     def later(self, seconds, ask):
         at = time.time() + seconds

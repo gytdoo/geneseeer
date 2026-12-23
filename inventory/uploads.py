@@ -8,6 +8,7 @@ could still fill the disk that the database and the backups need. A file that wo
 arrives (what it had written deleted, the rest of it read away), and so is every file after it in that request;
 the request is marked (out_of_room) for the page to say why (downloads.room_left).
 """
+import errno
 import hashlib
 import shutil
 
@@ -16,6 +17,7 @@ from django.core.files.uploadhandler import MemoryFileUploadHandler, SkipFile, T
 
 from config import hosting
 
+FULL = (errno.ENOSPC, errno.EDQUOT)          # what writing says where there is no room: the disk, or this account's share of it (a quota)
 EVERY = 64 * 1024 ** 2          # how much arrives, of all a request's files together, between two looks at the disk (a quarter of what is kept free)
 
 
@@ -57,7 +59,16 @@ class OnDisk(Hashed, TemporaryFileUploadHandler):
     def let_go(self):
         if self.request is not None:
             self.request.out_of_room = True
+        self.discard()
         raise SkipFile()
+
+    def discard(self):
+        """What this file had written goes (a temporary file is deleted as it is closed), and with it what was waiting to
+        be written, which a disk with no room left would refuse again as the file closed: closed once, it is not again."""
+        try:
+            getattr(self, 'file', None) and self.file.close()
+        except OSError:
+            pass
 
     def looked(self):
         """Lets this file go if the disk is all but full, or one before it in this request was let go of for that."""
@@ -80,5 +91,17 @@ class OnDisk(Hashed, TemporaryFileUploadHandler):
             self.looked()
         try:
             return super().receive_data_chunk(raw_data, start)
-        except OSError:                 # the disk filled up between two looks: as if it had been seen to
+        except OSError as e:            # the disk filled up between two looks (or this account's quota of it): as if it had been seen to
+            if e.errno not in FULL:
+                raise
             self.let_go()
+
+    def file_complete(self, file_size):
+        try:
+            return super().file_complete(file_size)
+        except OSError as e:            # (its last piece, written as it is read back: the same)
+            if e.errno not in FULL:
+                raise
+            self.request is not None and setattr(self.request, 'out_of_room', True)
+            self.discard()
+            return None

@@ -57,6 +57,7 @@ def values_of(found):
     values = found.values()
     if getattr(found, 'key', None) == access.GUEST:
         values.update({part: most for part, most in GUEST_MOST.items() if values[part]})
+        values.update({size: Role.DEFAULTS[access.GUEST][size] for size in SIZES})         # (never set, and answering nothing: what a login made Custom from it starts with)
     return values
 
 
@@ -106,7 +107,8 @@ def window(prefix, values, role=None, choices=None, reset=None, presets_where='b
 def sent(request, prefix):
     """What a Save sent of a window: {field: value} of the boxes that were changed (a page sends only those), and
     'types' if its device types were. Nothing that is not one of the window's own boxes: of a preset's, whatever is
-    sent of what it never has (NOT_OFFERED) takes that off, as any change to it does."""
+    sent of what it never has (NOT_OFFERED) takes that off, as any change to it does; the guest's sizes, which are not
+    a thing to take off, are left alone."""
     out = {}
     left_out = next((fields for key, fields in NOT_OFFERED.items() if prefix == f'{key}-p-'), ())
     for field in Role.VALUES:
@@ -114,7 +116,8 @@ def sent(request, prefix):
         if key not in request.POST:
             continue
         if field in left_out:
-            out[field] = False
+            if field not in SIZES:
+                out[field] = False
             continue
         said = request.POST[key]
         if field in CHOICES:
@@ -135,7 +138,7 @@ def sent(request, prefix):
         asked = {int(t) for t in request.POST.getlist(prefix + 'types') if t.isascii() and t.isdigit() and len(t) < 10}
         out['types'] = sorted(DeviceType.objects.filter(pk__in=asked).values_list('pk', flat=True))
     if left_out and out:
-        out.update(dict.fromkeys(left_out, False))
+        out.update({field: False for field in left_out if field not in SIZES})
     return out
 
 
@@ -167,6 +170,28 @@ def changes(before, after):
     """What changed between two sets of permissions, in words: ['Map View → Edit', ...]."""
     was, now = said(before), said(after)
     return [f'{what} {was[what]} → {how}' for what, how in now.items() if was[what] != how]
+
+
+class Told(str):
+    """What a Save tells of in a few words, on the page (a notice there is read in passing), with its whole account for
+    the activity log (whole; pages.save_from writes it)."""
+    def __new__(cls, brief, whole=None):
+        told = super().__new__(cls, brief)
+        told.whole = brief if whole is None else whole
+        return told
+
+    def within(self, before, after):
+        return Told(before + self + after, before + self.whole + after)
+
+
+BRIEF = 60          # the longest list of changes, in characters, that is told of on the page change by change
+
+
+def told(before, said):
+    """Changes to a set of permissions (changes), told of after these words: each of them, where they are few and
+    short; otherwise how many there are, and each of them in the activity log."""
+    listed = ', '.join(said)
+    return Told(f'{before}: {listed}' if len(listed) <= BRIEF else f'{before} ({len(said)} change{"" if len(said) == 1 else "s"}, listed in Activity)', f'{before}: {listed}')
 
 
 def held(user):
@@ -207,8 +232,8 @@ def alters(user, kind, changed):
 def give(user, kind, changed, admin_allowed=True):
     """Give a login its permissions: kind, the role chosen ('admin', 'email', 'guest', 'custom'); changed, what was
     changed of its window (sent). Custom: a set of its own, what it had with the changes over it. Returns what was
-    done, in words that follow the login's name ("now has the role Admin (was Custom)"), for the page and the log;
-    '' when nothing was."""
+    done, in words that follow the login's name ("now has the role Admin (was Custom)"), for the page and the log
+    (Told); '' when nothing was."""
     was = access.kind(user)
     if kind not in dict(access.ROLES) or (kind == 'admin' and was != 'admin' and not admin_allowed):
         raise ValidationError('Choose one of the roles.')
@@ -218,7 +243,7 @@ def give(user, kind, changed, admin_allowed=True):
     own = account.role if account and account.role_id and account.role.key is None else None          # (an admin's row, kept for its My files, has none)
     if kind == 'custom':
         after = over(before, changed)
-        said = ', '.join(changes(before, after))
+        said = changes(before, after)
         if was == 'custom' and not said:
             return ''
         found = put(own or Role(key=None, name=''), after)
@@ -227,8 +252,9 @@ def give(user, kind, changed, admin_allowed=True):
         Account.objects.update_or_create(user=user, defaults={'role': found, 'own_files': False})         # (an admin's own switch goes with being one)
         access.forget(user)
         if was == 'custom':
-            return f'had its permissions changed: {said}'
-        return f'now has permissions of its own (was {dict(access.ROLES)[was]})' + (f': {said}' if said else '')
+            return told('had its permissions changed', said)
+        now = f'now has permissions of its own (was {dict(access.ROLES)[was]})'
+        return told(now, said) if said else Told(now)
     if kind == was:
         return ''
     if kind == 'admin':
@@ -243,7 +269,7 @@ def give(user, kind, changed, admin_allowed=True):
     if own is not None and not own.accounts.exists():
         own.delete()                        # (its own set, which nobody has now)
     access.forget(user)
-    return f'now has the role {dict(access.ROLES)[kind]} (was {dict(access.ROLES)[was]})'
+    return Told(f'now has the role {dict(access.ROLES)[kind]} (was {dict(access.ROLES)[was]})')
 
 
 @receiver(post_delete, sender=Account)

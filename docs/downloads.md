@@ -151,6 +151,14 @@ login only what it may have. A save that renames, moves or deletes what the page
 stands. Choosing a place in the panel goes to its address in place, the address following, and Back and Forward go
 between those places (a tag chosen is one too), in place.
 
+A download that is cut off is taken up where it stopped: the browser, or a download tool, asks for the rest of the
+file and is given it. Every file has a mark, its SHA-256 (sent as its ETag), and the time it was added (Last-Modified).
+Asked for the rest with either, the rest comes only if the file is still the same one, and the whole of it otherwise:
+a part of a file that was replaced is never joined to the new one. A program that checks for a file it has already
+(If-None-Match or If-Modified-Since) is told that it has it, and nothing is sent or noted in the downloads log: a list
+checked every day costs next to nothing. A file never changes where it stands. To put a new one in its place, delete it
+and add the new one under its name: it has the same address, and the old one stays in the backups as deleted files do.
+
 ## Links and access
 
 A file's address is its link, and so is a folder's: pasted in an email, it opens for whoever the **access** lets in,

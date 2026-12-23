@@ -327,7 +327,7 @@ def save_accounts(request, did):
         user.save()
         given = permissions.give(user, kind, changed) if moves else ''
         if given:
-            did.append(f'"{user.username}" {given}.')
+            did.append(given.within(f'"{user.username}" ', '.'))
         if switch is not None:                  # (an admin's own, after it is made one: its row is let go of as it is given a role)
             Account.objects.update_or_create(user=user, defaults={'own_files': switch})
             access.forget(user)
@@ -361,7 +361,7 @@ def save_accounts(request, did):
             if said:                                # (by an admin of its own: a preset never has Settings, access.is_admin)
                 sure()
                 permissions.put(preset, after)
-                did.append(f'Changed the {label} permissions: {", ".join(said)}.')
+                did.append(permissions.told(f'Changed the {label} permissions', said).within('', '.'))
     # Guest access, after the Guest permissions: guests given nothing to open are not let in (access.guest_button), so
     # guest access is not left on for them, turned on or not; it is off until they are given something.
     if 'guest' in request.POST:
@@ -375,7 +375,7 @@ def save_accounts(request, did):
                 access.set_guest(False)
                 did.append('Guest access stays off: guests are given nothing to open. Tick Enabled again, choose what guests may do in the window under it, and save.')
             else:
-                did.append('Guest access is on: the login page now has a "Continue as guest" button, and a public folder\'s link opens for anyone where guests have Downloads.')
+                did.append('Guest access is on.')
     if access.guest_enabled() and access.guest_button() is None:
         access.set_guest(False)
         did.append('Guest access is off: guests are given nothing to open now.')
@@ -431,7 +431,7 @@ def save_all(request, did):
         if not changes['email_logins'] and access.own_person(request.user):           # (no save logs out the login making it)
             raise ValidationError('You are logged in with an email login, which turning them off would log out. Turn them off from a local account, such as an admin\'s.')
         security.confirm_it_is_you(request, 'Enter your password to turn email logins on or off.', 'Nothing was changed.')
-        did.append('Email logins are on: everyone in People with an address of their own can set up their account with it, on the login page.' if changes['email_logins']
+        did.append('Email logins are on.' if changes['email_logins']
                    else 'Email logins are off: nobody can log in with an email address, and those logged in with one have been logged out.')
         if not changes['email_logins']:
             logins.end_sessions(Account.objects.filter(person__isnull=False).values_list('user_id', flat=True))
@@ -439,7 +439,7 @@ def save_all(request, did):
         changes['email_approval'] = bool(request.POST['email_approval'])          # (it changes who can get in, as email logins do)
         security.confirm_it_is_you(request, 'Enter your password to change whether new accounts wait for approval.', 'Nothing was changed.')
         waits = logins.how_many_wait()
-        did.append('New accounts wait for approval: an account set up on the login page can log in once an admin approves it.' if changes['email_approval']
+        did.append('New accounts wait for approval.' if changes['email_approval']
                    else 'New accounts no longer wait for approval.' + (f' It approves nobody: {waits} still wait{"s" if waits == 1 else ""} for an admin to approve or deny {"it" if waits == 1 else "them"}.' if waits else ''))
     domain = str(changes.get('email_domain', saved['email_domain'])).strip().lstrip('@').lower()
     if access.own_person(request.user) and changes.get('email_logins', saved['email_logins']):          # (no save logs out the login making it)

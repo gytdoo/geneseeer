@@ -2,6 +2,26 @@
 
 What each release of Geneseeer changed, newest first. `./geneseeer version` says which one a copy runs.
 
+## 1.3.2: downloads that pick up where they stopped, and shorter notices
+
+Released 2026-12-23.
+
+Nothing in the data changes.
+
+- **A download cut off picks up where it stopped**, for every file, not only a video or a recording: a browser or a
+  download tool asks for the rest and is given it. Each file is sent with its mark (its SHA-256, as the ETag) and the
+  time it was added, and the rest comes only if the file is still the same one. A program that checks for a file it
+  already has is told so, and nothing is sent or noted in the downloads log.
+- An upload to a disk that filled up as it arrived, or that went past a quota on the data folder's disk, said
+  **Something went wrong**; and on pages other than Downloads, an upload let go of as the disk filled was saved as if no
+  file had been chosen (a floor plan or a logo "Saved." without it). Every page now says that the disk filled up, and
+  nothing of it is kept.
+- Changing the **Guest** permissions said that their **Max file size** and **Storage quota** had changed too ("5 GB → False
+  GB"), and saved both as 0. Guests add no files, so neither is theirs: the notice leaves them out, they are left as
+  they are, and an account made Custom from the Guest preset starts with sizes that let it add a file.
+- **What a save did** is told of in fewer words where permissions, guest access, email logins or approval change: the
+  notice is read in passing. More than a few changes are counted, and **Settings → Activity** lists each of them.
+
 ## 1.3.1: the server's addresses
 
 Released 2026-12-21.

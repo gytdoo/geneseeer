@@ -728,6 +728,22 @@ class UsersTests(Base):
         Role.objects.filter(key='guest').update(downloads='edit')                         # (as a copy might hold it: shown and taken as Download)
         self.assertIn('name="guest-p-downloads" value="view" data-perm="downloads" checked', self.page())
 
+    def test_a_change_to_the_guest_says_nothing_of_sizes_and_leaves_them(self):
+        """Found on a server where guests were given Downloads: the notice said Max file size 5 GB → False GB and Storage quota
+        50 GB → False GB, sizes no guest has, and saved them as 0."""
+        from inventory.models import Role
+        notice = lambda **sent: self.assertTrue(self.save(**sent)['ok']) or self.page()             # (a Save is told of on the page it opens)
+        guest = lambda: Role.objects.values_list('downloads', 'file_each', 'files_all').get(key='guest')
+        self.assertIn('Changed the Guest permissions: General None → Download.', notice(**{'guest-p-downloads': 'view', 'guest-p-file_each': '7'}))
+        self.assertEqual(guest(), ('view', 5, 50))
+        # Saved as 0 by 1.3.0 or 1.3.1: the next change says nothing of it and puts it right, and a login made Custom from it can add a file.
+        Role.objects.filter(key='guest').update(file_each=0, files_all=0)
+        notice(**{f'user{self.viewer.pk}-role': 'guest'})
+        self.assertNotIn('False GB', notice(**{f'user{self.viewer.pk}-role': 'custom', f'user{self.viewer.pk}-p-downloads': 'edit'}))
+        self.assertEqual(Role.objects.values_list('downloads', 'file_each', 'files_all').get(accounts__user=self.viewer), ('edit', 5, 50))
+        self.assertIn('Changed the Guest permissions: General Download → None.', notice(**{'guest-p-downloads': ''}))
+        self.assertEqual(guest(), ('', 5, 50))
+
     def test_exports_waits_for_a_list_and_my_files_is_counted_in_access(self):
         from inventory.models import Role
         v = f'user{self.viewer.pk}-'

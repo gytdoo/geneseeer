@@ -554,7 +554,8 @@ def save_login(request, person, did):
     if given:
         said.append(given)
     if said:
-        did.append(f'{person.name}\'s login ({user.username}) {" and ".join(said)}.')
+        whole = ' and '.join(getattr(one, 'whole', one) for one in said)
+        did.append(permissions.Told(' and '.join(said), whole).within(f"{person.name}'s login ({user.username}) ", '.'))
 
 
 @receiver(pre_delete, sender=Person)

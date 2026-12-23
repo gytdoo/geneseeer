@@ -641,6 +641,18 @@ class Limits:
         finally:
             photo_arrived(request)                  # (a photo to Set up your account, dealt with or turned away: setting_up)
 
+    def process_view(self, request, view, args, kwargs):
+        """A file let go of as it arrived, the disk being all but full (uploads.OnDisk), is turned away here, whatever page
+        it was sent to: before the page reads what is left of the request as all that was sent (a plan's picture saved as
+        if none had been chosen, a backup to restore said not to have been). What was sent is read by now, by the check
+        before this (CsrfViewMiddleware); a request that check passes over is read here."""
+        if request.method == 'POST' and request.content_type == 'multipart/form-data':
+            request.FILES                           # (read, if nothing has read it yet)
+            if getattr(request, 'out_of_room', False):
+                from .downloads import FILLED
+                return self.refuse(request, FILLED, 507)
+        return None
+
     def screened(self, request):
         if request.method not in self.WAYS:
             return HttpResponse(status=405, headers={'Allow': ', '.join(self.WAYS)})

@@ -169,8 +169,9 @@ The server answers 128 connections at a time, and at most 48 of them send files 
 recording, as it plays): past that, a download is answered
 503, "busy sending files, try again in a moment", so that a class fetching one large file, or anyone fetching it over
 and over, never leaves the rest unanswered or slows their pages much. A browser that stops taking a file (a download,
-a backup, a list) is waited for up to five minutes, a download keeping its place; past that the file is cut, and
-starts over, as there is no resume.
+a backup, a list) is waited for up to five minutes, a download keeping its place; past that the file is cut. A file of
+Downloads can be taken up again where it stopped, by the file's mark, so that no part of another file is joined to it;
+a backup, the logs or a list start over.
 
 > [!IMPORTANT]
 > What this cannot stop is someone who keeps 128 slow connections open, opening each again as it is closed: everyone

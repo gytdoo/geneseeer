@@ -26,7 +26,7 @@ from django.dispatch import receiver
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import render
 from django.template.defaultfilters import filesizeformat
-from django.utils.http import content_disposition_header
+from django.utils.http import content_disposition_header, http_date, parse_http_date_safe
 
 from config import web
 
@@ -519,11 +519,14 @@ def check_room(user, uploads):
                               'Delete files you no longer need, or ask an admin for a larger quota.')
 
 
+FILLED = ("The server's disk filled up during the upload, so the files were not kept. "
+          'Delete files or backups that are no longer needed, then try again.')
+
+
 def room_left(request):
     """Refuses a save whose files were let go of as they arrived, the disk being all but full (uploads.OnDisk)."""
     if getattr(request, 'out_of_room', False):
-        raise ValidationError('The server\'s disk filled up during the upload, so the files were not kept. '
-                              'Delete files or backups that are no longer needed, then try again.')
+        raise ValidationError(FILLED)
 
 
 def take(upload, user, tags=(), **fields):
@@ -624,6 +627,18 @@ def part_asked(said, size, most=PLAYED):
     return (first, min(int(last) if last else first + most - 1, size - 1)) if first < size else None
 
 
+def unchanged(request, mark, added):
+    """Whether the copy a client says it has is this file as it is: by its mark (If-None-Match, as a list or "*"), or,
+    where it names none, by the time it was added (If-Modified-Since). A file is never changed where it stands: a new
+    one in its place is another file, with its own mark and time; and its time need not be later (a file put back from a
+    backup keeps the time it was first added): so a time is the file's only where it is that very time."""
+    named = request.headers.get('If-None-Match')
+    if named is not None:
+        return any(one.strip().removeprefix('W/') in (mark, '*') for one in named.split(','))
+    since = parse_http_date_safe(request.headers.get('If-Modified-Since', ''))
+    return since is not None and int(added.timestamp()) == since
+
+
 def shut_in(kind):
     """What a file may do once the browser has opened it (a Content-Security-Policy, by its type): be shown, and nothing else.
     A player is a page the browser makes round the file, and may fetch that; shut in a sandbox besides, it could not. A PDF's
@@ -647,25 +662,40 @@ def handed_out(request, f, how=None, viewed=False, save=False):
     and nothing of the file, which the web server would send as it is given: and nothing is noted. Only so many files are on
     their way at once (web.sending): past that, the answer is that the server is busy (busy), and nothing is noted.
 
-    A player is given the part it asks for (part_asked), which is how a video can be begun in the middle. A browser says
-    that it is a player that asks only over HTTPS and to the computer it is on, and an old one (Safari before 16.4) never
-    does: of one that says nothing, that it asks for a part tells. (What is no browser and does so, a download taken up
-    again by a tool, is given all the rest at once: not every tool asks on.)"""
+    Every file has a mark, its SHA-256, and the time it was added. A client that names the copy it has (unchanged) is told
+    that it has it (304), with nothing of the file: nothing is noted, and no place is taken. So a computer that checks a
+    list every day fetches it only when it is new.
+
+    Any part may be asked for (one range: part_asked), with the mark or the time (If-Range) so that a part of another file
+    that was here is never joined to a part of this one: then the whole of this one is sent. A download cut short is
+    taken up again where it stopped, and is noted again; it takes a place for files on their way, as a whole one does.
+    A player asks for a part as it plays, which is how a video can be begun in the middle: given so much at a time, in
+    places of their own; and so does a viewer reading what it shows a part at a time (a PDF, in Firefox), whose parts are
+    places of their own too, and noted as one look. A browser says that it is a player that asks only over HTTPS and to
+    the computer it is on, and an old one (Safari before 16.4) never does: of a browser that says nothing, that it asks
+    for a part of a video tells. What says it is no browser and asks for one is a download taken up again by a tool,
+    given all the rest at once (not every tool asks on), and noted."""
     kind = '' if save else previews.opened_as(f)
     viewed = viewed and bool(kind)
-    wants = request.headers.get('Sec-Fetch-Dest') or ('video' if 'Range' in request.headers else '')
+    named = 'Mozilla/' in request.headers.get('User-Agent', '')          # (what every browser's name begins with)
+    wants = request.headers.get('Sec-Fetch-Dest') or ('video' if 'Range' in request.headers and named else '')
     plays = kind.startswith(('video/', 'audio/')) and (viewed or wants in ('video', 'audio'))
-    mark = f'"{f.sha256[:32]}"'
-    asked = PART.fullmatch(request.headers.get('Range', '')) if plays and request.method == 'GET' else None
-    if asked and request.headers.get('If-Range', mark) != mark:         # (it has a part of another file that was here: the whole of this one, then)
+    mark, added = f'"{f.sha256 or f.pk}"', http_date(f.added.timestamp())
+    if request.method in ('GET', 'HEAD') and unchanged(request, mark, f.added):
+        response = HttpResponse(status=304)
+        response['ETag'], response['Last-Modified'], response['Cache-Control'] = mark, added, 'private, no-store'
+        del response['Content-Type']            # (nothing is sent to be of a type)
+        return response
+    asked = PART.fullmatch(request.headers.get('Range', '')) if request.method == 'GET' else None
+    if asked and request.headers.get('If-Range', mark) not in (mark, added):         # (it has a part of another file that was here: the whole of this one, then)
         asked = None
     part, going, opened = False, None, None
     try:
         size = f.file.size
-        browser = viewed or 'Sec-Fetch-Dest' in request.headers or 'Mozilla/' in request.headers.get('User-Agent', '')
-        part = part_asked(asked.groups(), size, PLAYED if browser else size) if asked else False
+        browser = viewed or 'Sec-Fetch-Dest' in request.headers or named
+        part = part_asked(asked.groups(), size, PLAYED if plays and browser else size) if asked else False
         if request.method != 'HEAD' and part is not None:
-            gate = web.playing if part else web.sending
+            gate = web.playing if part and (plays or viewed) else web.sending
             if not gate.acquire(blocking=False):
                 return busy(request)
             going = Going(gate)
@@ -682,7 +712,9 @@ def handed_out(request, f, how=None, viewed=False, save=False):
         opened.seek(first)
         response = Sent(going, Part(opened, last - first + 1), status=206, content_type=kind)
         response['Content-Range'], response['Content-Length'] = f'bytes {first}-{last}/{size}', str(last - first + 1)
-        if viewed and not first:            # (its beginning: the rest of it is asked for as it plays)
+        if not plays and not viewed:        # (a download taken up again)
+            note(request, f, 'downloaded', how)
+        elif viewed and not first:          # (its beginning: the rest of it is asked for as it plays)
             note(request, f, 'viewed', how)
     elif request.method == 'HEAD':
         response = HttpResponse()
@@ -696,8 +728,7 @@ def handed_out(request, f, how=None, viewed=False, save=False):
     response['Content-Security-Policy'] = shut_in(kind)
     if kind == 'application/pdf':
         response['X-Frame-Options'] = 'SAMEORIGIN'
-    if plays:
-        response['Accept-Ranges'], response['ETag'] = 'bytes', mark
+    response['Accept-Ranges'], response['ETag'], response['Last-Modified'] = 'bytes', mark, added
     response['Cache-Control'] = 'private, no-store'
     return response
 

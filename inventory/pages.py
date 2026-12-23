@@ -341,7 +341,7 @@ def save_from(request, save, back, log):
             then()
         said = ' '.join(['Saved.'] + did) if did else 'No changes to save.'
         if did:
-            security.changes.info('%s changed %s: %s', request.user.username, log, ' '.join(did))
+            security.changes.info('%s changed %s: %s', request.user.username, log, ' '.join(getattr(one, 'whole', one) for one in did))          # (whole: permissions.Told)
     except (ValidationError, ValueError) as e:
         ok, why, said = False, e, ' '.join(e.messages) if isinstance(e, ValidationError) else str(e)
         if isinstance(e, security.PasswordNeeded) and asked_by_script(request):

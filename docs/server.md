@@ -201,7 +201,7 @@ What the lines are for:
 | `client_max_body_size 0` | Leaves the size of an upload to Geneseeer. nginx's own limit is 1 MB. |
 | `proxy_read_timeout 600s` | Waits for the answer to a large upload. |
 | `proxy_buffering off` | Passes each download on as the browser takes it. By default, nginx reads up to 1 GB ahead and then stops reading, which can cut a larger file short. |
-| `send_timeout 300s` | Gives a browser that stops taking a download (a laptop closed, Wi-Fi lost, Pause pressed) five minutes to take more, as Geneseeer does. A download that stalls longer is cut, and starts over: there is no resume. |
+| `send_timeout 300s` | Gives a browser that stops taking a download (a laptop closed, Wi-Fi lost, Pause pressed) five minutes to take more, as Geneseeer does. A download that stalls longer is cut; it can be taken up again where it stopped. |
 | `proxy_set_header Host $http_host` | Passes on the name with the port the browser used. |
 | `X-Forwarded-Proto $scheme` | Says the request came over HTTPS. Without it, every login and form is refused (**Request not accepted**), and cookies are not marked secure. |
 | `X-Forwarded-For $remote_addr` | Passes on the visitor's own address. Without it, every visitor shares one address and one limit on failed logins, and everyone counts as outside the network, so files kept inside the network and backup downloads are refused to all. |

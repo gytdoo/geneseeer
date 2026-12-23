@@ -799,7 +799,10 @@ class SectionsKeptToAdminsTests(PeopleBase):
         self.assertEqual(self.as_staff('/inventory/').status_code, 200)
 
     def test_kept_to_admins_staff_lose_the_pages_and_the_links_to_them(self):
-        self.assertContains(self.keep_to_admins(), '&quot;staff&quot; had its permissions changed: Inventory View → None, People View → None, Email addresses Yes → No, Phone numbers Yes → No.')
+        # Four changes: how many, on the page, where a notice is read in passing; each of them in the activity log.
+        with self.assertLogs('geneseeer.change', 'INFO') as log:
+            self.assertContains(self.keep_to_admins(), '&quot;staff&quot; had its permissions changed (4 changes, listed in Activity).')
+        self.assertIn('"staff" had its permissions changed: Inventory View → None, People View → None, Email addresses Yes → No, Phone numbers Yes → No.', ' '.join(log.output))
         self.assertNotContains(self.as_staff('/'), 'href="/people/"')
         for path in ('/people/', f'/people/{self.bob.pk}/', '/people/?export=csv', '/inventory/', '/inventory/?view=list', f'/inventory/models/{self.air.pk}/'):
             self.assertEqual(self.as_staff(path).status_code, 403, path)

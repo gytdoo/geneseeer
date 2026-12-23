@@ -518,9 +518,13 @@ class FileTests(PageBase):
         self.deleted()
         self.folder.name = 'Software'
         self.folder.save()
-        downloads.take(upload('Handbook.pdf', b'another handbook'), self.it, folder=self.folder)
+        new = downloads.take(upload('Handbook.pdf', b'another handbook'), self.it, folder=self.folder)
         self.assertEqual(self.said(self.post(f'file_back:{self.kept}')), 'Put back Handbook.pdf in Software, as Handbook (2).pdf: another there has its name now.')
         self.assertEqual(Download.objects.get(file=self.kept).folder, self.folder)
+        # (The one there now is as it was: its name, and so its address, and its bytes. A file deleted and another added
+        # in its place, then the first put back, as a release's files are replaced, leaves the new one where it is.)
+        now = Download.objects.get(pk=new.pk)
+        self.assertEqual((now.filename, now.folder, Path(now.file.path).read_bytes(), now.sha256), ('Handbook.pdf', self.folder, b'another handbook', new.sha256))
 
     def test_a_file_whose_place_is_gone_is_not_put_back(self):
         manual = downloads.take(upload('AP-9 manual.pdf', b'how to mount it'), self.it, device=Device.objects.get(name='AP-9'))

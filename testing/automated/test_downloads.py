@@ -3,6 +3,7 @@ no Hidden switch of its own), how each is handed out at its address, and what ke
 them go. (Where each is kept, its folders, its tags and its address: test_places.)"""
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 
@@ -561,8 +562,13 @@ class FilesByRoleTests(FilesBase):
                 mock.patch('inventory.uploads.shutil.disk_usage', return_value=mock.Mock(free=0)):
             said = self.add(upload('os.iso', b'image' * 1000))
             answer = self.put_on(self.ap1, upload('ap1.cfg', b'config' * 100))
+            logo = self.client.post('/settings/', {'logo': upload('logo.png', b'\x89PNG' + b'0' * 100)}, headers={'X-Requested-With': 'fetch'})
+            plain = self.client.post('/settings/', {'logo': upload('logo.png', b'\x89PNG' + b'0' * 100)})
         self.assertEqual((said['ok'], 'disk filled up' in said['message']), (False, True))
-        self.assertEqual((answer.status_code, 'disk filled up' in answer.json()['error']), (400, True))
+        self.assertEqual((answer.status_code, 'disk filled up' in answer.json()['error']), (507, True))
+        # (Any page: Settings' logo, which said "Saved." with the picture missing, found in the review of 1.3.2.)
+        self.assertEqual((logo.status_code, logo.json()['ok'], 'disk filled up' in logo.json()['message']), (507, False, True))
+        self.assertEqual((plain.status_code, b'disk filled up' in plain.content), (507, True))
         self.assertFalse(Download.objects.exists())
         self.assertEqual([p.name for p in (hosting.DATA / 'uploads').glob('*')], [])          # (nothing of them left on the disk)
 
@@ -645,11 +651,28 @@ class FilesOfARequestTests(FilesBase):
         with override_settings(FILE_UPLOAD_MAX_MEMORY_SIZE=0), mock.patch('inventory.uploads.shutil.disk_usage', return_value=mock.Mock(free=0)):
             said = self.add(upload('a.msi', b'small'), upload('b.msi', b'small'), upload('c.msi', b'small'))       # (each far under a look's worth)
         self.assertEqual((said['ok'], 'disk filled up' in said['message']), (False, True))
-        full = OSError(errno.ENOSPC, 'No space left on device')
-        with override_settings(FILE_UPLOAD_MAX_MEMORY_SIZE=0), mock.patch.object(TemporaryFileUploadHandler, 'receive_data_chunk', side_effect=full):
-            said = self.add(upload('d.msi', b'small'))                      # the disk filling between two looks: said, not a server error
-        self.assertEqual((said['ok'], 'disk filled up' in said['message']), (False, True))
+        # The disk filling between two looks, or a quota on it: said, not a server error. What was waiting to be written is
+        # refused again as the file closes (found in 1.3.1: a quota on the data folder's disk, and "Something went wrong").
+        for why in (errno.ENOSPC, errno.EDQUOT):
+            def full(handler, raw, start):
+                real = handler.file.close
+
+                def close():
+                    if not handler.file.closed:
+                        real()
+                        raise OSError(why, os.strerror(why))
+                handler.file.close = close
+                raise OSError(why, os.strerror(why))
+            for broken in (mock.patch.object(TemporaryFileUploadHandler, 'receive_data_chunk', autospec=True, side_effect=full),
+                           mock.patch.object(TemporaryFileUploadHandler, 'file_complete', side_effect=OSError(why, os.strerror(why)))):
+                with override_settings(FILE_UPLOAD_MAX_MEMORY_SIZE=0), broken:
+                    said = self.add(upload('d.msi', b'small'), upload('e.msi', b'small'))
+                self.assertEqual((said['ok'], 'disk filled up' in said['message']), (False, True), why)
         self.assertFalse(Download.objects.exists())
+        self.assertEqual([p.name for p in (hosting.DATA / 'uploads').glob('*')], [])          # (nothing of them left on the disk)
+        with override_settings(FILE_UPLOAD_MAX_MEMORY_SIZE=0), mock.patch.object(TemporaryFileUploadHandler, 'receive_data_chunk', side_effect=OSError(errno.EIO, 'I/O error')), \
+                self.assertRaises(OSError):
+            self.add(upload('f.msi', b'small'))                             # (any other failing write is the fault it is, and is not passed over)
 
     def test_a_model_deleted_with_files_says_which_in_the_log(self):
         from inventory import security
