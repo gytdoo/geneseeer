@@ -498,11 +498,14 @@ class BackupTests(TransactionTestCase):
         from django.utils import timezone
         from config import cli
 
+        # (All taken first, then named and dated: taking one clears what is past its days, as these are by now.)
+        aside = lambda backup, n: backup.rename(backup.parent.parent / f'aside-{n}')         # (two of one second have one name)
+        taken_now = iter([aside(self.backups.take('manual'), n) for n in range(3)])
+
         def made(name, taken):
-            backup = self.backups.take('manual')
+            backup = next(taken_now)
             said = json.loads((backup / 'backup.json').read_text())
-            backup.rename(backup.parent / name)
-            (backup.parent / name / 'backup.json').write_text(json.dumps({**said, 'taken': taken}))
+            (backup.rename(self.backups.folder() / name) / 'backup.json').write_text(json.dumps({**said, 'taken': taken}))
         made('geneseeer-20261128-110048-uploaded', '2026-11-28T11:00:48+00:00')         # named in UTC, before the zone changed
         made('geneseeer-20261128-054505', '2026-11-28T05:45:05-06:00')                  # 45 minutes later, named in Central
         made('geneseeer-20261127-230000-manual', None)                                  # one that does not say: as its name says

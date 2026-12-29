@@ -842,20 +842,22 @@ class DeviceType(models.Model):
     # (None is near the highlight the program comes with, appearance.HIGHLIGHT: no device's disc is drawn in the ring
     # round what is selected. Nor near its main color, appearance.MAIN, but for the teal of switches, carts and key card
     # readers, a little apart from that green. A recorder takes a darker shade of the cameras it records.)
+    # (Connections: how most of a type are found in use. What is wired is what needs its cable: network gear, servers,
+    # and what is powered over it.)
     USUAL = [
-        ('Access Point', 'wifi', '#1f6feb', '', 'wired'), ('Printer', 'printer', '#7c3aed', '', 'wired'),
+        ('Access Point', 'wifi', '#1f6feb', '', 'wired'), ('Printer', 'printer', '#7c3aed', '', 'wifi'),
         ('Switch', 'switch', '#0f766e', 'switch', 'wired'), ('Router / Firewall', 'router', '#3f6212', 'switch', 'wired'),
         ('Patch Panel', 'panel', '#57606a', 'panel', 'none'), ('Server', 'server', '#475569', 'computer', 'wired'),
-        ('UPS', 'ups', '#65a30d', '', 'wired'), ('Camera', 'camera', '#a21caf', 'camera', 'wired'),
+        ('UPS', 'ups', '#65a30d', '', 'none'), ('Camera', 'camera', '#a21caf', 'camera', 'wired'),
         ('Recorder (NVR)', 'recorder', '#86198f', 'computer', 'wired'),
-        ('Phone', 'phone', '#be185d', '', 'wired'), ('Computer', 'computer', '#334155', 'computer', 'wired'),
-        ('Projector', 'projector', '#0e7490', '', 'none'), ('Display / TV', 'display', '#4338ca', '', 'wired'),
+        ('Phone', 'phone', '#be185d', '', 'wired'), ('Computer', 'computer', '#334155', 'computer', 'wifi'),
+        ('Projector', 'projector', '#0e7490', '', 'none'), ('Display / TV', 'display', '#4338ca', '', 'wifi'),
         ('Apple TV', 'appletv', '#374151', '', 'wifi'), ('Speaker / Intercom', 'speaker', '#9d174d', '', 'wired'),
         ('Wall Clock', 'clock', '#57606a', '', 'wired'),
         ('Cart', 'cart', '#0f766e', 'cart', 'none'),
         ('Storage', 'storage', '#18181b', 'storage', 'none'), ('Rack', 'rack', '#3f4a5a', 'rack', 'none'),
         ('Vape Detector', 'vape', '#be185d', '', 'wired'),
-        ('Key Card Reader', 'keycard', '#0f766e', '', 'none'), ('Other', 'other', '#6b7280', '', 'wired'),
+        ('Key Card Reader', 'keycard', '#0f766e', '', 'none'), ('Other', 'other', '#6b7280', '', 'none'),
     ]
     # Those of them that as good as always serve a page. (Over http: what wants https sends a browser on to it,
     # and what has only http could not be reached the other way round.)
@@ -895,6 +897,12 @@ class DeviceType(models.Model):
         for preset in Role.objects.filter(key__in=Role.TYPES, all_types=False):
             if not preset.types.exists():
                 preset.types.set(cls.objects.filter(Role.TYPES[preset.key]))
+
+    @property
+    def starts_dhcp(self):
+        """Whether a new device of this type starts with its address assigned automatically: on Wi-Fi, unless its type links
+        to a page at its address (a printer's), which is then one to be kept."""
+        return self.default_connection == 'wifi' and not self.web
 
     def links(self):
         """What a device of this type has for links until it says otherwise: one to its own address, or none."""

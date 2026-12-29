@@ -1502,6 +1502,17 @@ def main():
                   ([[a_label, str(a_id)], [b_label, str(b_id)], ['', '']], True))
             undo()
             check('...and Undo takes it back out: no line is added, and nothing is left to save', (lines(), state()['save']), ([[a_label, str(a_id)], ['', '']], False))
+            # (a model with a picture: drawn in the line's own size, and the boxes beside it where they were)
+            pictured = next((row for row in listed if row[5]), None)
+            if pictured:
+                room_for = lambda: json.loads(q("""(() => { const row = document.querySelector('#holds .held'), panel = document.getElementById('panel').getBoundingClientRect(); const box = row.querySelector('[name=c_qty]').getBoundingClientRect();
+                    return JSON.stringify([Math.round(row.firstElementChild.getBoundingClientRect().width), Math.round(box.width), box.width > 0 && box.right <= panel.right && row.getBoundingClientRect().right <= panel.right]); })()"""))
+                before = room_for()
+                pick_into('#holds .held:first-child [name=c_what]', f'{pictured[1]} {pictured[2]}'.strip())
+                page.wait(0.8)
+                check('a model with a picture picked into a line: the picture is the size the line has for it, and the quantity stays in sight',
+                      (q("Boolean(document.querySelector('#holds .held img'))"), room_for()), (True, before))
+                undo()
             fset('deviceform', 'notes', 'Lines checked')
             press('#savebtn')
             page.wait(2.5)
@@ -1511,6 +1522,33 @@ def main():
             for n, pk in (('A', a_id), ('B', b_id)):
                 sent(f'/inventory/models/{pk}/', [(f'm{pk}-name', f'Line {n} {placed}'), (f'm{pk}-remove', 'on')])
             check('(the cart and its models made to try are gone again)', (gone in (200, 204), [row for row in json.loads(q("fetch('/api/models/').then((r) => r.text())"))['models'] if row[0] in (a_id, b_id)]), (True, []))
+            page.go(f'/?floor={there["id"]}', settle=2.5)
+        # ---- a device's connection follows its type while it is the type's own, and stays once it is chosen by hand
+        kinds = json.loads(q(f"fetch('/api/floors/{there['id']}/').then((r) => r.json()).then((f) => JSON.stringify(f.types.filter((t) => !t.role).map((t) => [t.id, t.connection, t.dhcp])))"))
+        one = kinds[0] if kinds else None
+        two = next((k for k in kinds if k[1] != one[1]), None) if one else None
+        check('(the floor has two types that start with different connections)', bool(two))
+        if two:
+            made = json.loads(q(f"""(async () => {{ const headers = {{ 'Content-Type': 'application/json', 'X-CSRFToken': window.UI.csrf() }};
+                const near = await (await fetch('/api/devices/{there['computer']['id']}/')).json();
+                return (await fetch('/api/devices/', {{ method: 'POST', headers, body: JSON.stringify({{ floor: {there['id']}, type: {one[0]}, x: near.x + 1, y: near.y + 1, name: 'CHECK-CONNECTION' }}) }})).text(); }})()"""))
+            page.go(f'/?floor={there["id"]}', settle=2.5)
+            open_({'kind': 'device', 'id': made['id'], 'floor': there['id']})
+            retype = lambda pk: (q(f"document.querySelector('#typepop button[data-type=\"{pk}\"]').click()"), page.wait(0.4))
+            drawn = lambda: (fget('deviceform', 'type'), fget('deviceform', 'connection'), q("document.getElementById('wiredfields').hidden"))
+            leased = lambda: q("document.getElementById('deviceform').dhcp.checked")
+            check('a new device starts with the connection of its type', (drawn(), leased()), ((str(one[0]), one[1], one[1] != 'wired'), one[2]))
+            retype(two[0])
+            check('...another type chosen brings its own', (drawn(), leased()), ((str(two[0]), two[1], two[1] != 'wired'), two[2]))
+            undo()
+            check('...and Undo puts both back, with nothing left to save', (drawn(), leased(), state()['save']), ((str(one[0]), one[1], one[1] != 'wired'), one[2], False))
+            other = next(c for c in ('wired', 'wifi', 'none') if c not in (one[1], two[1]))
+            fset('deviceform', 'connection', other)
+            retype(two[0])
+            check('...but one chosen by hand stays as it was chosen', drawn(), (str(two[0]), other, other != 'wired'))
+            q(f"fetch('/api/devices/{made['id']}/', {{ method: 'DELETE', headers: {{ 'X-CSRFToken': window.UI.csrf() }} }}).then((r) => r.status)")
+            undo()
+            undo()
             page.go(f'/?floor={there["id"]}', settle=2.5)
         # ---- a wall jack, another on its plate, and both deleted: placed where nothing else stands (on a dense floor a
         # click beside a marker is the marker's), and deleted by what was made, so that nothing else is, and nothing made

@@ -5853,6 +5853,7 @@
       $('jackgoes').innerHTML = j ? `Connects to: ${jackChain(j, d.choices)}. <a href="#" data-jack="${j.id}">Open the jack</a> to change this.`
         : 'The new jack is placed next to this device. Open it afterward to record where it connects.';
     };
+    form.showConnection = showKind;
     form.connection.addEventListener('change', showKind);
     form.panel.addEventListener('change', offerPorts);
     form.switch.addEventListener('change', offerPorts);
@@ -5974,7 +5975,7 @@
       if (e.target.name !== 'c_what') return;
       const row = e.target.closest('.held');
       const pic = pictureOf(e.target);
-      row.firstElementChild.outerHTML = pic ? `<img src="${esc(pic)}" alt="">` : '<span class="nopic"></span>';
+      row.firstElementChild.outerHTML = pic ? `<img class="thumb" src="${esc(pic)}" alt="">` : '<span class="nopic"></span>';
       if (e.target.value) row.toggleAttribute('data-had', true);          // (picked here: taken off as any other line is)
       const had = row.contains(document.activeElement);
       shown(row);
@@ -6011,6 +6012,15 @@
     // (Heard on the form, after the form's own listeners: the change of type is a step for Undo before the lines
     // follow it, and Undo, putting the type back, brings the lines back the same way.)
     let typeWas = form.type.value;
+    // (Its connection likewise, while it is the type's own: not one chosen here or before, nor where an address or
+    // wiring is recorded, which a type's usual connection does not take off it.)
+    const usual = (id) => (types.get(Number(id)) || {}).connection;
+    const usualDhcp = (id) => Boolean((types.get(Number(id)) || {}).dhcp);
+    let asType = Boolean(form.connection) && d.connection === usual(d.type) && !d.wiring.uplink && !d.wiring.jack;
+    let dhcpAsType = Boolean(form.dhcp) && d.dhcp === usualDhcp(d.type);
+    form.connection?.addEventListener('change', () => { asType = false; });
+    form.dhcp?.addEventListener('change', () => { dhcpAsType = false; });
+    const plugged = () => (form.connection.value === 'wired' && form.into.value) || form.ip?.value.trim();
     const mark = $('typemark');
     const showType = () => {
       const now = types.get(Number(form.type.value)) || {};
@@ -6036,6 +6046,16 @@
       const rows = $('linkrows');
       if (rows && JSON.stringify(linksSaid(rows)) === JSON.stringify(typeLinks(typeWas))) {
         rows.innerHTML = [...typeLinks(form.type.value), {}].map(linkRow).join('');
+        form.dispatchEvent(new Event('input', { bubbles: true }));
+        form.held();
+      }
+      const now = usual(form.type.value);
+      const lease = usualDhcp(form.type.value);
+      const leased = dhcpAsType && lease !== form.dhcp.checked;
+      if (asType && now && (now !== form.connection.value || leased) && !plugged()) {
+        form.connection.value = now;
+        if (leased) form.dhcp.checked = lease;
+        form.showConnection();
         form.dispatchEvent(new Event('input', { bubbles: true }));
         form.held();
       }

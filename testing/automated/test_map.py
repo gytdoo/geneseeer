@@ -329,6 +329,18 @@ class EditingTests(Base):
 
 
 class ConnectionTests(Base):
+    def test_a_new_device_on_wifi_starts_with_its_address_assigned_automatically(self):
+        self.client.force_login(self.it)
+        def placed(name, starts, web='', **said):
+            kind = DeviceType.objects.create(name=name, default_connection=starts, web=web)
+            made = self.send('post', '/api/devices/', {'floor': self.floor.id, 'type': kind.id, 'name': name, 'x': 5, 'y': 5, **said}).json()
+            return made['connection'], made['dhcp']
+        self.assertEqual(placed('Laptop on Wi-Fi', 'wifi'), ('wifi', True))
+        self.assertEqual(placed('Printer on Wi-Fi', 'wifi', 'http'), ('wifi', False))            # (its type links to its address: one to be kept)
+        self.assertEqual(placed('Desk phone', 'wired'), ('wired', False))
+        self.assertEqual(placed('Tablet on Wi-Fi', 'wifi', dhcp=False), ('wifi', False))         # (said, it is as said)
+        self.assertEqual(placed('Sensor', 'wifi', connection='wired'), ('wired', False))
+
     def test_wifi_and_offline_devices(self):
         self.client.force_login(self.it)
         tv_type = DeviceType.objects.create(name='Apple TV', default_connection='wifi')

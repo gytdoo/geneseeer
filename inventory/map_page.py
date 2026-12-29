@@ -362,7 +362,8 @@ def floor_json(floor, user):
         'devices': devices,
         'jacks': jacks,
         'cables': drawn,
-        'types': [{'id': t.id, 'name': t.name, 'color': t.color, 'icon': t.icon, 'role': t.role, 'web': t.web if editor else ''}        # (web: for the device form)
+        'types': [{'id': t.id, 'name': t.name, 'color': t.color, 'icon': t.icon, 'role': t.role, 'web': t.web if editor else '',
+                   'connection': t.default_connection if editor else '', 'dhcp': t.starts_dhcp if editor else False}        # (web, connection, dhcp: for the device form)
                   for t in sorted(DeviceType.objects.filter(access.types_shown(see)), key=lambda t: natural(t.name))],       # (as Settings lists them: "iPad Cart" among the i's)
     }
 
@@ -962,6 +963,8 @@ def api_devices(request):
     put_in(device, data, Device.objects.filter(access.gear(see)))
     if 'connection' not in data:
         device.connection = device.type.default_connection
+        if 'dhcp' not in data:
+            device.dhcp = device.type.starts_dhcp
     device.full_clean()
     device.say_links()
     device.room = device.floor.room_at(device.x, device.y)

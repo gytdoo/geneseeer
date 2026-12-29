@@ -2,6 +2,23 @@
 
 What each release of Geneseeer changed, newest first. `./geneseeer version` says which one a copy runs.
 
+## 1.3.3: starting connections, and a cart's lines
+
+Released 2026-12-29.
+
+Nothing in the data changes.
+
+- **New devices start with a likelier connection** in a new copy: computers, printers and displays on Wi-Fi, UPSes and
+  Other not networked (all of them started as wired). A copy in use keeps its own, on **Settings → Types**, where each
+  type's can be changed; devices already on the map stay as they are.
+- A new device that starts on Wi-Fi starts with **Assigned automatically (DHCP)** on, unless its type links to a page at
+  its IP address (a printer's), where the address is usually a fixed one.
+- A device whose **type changes** while it is being edited (chosen at its mark, or brought by the model picked) takes the
+  new type's connection (and DHCP) too, as it takes its link. One chosen by hand stays, and so does that of a device with an
+  address or its wiring recorded.
+- **A model picked into a cart's or a shelf's line** drew its picture in full size until Save, which pushed the quantity
+  out of the panel.
+
 ## 1.3.2: downloads that pick up where they stopped, and shorter notices
 
 Released 2026-12-23.

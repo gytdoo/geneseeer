@@ -30,6 +30,11 @@ class SettingsTests(Base):
         self.assertEqual(len(works_as), len(DeviceType.USUAL))
         self.assertEqual([works_as[name] for name in ('Access Point', 'Switch', 'Router / Firewall', 'Patch Panel', 'Cart', 'Storage')],
                          ['', 'switch', 'switch', 'panel', 'cart', 'storage'])
+        # A new device starts as most of its type are found: on a cable where it is network gear or powered over it.
+        self.assertEqual({c: {t.name for t in DeviceType.objects.filter(default_connection=c)} for c in ('wifi', 'none')},
+                         {'wifi': {'Computer', 'Printer', 'Display / TV', 'Apple TV'},
+                          'none': {'Projector', 'UPS', 'Other', 'Key Card Reader', 'Patch Panel', 'Cart', 'Storage', 'Rack'}})
+        self.assertEqual({t.name for t in DeviceType.objects.all() if t.starts_dhcp}, {'Computer', 'Display / TV', 'Apple TV'})      # (not a printer: its page is at its address)
         # None is drawn near either color the program comes with: well apart from the highlight, the ring round what is
         # selected, and apart from the main color (how far apart in oklab, as a browser mixes: 0.10 and 0.05). All but
         # the teal of switches, carts and key card readers, 0.04 from the green, and no nearer than that.
